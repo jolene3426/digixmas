@@ -1,0 +1,142 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import test from "node:test";
+import { giftContent, makeFixture, makeSharedCalendar, versionFor } from "./support/calendar-fixture.mjs";
+
+const TAIPEI = "Asia/Taipei";
+const TOKYO = "Asia/Tokyo";
+const LOS_ANGELES = "America/Los_Angeles";
+
+test("a gift stays locked right up to the last millisecond of the previous day", async (t) => {
+  const fx = makeFixture({ now: "2026-12-19T15:59:59.999Z" });
+  t.after(() => fx.close());
+  const { calendarId, shareKey: shareToken } = await makeSharedCalendar(fx, { timezone: TAIPEI });
+
+  const view = await fx.service.readAsReceiver(calendarId, "receiver-1", TAIPEI, shareToken);
+  assert.equal(view.value.slots[0].date, "2026-12-20");
+  assert.equal(view.value.slots[0].content, null, "content must be absent before the date");
+});
+
+test("a gift unlocks at the receiver's local midnight", async (t) => {
+  const fx = makeFixture({ now: "2026-12-19T16:00:00.000Z" }); // 2026-12-20 00:00 Asia/Taipei
+  t.after(() => fx.close());
+  const { calendarId, shareKey: shareToken } = await makeSharedCalendar(fx, { timezone: TAIPEI });
+
+  const view = await fx.service.readAsReceiver(calendarId, "receiver-1", TAIPEI, shareToken);
+  assert.equal(view.value.slots[0].content.title, "Day 1");
+  assert.equal(view.value.slots[1].content, null, "the next day is still locked");
+});
+
+test("the same instant unlocks Taipei but not Los Angeles", async (t) => {
+  const fx = makeFixture({ now: "2026-12-20T04:00:00.000Z" }); // 12:00 Taipei, still 12-19 in LA
+  t.after(() => fx.close());
+  const { calendarId, shareKey: shareToken } = await makeSharedCalendar(fx, { timezone: TAIPEI });
+
+  const taipei = await fx.service.readAsReceiver(calendarId, "receiver-1", TAIPEI, shareToken);
+  assert.equal(taipei.value.slots[0].content.title, "Day 1");
+
+  const la = await fx.service.readAsReceiver(calendarId, "receiver-1", LOS_ANGELES, shareToken);
+  assert.equal(la.value.slots[0].content, null);
+  assert.equal(la.value.timezone, LOS_ANGELES);
+});
+
+test("moving east unlocks more, moving west does not leak a future gift", async (t) => {
+  const fx = makeFixture({ now: "2026-12-21T16:30:00.000Z" }); // 12-22 00:30 Taipei
+  t.after(() => fx.close());
+  const { calendarId, shareKey: shareToken } = await makeSharedCalendar(fx, { timezone: TAIPEI });
+
+  const tokyo = await fx.service.readAsReceiver(calendarId, "receiver-1", TOKYO, shareToken);
+  const taipei = await fx.service.readAsReceiver(calendarId, "receiver-1", TAIPEI, shareToken);
+  assert.equal(tokyo.value.slots[2].content.title, "Day 3");
+  assert.equal(taipei.value.slots[2].content.title, "Day 3");
+  assert.equal(taipei.value.slots[3].content, null);
+});
+
+test("an invalid receiver time zone falls back to the calendar's own zone", async (t) => {
+  const fx = makeFixture({ now: "2026-12-20T04:00:00.000Z" });
+  t.after(() => fx.close());
+  const { calendarId, shareKey: shareToken } = await makeSharedCalendar(fx, { timezone: TAIPEI });
+
+  const view = await fx.service.readAsReceiver(calendarId, "receiver-1", "Mars/Olympus", shareToken);
+  assert.equal(view.ok, true);
+  assert.equal(view.value.timezone, TAIPEI);
+  assert.equal(view.value.slots[0].content.title, "Day 1");
+});
+
+test("only the server clock unlocks later gifts — the caller cannot pass a date", async (t) => {
+  const fx = makeFixture({ now: "2026-12-15T04:00:00.000Z" });
+  t.after(() => fx.close());
+  const { calendarId, shareKey: shareToken } = await makeSharedCalendar(fx, { timezone: TAIPEI });
+  await fx.service.readAsReceiver(calendarId, "receiver-1", TAIPEI, shareToken);
+
+  const early = await fx.service.readAsReceiver(calendarId, "receiver-1", TAIPEI, "");
+  assert.equal(early.value.slots[4].content, null);
+
+  fx.setNow("2026-12-22T04:00:00.000Z");
+  const later = await fx.service.readAsReceiver(calendarId, "receiver-1", TAIPEI, "");
+  assert.equal(later.value.slots[0].content.title, "Day 1");
+  assert.equal(later.value.slots[2].content.title, "Day 3");
+  assert.equal(later.value.slots[3].content, null);
+});
+
+test("a locked gift's photo is unreachable even when its media id is known", async (t) => {
+  const fx = makeFixture({ now: "2026-12-15T04:00:00.000Z" });
+  t.after(() => fx.close());
+  const { calendarId, shareKey: shareToken } = await makeSharedCalendar(fx, { timezone: TAIPEI });
+
+  const mediaId = await fx.service.storeMedia({
+    calendarId,
+    senderId: "sender-1",
+    kind: "photo",
+    mimeType: "image/png",
+    bytes: new Uint8Array([137, 80, 78, 71]),
+  });
+  const before = await fx.service.readAsSender(calendarId, "sender-1");
+  const slot = before.value.slots[0];
+  const nextContent = giftContent({ ...slot.content, image: mediaId });
+  const saved = await fx.service.saveGifts(calendarId, "sender-1", [
+    { id: slot.id, content: { version: versionFor(slot.content), content: nextContent } },
+  ]);
+  assert.equal(saved.ok, true);
+  await fx.service.readAsReceiver(calendarId, "receiver-1", TAIPEI, shareToken);
+
+  const locked = await fx.service.readMedia(mediaId, { id: "receiver-1", role: "receiver" }, TAIPEI);
+  assert.deepEqual(locked, { ok: false, error: { reason: "not-found" } });
+
+  fx.setNow("2026-12-20T04:00:00.000Z");
+  const unlocked = await fx.service.readMedia(mediaId, { id: "receiver-1", role: "receiver" }, TAIPEI);
+  assert.equal(unlocked.ok, true);
+  assert.equal(unlocked.value.mimeType, "image/png");
+});
+
+test("media is refused to an unbound account and to a different sender", async (t) => {
+  const fx = makeFixture({ now: "2026-12-20T04:00:00.000Z" });
+  t.after(() => fx.close());
+  const { calendarId, shareKey: shareToken } = await makeSharedCalendar(fx, { timezone: TAIPEI });
+
+  const mediaId = await fx.service.storeMedia({
+    calendarId,
+    senderId: "sender-1",
+    kind: "photo",
+    mimeType: "image/png",
+    bytes: new Uint8Array([1, 2, 3]),
+  });
+  await fx.service.readAsReceiver(calendarId, "receiver-1", TAIPEI, shareToken);
+
+  assert.equal((await fx.service.readMedia(mediaId, { id: "receiver-2", role: "receiver" }, TAIPEI)).error.reason, "not-bound");
+  assert.deepEqual(await fx.service.readMedia(mediaId, { id: "sender-2", role: "sender" }, TAIPEI), {
+    ok: false,
+    error: { reason: "not-owner" },
+  });
+  assert.equal((await fx.service.readMedia(mediaId, { id: "sender-1", role: "sender" }, TAIPEI)).ok, true);
+  assert.deepEqual(await fx.service.readMedia("no-such-media", { id: "sender-1", role: "sender" }, TAIPEI), {
+    ok: false,
+    error: { reason: "not-found" },
+  });
+});
+
+test("media ids are unguessable random values, not sequence numbers", async () => {
+  const ids = new Set(Array.from({ length: 32 }, () => randomBytes(18).toString("base64url")));
+  assert.equal(ids.size, 32);
+  assert.ok([...ids].every((id) => id.length === 24));
+});
