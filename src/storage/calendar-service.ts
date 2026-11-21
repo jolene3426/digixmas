@@ -6,9 +6,9 @@
  * returns either a view object or a typed failure, so a route handler cannot
  * accidentally skip a check and still get data back.
  */
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { contentHash, digestOfShareToken } from "./content-hash.ts";
-import type { CalendarStore } from "./store.ts";
+import { StoreConflictError, type CalendarStore, type GiftSnapshot } from "./store.ts";
 import type {
   AccessFailure,
   CalendarRecord,
@@ -78,6 +78,10 @@ export function newCalendarId(): string {
   return randomUUID();
 }
 
+function shareKeyFor(calendarId: string, key: string): string {
+  return createHmac("sha256", key).update(`calendar-link:${calendarId}`).digest("base64url");
+}
+
 export function newMediaId(): string {
   return randomBytes(18).toString("base64url");
 }
@@ -90,7 +94,7 @@ export type ServiceContext = {
 };
 
 function emptyContent(): GiftContent {
-  return { title: "", note: "", image: "", audio: "", theme: "" };
+  return { kind: "", title: "", note: "", signature: "", caption: "", frame: 0, dough: "原味", image: "", audio: "", theme: "" };
 }
 
 function emptyProgress(): GiftProgress {
@@ -147,7 +151,7 @@ export class CalendarService {
       id,
       Array.from({ length: GIFT_COUNT }, (_, index) => {
         const slot = giftSlot(index + 1);
-        return { ...slot, date: null, content: emptyContent(), version: this.#version(emptyContent()) };
+        return { ...slot, date: null, content: emptyContent(), version: this.#version(emptyContent()), expected: null };
       }),
     );
     const calendar = await this.#store.findCalendar(id);
@@ -160,6 +164,28 @@ export class CalendarService {
     // The share token cannot be recovered from its hash, so a re-opened
     // calendar reports an empty token; the UI already holds the real link.
     return Promise.all(calendars.map((calendar) => this.#senderView(calendar, "")));
+  }
+
+  async listForReceiver(receiverId: string, timeZone: string): Promise<Array<{ id: string; recipientName: string; todayUnopened: boolean }>> {
+    const calendars = await this.#store.listReceived(receiverId);
+    return Promise.all(calendars.map(async calendar => {
+      const zone = isValidTimeZone(timeZone) ? timeZone : calendar.timezone;
+      const today = localDate(this.#clock(), zone);
+      const gifts = await this.#store.getGifts(calendar.id);
+      const progress = await this.#store.getProgress(calendar.id);
+      return {
+        id: calendar.id,
+        recipientName: calendar.recipientName,
+        todayUnopened: gifts.some(gift => gift.date === today && !progress[String(gift.id)]?.openedAt),
+      };
+    }));
+  }
+
+  async reminderConsent(calendarId: string, receiverId: string, timeZone: string, consent?: boolean): Promise<AccessResult<boolean>> {
+    const access = await this.readAsReceiver(calendarId, receiverId, timeZone, "");
+    if (!access.ok) return access;
+    if (consent !== undefined) await this.#store.setReminderConsent(calendarId, receiverId, consent);
+    return { ok: true, value: await this.#store.getReminderConsent(calendarId, receiverId) };
   }
 
   /**
@@ -177,6 +203,8 @@ export class CalendarService {
     const calendar = await this.#store.findCalendar(calendarId);
     if (!calendar) return { ok: false, error: { reason: "not-found" } };
     if (calendar.senderId !== senderId) return { ok: false, error: { reason: "not-owner" } };
+    if (calendar.status === "shared") throw new CalendarError("locked");
+    if (new Set(updates.map((update) => update.id)).size !== updates.length) throw new CalendarError("invalid-gift-id");
 
     const current = await this.#store.getGifts(calendarId);
     const byId = new Map(current.map((gift) => [gift.id, gift]));
@@ -187,6 +215,7 @@ export class CalendarService {
       status: GiftSlot["status"];
       content: GiftContent;
       version: string;
+      expected: GiftSnapshot | null;
     }> = [];
 
     for (const update of updates) {
@@ -202,7 +231,7 @@ export class CalendarService {
       // `undefined` keeps the stored date, `null` or `""` clears it.
       const requested = update.date === undefined ? existing.date : update.date === "" ? null : update.date;
       const date: StoredDate = requested ?? null;
-      if (date !== null && !isIsoDate(date)) throw new CalendarError("invalid-date");
+      if (date !== null && (!isIsoDate(date) || !/^2026-12-(19|2[0-5])$/.test(date))) throw new CalendarError("invalid-date");
       if (date !== null && localDate(this.#clock(), calendar.timezone) === null) {
         throw new CalendarError("invalid-timezone");
       }
@@ -223,7 +252,10 @@ export class CalendarService {
         version = this.#version(content);
       }
 
-      touched.push({ id: update.id, label: update.label ?? existing.label, date, status: update.status ?? existing.status, content, version });
+      const expected = byId.has(update.id) ? {
+        id: existing.id, label: existing.label, date: existing.date, status: existing.status, version: existing.version,
+      } : null;
+      touched.push({ id: update.id, label: update.label ?? existing.label, date, status: update.status ?? existing.status, content, version, expected });
     }
 
     // Dates must stay unique: two gifts on the same day would make
@@ -234,7 +266,12 @@ export class CalendarService {
     const mergedDates = merged.map((slot) => slot.date).filter((date): date is string => Boolean(date));
     if (new Set(mergedDates).size !== mergedDates.length) throw new CalendarError("duplicate-date");
 
-    await this.#store.putGifts(calendarId, touched);
+    try {
+      await this.#store.putGifts(calendarId, touched);
+    } catch (error) {
+      if (error instanceof StoreConflictError) throw new CalendarError(error.code);
+      throw error;
+    }
     const refreshed = await this.#store.findCalendar(calendarId);
     if (!refreshed) throw new CalendarError("not-found");
     return { ok: true, value: await this.#senderView(refreshed, "") };
@@ -244,21 +281,39 @@ export class CalendarService {
   async publish(
     calendarId: string,
     senderId: string,
+    recipientName = "",
   ): Promise<AccessResult<SenderView & { shareKey: string }>> {
     const calendar = await this.#store.findCalendar(calendarId);
     if (!calendar) return { ok: false, error: { reason: "not-found" } };
     if (calendar.senderId !== senderId) return { ok: false, error: { reason: "not-owner" } };
+    const shareToken = shareKeyFor(calendarId, this.#key);
+    if (calendar.status === "shared") {
+      if (this.#hash(shareToken) !== calendar.shareDigest) throw new CalendarError("share-link-unavailable");
+      return { ok: true, value: { ...await this.#senderView(calendar, shareToken), shareKey: shareToken } };
+    }
+    const recipient = recipientName.trim();
+    if (!recipient || Array.from(recipient).length > 80) throw new CalendarError("invalid-recipient");
     const gifts = await this.#store.getGifts(calendarId);
     const missing = gifts.find((gift) => !gift.date);
     if (missing) throw new CalendarError("missing-date");
-    await this.#store.putGifts(
-      calendarId,
-      gifts.map((gift) => ({ ...gift, status: "shared" as const })),
-    );
-    await this.#store.setStatus(calendarId, "shared");
-    // First publish mints a link; the plaintext is shown once and stored only as a digest.
-    const shareToken = newShareToken();
-    await this.#store.setShareDigest(calendarId, digestOfShareToken(shareToken, this.#store.key));
+    const originalMediaIds = new Set(gifts.map(gift => gift.content.originalImage).filter((id): id is string => Boolean(id)));
+    for (const gift of gifts) {
+      const content = gift.content;
+      if (!content.kind || (content.kind === "letter" && !content.note.trim())) throw new CalendarError("incomplete-gift");
+      if ((content.image && originalMediaIds.has(content.image)) || (content.audio && originalMediaIds.has(content.audio))) throw new CalendarError("incomplete-gift");
+      const mediaId = content.kind === "photo" ? content.image : content.kind === "bear" ? content.audio : "";
+      if (content.kind === "photo" || content.kind === "bear") {
+        const media = mediaId ? await this.#store.getMedia(mediaId) : null;
+        if (!media || media.calendarId !== calendarId || media.kind !== (content.kind === "photo" ? "photo" : "audio")) throw new CalendarError("incomplete-gift");
+      }
+    }
+    // The sender can recover the same link after returning; the database holds only its digest.
+    try {
+      await this.#store.publishCalendar(calendarId, digestOfShareToken(shareToken, this.#store.key), recipient, gifts.map(gift => ({ id: gift.id, label: gift.label, date: gift.date, status: gift.status, version: gift.version })));
+    } catch (error) {
+      if (error instanceof StoreConflictError) throw new CalendarError(error.code);
+      throw error;
+    }
     const fresh = (await this.#store.findCalendar(calendarId)) ?? calendar;
     const view = await this.#senderView(fresh, shareToken);
     return { ok: true, value: { ...view, shareKey: shareToken } };
@@ -279,8 +334,13 @@ export class CalendarService {
 
     const calendar = await this.#store.findCalendar(calendarId);
     if (!calendar) return { ok: false, error: { reason: "not-found" } };
+    if (calendar.status !== "shared") return { ok: false, error: { reason: "not-found" } };
     if (!calendar.receiverBindingActive) return { ok: false, error: { reason: "binding-disabled" } };
     const tokenMatches = this.#hash(shareSecret) === calendar.shareDigest;
+
+    if (calendar.senderId === viewerId) {
+      return { ok: false, error: { reason: tokenMatches ? "sender-preview" : "not-found" } };
+    }
 
     if (calendar.receiverId === null) {
       if (!tokenMatches) return { ok: false, error: { reason: "not-found" } };
@@ -295,13 +355,16 @@ export class CalendarService {
     const bound = await this.#store.findCalendar(calendarId);
     if (!bound) return { ok: false, error: { reason: "not-found" } };
     if (bound.receiverId !== viewerId) {
-      return { ok: false, error: { reason: "not-bound", receiverId: bound.receiverId } };
+      return tokenMatches
+        ? { ok: false, error: { reason: "not-bound" } }
+        : { ok: false, error: { reason: "not-found" } };
     }
     if (bound.status !== "shared") return { ok: false, error: { reason: "not-found" } };
 
     const viewerZone = isValidTimeZone(tz) ? tz : bound.timezone;
     const today = localDate(this.#clock(), viewerZone) ?? "";
     const gifts = await this.#store.getGifts(calendarId);
+    const originals = new Set(gifts.map((gift) => gift.content.originalImage).filter(Boolean));
     const progress = await this.#store.getProgress(calendarId);
 
     return {
@@ -311,17 +374,18 @@ export class CalendarService {
         status: "shared",
         timezone: viewerZone,
         createdAt: bound.createdAt,
+        recipientName: bound.recipientName,
         shareKey: "",
         slots: gifts.map((gift) => {
           const unlocked = isUnlocked(gift, today);
           return {
             id: gift.id,
-            label: gift.label,
+            label: unlocked ? gift.label : `Gift ${gift.id}`,
             date: toViewDate(gift.date),
             status: gift.status,
             // Locked gifts carry no content at all — not even an empty one —
             // so an unexpired title cannot leak through the API response.
-            content: unlocked ? gift.content : null,
+            content: unlocked ? receiverContent(gift.content, originals) : null,
             progress: progress[String(gift.id)] ?? emptyProgress(),
           };
         }),
@@ -337,11 +401,12 @@ export class CalendarService {
     patch: { opened?: boolean; hanging?: boolean },
     timeZone: string,
   ): Promise<AccessResult<ReceiverView>> {
-    const view = await this.readAsReceiver(calendarId, viewerId, "", timeZone);
+    const view = await this.readAsReceiver(calendarId, viewerId, timeZone, "");
     if (!view.ok) return view;
     const slot = view.value.slots.find((item) => item.id === giftId);
     if (!slot) throw new CalendarError("invalid-gift-id");
     if (!slot.content) throw new CalendarError("locked");
+    if (patch.hanging && !slot.progress.openedAt) throw new CalendarError("not-opened");
     await this.#store.setProgress(calendarId, giftId, {
       openedAt: patch.opened ? this.#now() : undefined,
       hangingAt: patch.hanging ? this.#now() : undefined,
@@ -361,22 +426,6 @@ export class CalendarService {
     };
   }
 
-  /**
-   * Sender-only. Clears the binding and every progress row; gift content,
-   * dates and the share-link hash stay exactly as they were.
-   */
-  async resetReceiverBinding(calendarId: string, senderId: string): Promise<AccessResult<SenderView>> {
-    const calendar = await this.#store.findCalendar(calendarId);
-    if (!calendar) return { ok: false, error: { reason: "not-found" } };
-    if (calendar.senderId !== senderId) return { ok: false, error: { reason: "not-owner" } };
-    // `resetBinding` already clears the progress rows in the same transaction
-    // as the unbind, so a crash cannot leave the next receiver with stale marks.
-    await this.#store.resetBinding(calendarId);
-    const refreshed = await this.#store.findCalendar(calendarId);
-    if (!refreshed) throw new CalendarError("not-found");
-    return { ok: true, value: await this.#senderView(refreshed, "") };
-  }
-
   async storeMedia(input: {
     calendarId: string;
     senderId: string;
@@ -387,6 +436,7 @@ export class CalendarService {
     const calendar = await this.#store.findCalendar(input.calendarId);
     if (!calendar) throw new CalendarError("not-found");
     if (calendar.senderId !== input.senderId) throw new CalendarError("not-owner");
+    if (calendar.status === "shared") throw new CalendarError("locked");
     const id = newMediaId();
     await this.#store.putMedia({ id, calendarId: input.calendarId, kind: input.kind, mimeType: input.mimeType, bytes: input.bytes, createdAt: this.#now() });
     return id;
@@ -410,8 +460,9 @@ export class CalendarService {
       return { ok: true, value: { mimeType: media.mimeType, bytes: media.bytes } };
     }
 
-    if (calendar.receiverId !== viewer.id) return { ok: false, error: { reason: "not-bound", receiverId: calendar.receiverId } };
+    if (calendar.status !== "shared" || !calendar.receiverBindingActive || calendar.receiverId !== viewer.id) return { ok: false, error: { reason: "not-found" } };
     const gifts = await this.#store.getGifts(media.calendarId);
+    if (gifts.some((gift) => gift.content.originalImage === mediaId)) return { ok: false, error: { reason: "not-found" } };
     const owner = gifts.find((gift) => gift.content.image === mediaId || gift.content.audio === mediaId);
     if (!owner) return { ok: false, error: { reason: "not-found" } };
     const zone = isValidTimeZone(timeZone) ? timeZone : calendar.timezone;
@@ -422,13 +473,15 @@ export class CalendarService {
 
   async #senderView(calendar: CalendarRecord, seen: string): Promise<SenderView> {
     const gifts = await this.#store.getGifts(calendar.id);
+    const recovered = shareKeyFor(calendar.id, this.#key);
     return {
       id: calendar.id,
       status: calendar.status,
       timezone: calendar.timezone,
       createdAt: calendar.createdAt,
       receiverId: calendar.receiverId ?? null,
-      shareKey: seen,
+      recipientName: calendar.recipientName,
+      shareKey: seen || (calendar.status === "shared" && this.#hash(recovered) === calendar.shareDigest ? recovered : ""),
       slots: gifts.map((gift) => ({
         id: gift.id,
         label: gift.label,
@@ -447,12 +500,25 @@ export class CalendarService {
 
 function normaliseContent(content: GiftContent): GiftContent {
   return {
+    kind: ["letter", "photo", "bear", "snow", "ginger"].includes(content.kind) ? content.kind : "",
     title: typeof content.title === "string" ? content.title : "",
-    note: typeof content.note === "string" ? content.note : "",
+    note: typeof content.note === "string" ? Array.from(content.note).slice(0, 250).join("") : "",
+    signature: typeof content.signature === "string" ? content.signature.slice(0, 100) : "",
+    caption: typeof content.caption === "string" ? content.caption.slice(0, 100) : "",
+    frame: Number.isInteger(content.frame) && content.frame >= 0 && content.frame <= 3 ? content.frame : 0,
+    dough: content.dough === "巧克力豆" ? "巧克力豆" : "原味",
     image: typeof content.image === "string" ? content.image : "",
     audio: typeof content.audio === "string" ? content.audio : "",
     theme: typeof content.theme === "string" ? content.theme : "",
+    ...(typeof content.originalImage === "string" && content.originalImage ? { originalImage: content.originalImage } : {}),
+    ...(content.crop && [content.crop.zoom, content.crop.x, content.crop.y].every(Number.isFinite) && content.crop.zoom > 0
+      ? { crop: { zoom: content.crop.zoom, x: content.crop.x, y: content.crop.y } } : {}),
   };
+}
+
+function receiverContent(content: GiftContent, originals: Set<string | undefined>): GiftContent {
+  const { originalImage: _originalImage, crop: _crop, ...visible } = content;
+  return { ...visible, image: originals.has(visible.image) ? "" : visible.image, audio: originals.has(visible.audio) ? "" : visible.audio };
 }
 
 export type CalendarErrorCode =
@@ -465,6 +531,10 @@ export type CalendarErrorCode =
   | "missing-date"
   | "version-mismatch"
   | "locked"
+  | "not-opened"
+  | "share-link-unavailable"
+  | "incomplete-gift"
+  | "invalid-recipient"
   | "token-collision";
 
 export class CalendarError extends Error {

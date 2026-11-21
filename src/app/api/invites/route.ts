@@ -12,17 +12,23 @@ import { isTimeZone } from "@/lib/time-zone";
  * this endpoint trades a valid token for the matching id and answers 404 for
  * everything else. It never returns calendar content.
  */
-export async function GET(request: NextRequest) {
+export async function POST(request: NextRequest) {
   const viewer = await viewerId(request);
   if (!viewer) return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 
-  const token = request.nextUrl.searchParams.get("token") ?? "";
-  const timeZone = request.nextUrl.searchParams.get("tz") ?? "";
+  const body = await request.json().catch(() => null);
+  const token = typeof body?.linkToken === "string" ? body.linkToken : "";
+  const timeZone = typeof body?.timezone === "string" ? body.timezone : "";
   if (!token) return NextResponse.json({ error: "invalid-token" }, { status: 400 });
 
   const store = getCalendarStore();
   const calendarId = await store.findCalendarIdByDigest(digestOfShareToken(token, store.key));
   if (!calendarId) return NextResponse.json({ error: "not-found" }, { status: 404 });
+  const calendar = await store.findCalendar(calendarId);
+  if (!calendar || calendar.status !== "shared") return NextResponse.json({ error: "not-found" }, { status: 404 });
+  if (calendar.receiverId && calendar.receiverId !== viewer && calendar.senderId !== viewer) {
+    return NextResponse.json({ error: "not-bound" }, { status: 409, headers: { "cache-control": "no-store" } });
+  }
 
   return NextResponse.json(
     {

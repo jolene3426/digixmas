@@ -28,8 +28,10 @@ test("the share token alone does not open someone else's binding", async (t) => 
   const intruder = await fx.service.readAsReceiver(calendarId, "receiver-2", TAIPEI, shareToken);
   assert.equal(intruder.ok, false);
   assert.equal(intruder.error.reason, "not-bound");
-  // The error names the accountable account so the UI can say "someone else is bound".
-  assert.equal(intruder.error.receiverId, "receiver-1");
+  // The other account is told only that the link is claimed, not who claimed it.
+  assert.deepEqual(intruder.error, { reason: "not-bound" });
+  assert.deepEqual(await fx.service.readAsReceiver(calendarId, "receiver-2", TAIPEI, ""), { ok: false, error: { reason: "not-found" } });
+  assert.deepEqual(await fx.service.readAsReceiver(calendarId, "receiver-2", TAIPEI, "wrong"), { ok: false, error: { reason: "not-found" } });
 });
 
 test("a wrong or missing token cannot bind an unclaimed calendar", async (t) => {
@@ -61,6 +63,7 @@ test("a draft calendar is invisible through the share link", async (t) => {
 
   const result = await fx.service.readAsReceiver(created.id, "receiver-1", TAIPEI, created.shareToken);
   assert.deepEqual(result, { ok: false, error: { reason: "not-found" } });
+  assert.equal((await fx.service.readAsSender(created.id, "sender-1")).value.receiverId, null);
 });
 
 test("progress written by the receiver is readable after a fresh read", async (t) => {
@@ -84,22 +87,18 @@ test("a receiver cannot mark a gift they cannot see", async (t) => {
   const { calendarId, shareKey: shareToken } = await makeSharedCalendar(fx);
   await fx.service.readAsReceiver(calendarId, "receiver-1", TAIPEI, shareToken);
 
-  await assert.rejects(() => fx.service.markProgress(calendarId, "receiver-1", 7, { opened: true }, TAIPEI), /locked/);
+  await assert.rejects(() => fx.service.markProgress(calendarId, "receiver-1", 6, { opened: true }, TAIPEI), /locked/);
 });
 
-test("the sender never gets a receiver binding by reading their own calendar", async (t) => {
+test("sender preview does not claim the receiver place", async (t) => {
   const fx = makeFixture({ now: "2026-12-20T04:00:00.000Z" });
   t.after(() => fx.close());
-  const { calendarId, shareKey: shareToken } = await makeSharedCalendar(fx);
-
-  // Sender opening their own share link does bind them — that is a real
-  // person on a real device and the product needs the preview.
-  const senderPreview = await fx.service.readAsReceiver(calendarId, "sender-1", TAIPEI, shareToken);
-  assert.equal(senderPreview.ok, true);
-
-  // ...and that binding is visible to the sender view so they can reset it.
-  const view = await fx.service.readAsSender(calendarId, "sender-1");
-  assert.equal(view.value.receiverId, "sender-1");
+  const { calendarId, shareKey } = await makeSharedCalendar(fx);
+  const preview = await fx.service.readAsReceiver(calendarId, "sender-1", TAIPEI, shareKey);
+  assert.deepEqual(preview, { ok: false, error: { reason: "sender-preview" } });
+  assert.equal((await fx.service.readAsSender(calendarId, "sender-1")).value.receiverId, null);
+  const actual = await fx.service.readAsReceiver(calendarId, "receiver-1", TAIPEI, shareKey);
+  assert.equal(actual.ok, true);
 });
 
 test("every receiver-facing slot carries progress and no version digest", async (t) => {
@@ -113,4 +112,31 @@ test("every receiver-facing slot carries progress and no version digest", async 
     assert.equal("version" in slot, false);
   }
   assert.equal("shareTokenHash" in view.value, false);
+});
+
+test("dashboard lists only bound recipients and glows only for today's unopened gift", async (t) => {
+  const fx = makeFixture({ now: "2026-12-20T04:00:00.000Z" });
+  t.after(() => fx.close());
+  const { calendarId, shareKey } = await makeSharedCalendar(fx);
+  assert.deepEqual(await fx.service.listForReceiver("receiver-1", TAIPEI), []);
+  await fx.service.readAsReceiver(calendarId, "receiver-1", TAIPEI, shareKey);
+  const cards = await fx.service.listForReceiver("receiver-1", TAIPEI);
+  assert.deepEqual(cards, [{ id: calendarId, recipientName: "測試收件人", todayUnopened: true }]);
+  assert.deepEqual(await fx.service.listForReceiver("receiver-2", TAIPEI), []);
+  await fx.service.markProgress(calendarId, "receiver-1", 1, { opened: true }, TAIPEI);
+  assert.equal((await fx.service.listForReceiver("receiver-1", TAIPEI))[0].todayUnopened, false);
+  assert.equal((await fx.service.listForReceiver("receiver-1", LOS_ANGELES_FOR_DASHBOARD))[0].todayUnopened, true);
+});
+const LOS_ANGELES_FOR_DASHBOARD = "America/Los_Angeles";
+
+test("only the bound recipient may grant or withdraw email consent", async (t) => {
+  const fx = makeFixture({ now: "2026-12-18T04:00:00.000Z" });
+  t.after(() => fx.close());
+  const { calendarId, shareKey } = await makeSharedCalendar(fx);
+  await fx.service.readAsReceiver(calendarId, "receiver-1", TAIPEI, shareKey);
+  assert.equal((await fx.service.reminderConsent(calendarId, "receiver-1", TAIPEI)).value, false);
+  assert.equal((await fx.service.reminderConsent(calendarId, "receiver-1", TAIPEI, true)).value, true);
+  assert.equal((await fx.service.reminderConsent(calendarId, "receiver-2", TAIPEI, false)).ok, false);
+  assert.equal((await fx.service.reminderConsent(calendarId, "receiver-1", TAIPEI)).value, true);
+  assert.equal((await fx.service.reminderConsent(calendarId, "receiver-1", TAIPEI, false)).value, false);
 });

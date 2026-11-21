@@ -1,7 +1,9 @@
 import { existsSync } from "node:fs";
+import { isolatedCalendarTest } from "../lib/isolated-test.ts";
 import { join } from "node:path";
 import { CalendarService } from "./calendar-service.ts";
 import { SqliteCalendarStore } from "./sqlite-store.ts";
+import { PostgresCalendarStore } from "./postgres-store.ts";
 import type { CalendarStore } from "./store.ts";
 import type { Clock } from "./calendar-service.ts";
 
@@ -23,6 +25,10 @@ export function calendarDatabasePath(): string {
 }
 
 export function assertIsolatedDatabase(): void {
+  if (process.env.CALENDAR_STORE === "postgres") {
+    if (!process.env.DATABASE_URL?.trim()) throw new Error("DATABASE_URL is required for Postgres");
+    return;
+  }
   const path = calendarDatabasePath();
   const inProduction = process.env.NODE_ENV === "production";
   if (inProduction && path === ":memory:") {
@@ -44,7 +50,7 @@ export function defaultClock(): Clock {
   // Test-only hook: lets an isolated test drive the unlock boundary without
   // touching the wall clock. Guarded so it can never fire in production.
   const pinned = process.env.CALENDAR_TEST_NOW?.trim();
-  if (pinned && process.env.NODE_ENV === "test") {
+  if (pinned && isolatedCalendarTest()) {
     const instant = new Date(pinned);
     if (Number.isNaN(instant.getTime())) throw new Error("CALENDAR_TEST_NOW is not a valid instant");
     return () => instant;
@@ -55,7 +61,9 @@ export function defaultClock(): Clock {
 export function getCalendarStore(): CalendarStore {
   if (cached) return cached.store;
   assertIsolatedDatabase();
-  const store = new SqliteCalendarStore(calendarDatabasePath(), storageKey());
+  const store = process.env.CALENDAR_STORE === "postgres"
+    ? new PostgresCalendarStore(process.env.DATABASE_URL!, storageKey())
+    : new SqliteCalendarStore(calendarDatabasePath(), storageKey());
   cached = {
     store,
     service: new CalendarService({ store, key: storageKey(), clock: defaultClock() }),

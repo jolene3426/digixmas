@@ -3,7 +3,6 @@ import { getCalendarService } from "@/lib/calendar-runtime";
 import { viewerId } from "@/lib/api/route-kit";
 import type { CalendarErrorCode } from "@/storage/calendar-service";
 
-const MAX_BYTES = 12 * 1024 * 1024;
 const ALLOWED = new Set([
   "image/jpeg",
   "image/png",
@@ -38,10 +37,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "invalid-kind" }, { status: 400 });
   }
   if (!(file instanceof File)) return NextResponse.json({ error: "invalid-body" }, { status: 400 });
-  if (file.size > MAX_BYTES) return NextResponse.json({ error: "too-large" }, { status: 413 });
+  const maxBytes = (kind === "photo" ? 10 : 1) * 1024 * 1024;
+  if (!file.size || file.size > maxBytes) return NextResponse.json({ error: "too-large" }, { status: 413 });
 
   const mimeType = file.type || (kind === "photo" ? "image/jpeg" : "audio/webm");
-  if (!ALLOWED.has(mimeType)) {
+  if (!ALLOWED.has(mimeType) || !mimeType.startsWith(kind === "photo" ? "image/" : "audio/")) {
     return NextResponse.json({ error: "unsupported-type" }, { status: 415 });
   }
 
@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ mediaId, mimeType }, { headers: { "cache-control": "no-store" } });
   } catch (error) {
     if (isCalendarError(error)) {
-      const status = error.code === "not-owner" ? 403 : 404;
+      const status = error.code === "not-owner" || error.code === "locked" ? 403 : 404;
       return NextResponse.json({ error: error.code }, { status });
     }
     throw error;

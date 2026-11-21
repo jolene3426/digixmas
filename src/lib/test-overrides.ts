@@ -6,8 +6,10 @@
  * started with `CALENDAR_TEST_AUTH=1` and is not a production build, so the
  * production server has no code path that trusts a caller-supplied clock.
  */
+import { isolatedCalendarTest } from "./isolated-test";
+
 export function testOverridesEnabled(): boolean {
-  return process.env.NODE_ENV !== "production" && process.env.CALENDAR_TEST_AUTH === "1";
+  return process.env.NODE_ENV !== "production" && isolatedCalendarTest();
 }
 
 export function testToday(request: { headers: { get(name: string): string | null } }): string | null {

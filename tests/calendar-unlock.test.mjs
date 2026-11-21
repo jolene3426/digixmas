@@ -82,22 +82,15 @@ test("only the server clock unlocks later gifts — the caller cannot pass a dat
 test("a locked gift's photo is unreachable even when its media id is known", async (t) => {
   const fx = makeFixture({ now: "2026-12-15T04:00:00.000Z" });
   t.after(() => fx.close());
-  const { calendarId, shareKey: shareToken } = await makeSharedCalendar(fx, { timezone: TAIPEI });
-
-  const mediaId = await fx.service.storeMedia({
-    calendarId,
-    senderId: "sender-1",
-    kind: "photo",
-    mimeType: "image/png",
-    bytes: new Uint8Array([137, 80, 78, 71]),
-  });
-  const before = await fx.service.readAsSender(calendarId, "sender-1");
-  const slot = before.value.slots[0];
-  const nextContent = giftContent({ ...slot.content, image: mediaId });
-  const saved = await fx.service.saveGifts(calendarId, "sender-1", [
-    { id: slot.id, content: { version: versionFor(slot.content), content: nextContent } },
-  ]);
-  assert.equal(saved.ok, true);
+  let mediaId;
+  const { calendarId, shareKey: shareToken } = await makeSharedCalendar(fx, { timezone: TAIPEI, beforePublish: async (id, service) => {
+    mediaId = await service.storeMedia({ calendarId: id, senderId: "sender-1", kind: "photo", mimeType: "image/png", bytes: new Uint8Array([137, 80, 78, 71]) });
+    const before = await service.readAsSender(id, "sender-1");
+    const slot = before.value.slots[0];
+    const nextContent = giftContent({ ...slot.content, image: mediaId });
+    const saved = await service.saveGifts(id, "sender-1", [{ id: slot.id, content: { version: versionFor(slot.content), content: nextContent } }]);
+    assert.equal(saved.ok, true);
+  }});
   await fx.service.readAsReceiver(calendarId, "receiver-1", TAIPEI, shareToken);
 
   const locked = await fx.service.readMedia(mediaId, { id: "receiver-1", role: "receiver" }, TAIPEI);
@@ -109,21 +102,49 @@ test("a locked gift's photo is unreachable even when its media id is known", asy
   assert.equal(unlocked.value.mimeType, "image/png");
 });
 
+test("photo crop source stays private after unlock and survives a draft reload", async (t) => {
+  const fx = makeFixture();
+  t.after(() => fx.close());
+  let original, cropped;
+  const { calendarId, shareKey } = await makeSharedCalendar(fx, { beforePublish: async (id, service) => {
+    original = await service.storeMedia({ calendarId: id, senderId: "sender-1", kind: "photo", mimeType: "image/png", bytes: new Uint8Array([1]) });
+    cropped = await service.storeMedia({ calendarId: id, senderId: "sender-1", kind: "photo", mimeType: "image/png", bytes: new Uint8Array([2]) });
+    const slot = (await service.readAsSender(id, "sender-1")).value.slots[0];
+    const content = giftContent({ ...slot.content, kind: "photo", image: cropped, originalImage: original, crop: { zoom: 1.5, x: 12, y: -8 } });
+    await service.saveGifts(id, "sender-1", [{ id: 1, content: { version: slot.version, content } }]);
+    const reloaded = (await service.readAsSender(id, "sender-1")).value.slots[0];
+    assert.equal(reloaded.content.originalImage, original);
+    assert.deepEqual(reloaded.content.crop, content.crop);
+    assert.equal(reloaded.version, versionFor(reloaded.content));
+  }});
+  fx.setNow("2026-12-20T12:00:00Z");
+  const view = await fx.service.readAsReceiver(calendarId, "receiver-1", TAIPEI, shareKey);
+  assert.equal(view.value.slots[0].content.image, cropped);
+  assert.equal("originalImage" in view.value.slots[0].content, false);
+  assert.equal("crop" in view.value.slots[0].content, false);
+  const opened = await fx.service.markProgress(calendarId, "receiver-1", 1, { opened: true }, TAIPEI);
+  assert.equal("originalImage" in opened.value.slots[0].content, false);
+  assert.equal((await fx.service.readMedia(original, { id: "receiver-1", role: "receiver" }, TAIPEI)).ok, false);
+  assert.equal((await fx.service.readMedia(original, { id: "sender-1", role: "sender" }, TAIPEI)).ok, true);
+  assert.equal((await fx.service.readMedia(cropped, { id: "receiver-1", role: "receiver" }, TAIPEI)).ok, true);
+  const findCalendar = fx.store.findCalendar.bind(fx.store);
+  for (const state of [{ status: "draft" }, { receiverBindingActive: false }]) {
+    fx.store.findCalendar = async (id) => ({ ...await findCalendar(id), ...state });
+    assert.equal((await fx.service.readMedia(cropped, { id: "receiver-1", role: "receiver" }, TAIPEI)).ok, false);
+  }
+  fx.store.findCalendar = findCalendar;
+});
+
 test("media is refused to an unbound account and to a different sender", async (t) => {
   const fx = makeFixture({ now: "2026-12-20T04:00:00.000Z" });
   t.after(() => fx.close());
-  const { calendarId, shareKey: shareToken } = await makeSharedCalendar(fx, { timezone: TAIPEI });
-
-  const mediaId = await fx.service.storeMedia({
-    calendarId,
-    senderId: "sender-1",
-    kind: "photo",
-    mimeType: "image/png",
-    bytes: new Uint8Array([1, 2, 3]),
-  });
+  let mediaId;
+  const { calendarId, shareKey: shareToken } = await makeSharedCalendar(fx, { timezone: TAIPEI, beforePublish: async (id, service) => {
+    mediaId = await service.storeMedia({ calendarId: id, senderId: "sender-1", kind: "photo", mimeType: "image/png", bytes: new Uint8Array([1, 2, 3]) });
+  }});
   await fx.service.readAsReceiver(calendarId, "receiver-1", TAIPEI, shareToken);
 
-  assert.equal((await fx.service.readMedia(mediaId, { id: "receiver-2", role: "receiver" }, TAIPEI)).error.reason, "not-bound");
+  assert.equal((await fx.service.readMedia(mediaId, { id: "receiver-2", role: "receiver" }, TAIPEI)).error.reason, "not-found");
   assert.deepEqual(await fx.service.readMedia(mediaId, { id: "sender-2", role: "sender" }, TAIPEI), {
     ok: false,
     error: { reason: "not-owner" },

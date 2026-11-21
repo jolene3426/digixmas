@@ -20,7 +20,7 @@ export function versionFor(content) {
 }
 
 export function giftContent(patch = {}) {
-  return { title: "", note: "", image: "", audio: "", theme: "", ...patch };
+  return { kind: "snow", title: "", note: "", signature: "", caption: "", frame: 0, dough: "原味", image: "", audio: "", theme: "", ...patch };
 }
 
 /**
@@ -54,8 +54,9 @@ export async function makeSharedCalendar(
   {
     senderId = "sender-1",
     timezone = "Asia/Taipei",
-    dates = ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26"],
+    dates = ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-19"],
     titlePrefix = "Day",
+    beforePublish,
   } = {},
 ) {
   const created = await fixture.service.createCalendar({ senderId, timezone });
@@ -65,7 +66,8 @@ export async function makeSharedCalendar(
   });
   const saved = await fixture.service.saveGifts(created.id, senderId, updates);
   if (!saved.ok) throw new Error(`fixture save failed: ${JSON.stringify(saved.error)}`);
-  const published = await fixture.service.publish(created.id, senderId);
+  if (beforePublish) await beforePublish(created.id, fixture.service);
+  const published = await fixture.service.publish(created.id, senderId, "測試收件人");
   if (!published.ok) throw new Error(`fixture publish failed: ${JSON.stringify(published.error)}`);
   return { calendarId: created.id, shareKey: published.value.shareKey, view: published.value };
 }

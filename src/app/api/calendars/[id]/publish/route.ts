@@ -3,13 +3,19 @@ import { failureResponse, json, service, withCalendar } from "@/lib/api/route-ki
 /**
  * Publishes a finished calendar and returns its share link.
  *
- * The plaintext share secret is only ever produced once, in this response.
- * Re-publishing a calendar that already has a share digest does not mint a new
- * one, so an existing link keeps working after a recipient reset.
+ * The plaintext share secret is minted here and returned exactly once; only
+ * its digest is stored, so it cannot be re-read from the database later.
  */
-export const POST = withCalendar<{ id: string }>(async (ctx) => {
-  const result = await service().publish(ctx.calendarId, ctx.id);
-  if (result.ok === false) return failureResponse(result.error);
-  const view = result.value as { shareKey?: string } | undefined;
-  return json({ token: view?.shareKey ?? "", calendar: view });
+export const POST = withCalendar(async ({ id, calendarId }, request) => {
+  const body = await request.json().catch(() => null);
+  const recipientName = typeof body?.recipientName === "string" ? body.recipientName : "";
+  const result = await service().publish(calendarId, id, recipientName);
+  if (!result.ok) return failureResponse(result.error);
+  const shareSecret = result.value.shareKey;
+  return json({
+    ok: true,
+    calendar: { id: result.value.id, status: result.value.status, slots: result.value.slots },
+    publicKey: shareSecret,
+    shareUrl: new URL(`/gift/${shareSecret}`, process.env.APP_ORIGIN ?? request.url).toString(),
+  });
 });

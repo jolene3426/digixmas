@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { CalendarRecord, GiftContent, GiftProgress, GiftSlot } from "./types.ts";
-import type { CalendarStore } from "./store.ts";
+import { StoreConflictError, type CalendarStore, type GiftSnapshot, type GiftWrite } from "./store.ts";
 
 /**
  * SQLite-backed calendar store.
@@ -13,12 +13,24 @@ import type { CalendarStore } from "./store.ts";
  * and the shape is small; `SCHEMA_VERSION` guards against silently opening a
  * database written by a different revision.
  */
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 3;
 
 const DDL = `
 CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS profiles (
+  user_id TEXT PRIMARY KEY,
+  name TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS reminder_consents (
+  calendar_id TEXT NOT NULL REFERENCES calendars (id) ON DELETE CASCADE,
+  receiver_id TEXT NOT NULL,
+  consent INTEGER NOT NULL CHECK (consent IN (0,1)),
+  PRIMARY KEY (calendar_id, receiver_id)
 );
 
 CREATE TABLE IF NOT EXISTS calendars (
@@ -27,6 +39,7 @@ CREATE TABLE IF NOT EXISTS calendars (
   share_token_hash TEXT NOT NULL UNIQUE,
   receiver_id TEXT,
   bound_at TEXT,
+  recipient_name TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL CHECK (status IN ('draft','shared')),
   timezone TEXT NOT NULL,
   receiver_binding_active INTEGER NOT NULL DEFAULT 1,
@@ -46,6 +59,7 @@ CREATE TABLE IF NOT EXISTS gifts (
   image TEXT NOT NULL DEFAULT '',
   audio TEXT NOT NULL DEFAULT '',
   theme TEXT NOT NULL DEFAULT '',
+  details TEXT NOT NULL DEFAULT '{}',
   version TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (calendar_id, gift_id)
 );
@@ -74,6 +88,7 @@ type CalendarRow = {
   share_token_hash: string;
   receiver_id: string | null;
   bound_at: string | null;
+  recipient_name: string;
   status: string;
   timezone: string;
   receiver_binding_active: number;
@@ -91,6 +106,7 @@ type GiftRow = {
   image: string;
   audio: string;
   theme: string;
+  details: string;
   version: string;
 };
 
@@ -101,6 +117,7 @@ function toCalendar(row: CalendarRow): CalendarRecord {
     shareDigest: row.share_token_hash,
     receiverId: row.receiver_id,
     boundAt: row.bound_at,
+    recipientName: row.recipient_name,
     status: row.status === "shared" ? "shared" : "draft",
     timezone: row.timezone,
     receiverBindingActive: row.receiver_binding_active === 1,
@@ -110,7 +127,9 @@ function toCalendar(row: CalendarRow): CalendarRecord {
 }
 
 function toContent(row: GiftRow): GiftContent {
+  const details = JSON.parse(row.details) as Pick<GiftContent, "kind" | "signature" | "caption" | "frame" | "dough">;
   return {
+    ...details,
     title: row.title,
     note: row.note,
     image: row.image,
@@ -129,6 +148,15 @@ export class SqliteCalendarStore implements CalendarStore {
     this.key = key;
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.#db = new DatabaseSync(path);
+    const existingTables = this.#db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as Array<{ name: string }>;
+    if (existingTables.length) {
+      const hasMeta = existingTables.some(table => table.name === "meta");
+      const row = hasMeta ? this.#db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string } | undefined : undefined;
+      if (!row || Number(row.value) !== SCHEMA_VERSION) {
+        this.#db.close();
+        throw new Error(`calendar store schema version ${row?.value ?? "unknown"} does not match ${SCHEMA_VERSION}`);
+      }
+    }
     this.#db.exec("PRAGMA journal_mode = WAL");
     this.#db.exec("PRAGMA foreign_keys = ON");
     this.#db.exec(DDL);
@@ -137,8 +165,6 @@ export class SqliteCalendarStore implements CalendarStore {
       | undefined;
     if (!row) {
       this.#db.prepare("INSERT INTO meta (key, value) VALUES ('schema_version', ?)").run(String(SCHEMA_VERSION));
-    } else if (Number(row.value) !== SCHEMA_VERSION) {
-      throw new Error(`calendar store schema version ${row.value} does not match ${SCHEMA_VERSION}`);
     }
   }
 
@@ -152,6 +178,25 @@ export class SqliteCalendarStore implements CalendarStore {
       this.#db.exec("ROLLBACK");
       throw error;
     }
+  }
+
+  async getProfile(userId: string): Promise<string | null> {
+    const row = this.#db.prepare("SELECT name FROM profiles WHERE user_id = ?").get(userId) as { name: string } | undefined;
+    return row?.name ?? null;
+  }
+
+  async createProfile(userId: string, name: string): Promise<string> {
+    this.#db.prepare("INSERT INTO profiles (user_id, name) VALUES (?, ?) ON CONFLICT(user_id) DO NOTHING").run(userId, name);
+    return (await this.getProfile(userId))!;
+  }
+
+  async getReminderConsent(calendarId: string, receiverId: string): Promise<boolean> {
+    const row = this.#db.prepare("SELECT consent FROM reminder_consents WHERE calendar_id = ? AND receiver_id = ?").get(calendarId, receiverId) as { consent: number } | undefined;
+    return row?.consent === 1;
+  }
+
+  async setReminderConsent(calendarId: string, receiverId: string, consent: boolean): Promise<void> {
+    this.#db.prepare("INSERT INTO reminder_consents (calendar_id, receiver_id, consent) VALUES (?, ?, ?) ON CONFLICT(calendar_id, receiver_id) DO UPDATE SET consent = excluded.consent").run(calendarId, receiverId, consent ? 1 : 0);
   }
 
   async createCalendar(input: {
@@ -169,10 +214,17 @@ export class SqliteCalendarStore implements CalendarStore {
       .run(input.id, input.senderId, input.shareDigest, input.timezone, input.createdAt, input.createdAt);
   }
 
-  async setShareDigest(calendarId: string, shareDigest: string): Promise<void> {
-    this.#db
-      .prepare("UPDATE calendars SET share_token_hash = ?, status = 'shared', updated_at = ? WHERE id = ?")
-      .run(shareDigest, new Date().toISOString(), calendarId);
+  async publishCalendar(calendarId: string, shareDigest: string, recipientName: string, expectedGifts: GiftSnapshot[]): Promise<void> {
+    this.#transaction(() => {
+      const current = this.#db.prepare("SELECT status FROM calendars WHERE id = ?").get(calendarId) as { status: string } | undefined;
+      if (!current || current.status !== "draft") throw new StoreConflictError("locked");
+      const actual = this.#db.prepare("SELECT gift_id AS id, label, gift_date AS date, status, version FROM gifts WHERE calendar_id = ? ORDER BY gift_id").all(calendarId) as GiftSnapshot[];
+      if (!sameGiftSnapshot(actual, expectedGifts)) throw new StoreConflictError("version-mismatch");
+      const updated = this.#db.prepare("UPDATE calendars SET share_token_hash = ?, recipient_name = ?, status = 'shared', updated_at = ? WHERE id = ? AND status = 'draft'")
+        .run(shareDigest, recipientName, new Date().toISOString(), calendarId);
+      if (Number(updated.changes) !== 1) throw new Error("calendar already published");
+      this.#db.prepare("UPDATE gifts SET status = 'shared' WHERE calendar_id = ?").run(calendarId);
+    });
   }
 
   async findCalendar(id: string): Promise<CalendarRecord | null> {
@@ -187,6 +239,13 @@ export class SqliteCalendarStore implements CalendarStore {
     return rows.map(toCalendar);
   }
 
+  async listReceived(receiverId: string): Promise<CalendarRecord[]> {
+    const rows = this.#db
+      .prepare("SELECT * FROM calendars WHERE receiver_id = ? AND status = 'shared' AND receiver_binding_active = 1 ORDER BY created_at DESC")
+      .all(receiverId) as CalendarRow[];
+    return rows.map(toCalendar);
+  }
+
   async findCalendarIdByDigest(shareDigest: string): Promise<string | null> {
     const row = this.#db
       .prepare("SELECT id FROM calendars WHERE share_token_hash = ?")
@@ -198,14 +257,18 @@ export class SqliteCalendarStore implements CalendarStore {
     return Boolean(this.#db.prepare("SELECT 1 FROM calendars WHERE share_token_hash = ?").get(shareDigest));
   }
 
-  async putGifts(
-    calendarId: string,
-    slots: Array<{ id: number; label: string; date: string | null; status: GiftSlot["status"]; content: GiftContent; version?: string }>,
-  ): Promise<void> {
+  async putGifts(calendarId: string, slots: GiftWrite[]): Promise<void> {
     this.#transaction(() => {
+      const calendar = this.#db.prepare("SELECT status FROM calendars WHERE id = ?").get(calendarId) as { status: string } | undefined;
+      if (!calendar || calendar.status !== "draft") throw new StoreConflictError("locked");
+      const current = this.#db.prepare("SELECT gift_id AS id, label, gift_date AS date, status, version FROM gifts WHERE calendar_id = ?").all(calendarId) as GiftSnapshot[];
+      const byId = new Map(current.map(gift => [gift.id, gift]));
+      for (const slot of slots) {
+        if (!sameGift(slot.expected, byId.get(slot.id) ?? null)) throw new StoreConflictError("version-mismatch");
+      }
       const upsert = this.#db.prepare(
-        `INSERT INTO gifts (calendar_id, gift_id, label, gift_date, status, title, note, image, audio, theme, version)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO gifts (calendar_id, gift_id, label, gift_date, status, title, note, image, audio, theme, details, version)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (calendar_id, gift_id) DO UPDATE SET
            label = excluded.label,
            gift_date = excluded.gift_date,
@@ -215,6 +278,7 @@ export class SqliteCalendarStore implements CalendarStore {
            image = excluded.image,
            audio = excluded.audio,
            theme = excluded.theme,
+           details = excluded.details,
            version = excluded.version`,
       );
       for (const slot of slots) {
@@ -229,7 +293,8 @@ export class SqliteCalendarStore implements CalendarStore {
           slot.content.image,
           slot.content.audio,
           slot.content.theme,
-          slot.version ?? "",
+          JSON.stringify({ kind: slot.content.kind, signature: slot.content.signature, caption: slot.content.caption, frame: slot.content.frame, dough: slot.content.dough, originalImage: slot.content.originalImage, crop: slot.content.crop }),
+          slot.version,
         );
       }
       this.#db.prepare("UPDATE calendars SET updated_at = ? WHERE id = ?").run(new Date().toISOString(), calendarId);
@@ -260,12 +325,6 @@ export class SqliteCalendarStore implements CalendarStore {
     });
   }
 
-  async setStatus(calendarId: string, status: CalendarRecord["status"]): Promise<void> {
-    this.#db
-      .prepare("UPDATE calendars SET status = ?, updated_at = ? WHERE id = ?")
-      .run(status, new Date().toISOString(), calendarId);
-  }
-
   async bindReceiver(calendarId: string, receiverId: string, boundAt: string): Promise<void> {
     // The WHERE clause is the concurrency guard: a second bind loses the race
     // and updates nothing, which the service surfaces as a conflict.
@@ -278,19 +337,6 @@ export class SqliteCalendarStore implements CalendarStore {
     if (Number(result.changes) !== 1) throw new Error("receiver already bound");
   }
 
-  async resetBinding(calendarId: string): Promise<void> {
-    this.#transaction(() => {
-      this.#db
-        .prepare(
-          `UPDATE calendars
-           SET receiver_id = NULL, bound_at = NULL, receiver_binding_active = 1, updated_at = ?
-           WHERE id = ?`,
-        )
-        .run(new Date().toISOString(), calendarId);
-      this.#db.prepare("DELETE FROM progress WHERE calendar_id = ?").run(calendarId);
-    });
-  }
-
   async getProgress(calendarId: string): Promise<Record<string, GiftProgress>> {
     const rows = this.#db
       .prepare("SELECT gift_id, opened_at, hanging_at FROM progress WHERE calendar_id = ?")
@@ -298,10 +344,6 @@ export class SqliteCalendarStore implements CalendarStore {
     const out: Record<string, GiftProgress> = {};
     for (const row of rows) out[String(row.gift_id)] = { openedAt: row.opened_at, hangingAt: row.hanging_at };
     return out;
-  }
-
-  async clearProgress(calendarId: string): Promise<void> {
-    this.#db.prepare("DELETE FROM progress WHERE calendar_id = ?").run(calendarId);
   }
 
   async setProgress(calendarId: string, giftId: number, patch: Partial<GiftProgress>): Promise<void> {
@@ -353,4 +395,12 @@ export class SqliteCalendarStore implements CalendarStore {
   async close(): Promise<void> {
     this.#db.close();
   }
+}
+
+function sameGift(a: GiftSnapshot | null, b: GiftSnapshot | null): boolean {
+  return a === null ? b === null : b !== null && a.id === b.id && a.label === b.label && a.date === b.date && a.status === b.status && a.version === b.version;
+}
+
+function sameGiftSnapshot(a: GiftSnapshot[], b: GiftSnapshot[]): boolean {
+  return a.length === b.length && a.every((gift, index) => sameGift(gift, b[index] ?? null));
 }

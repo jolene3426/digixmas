@@ -22,6 +22,7 @@ const ERROR_STATUS: Record<string, number> = {
   "already-bound": 409,
   "invalid-transition": 409,
   "version-conflict": 409,
+  "version-mismatch": 409,
   "not-published": 409,
   "empty-share-token": 400,
   "invalid-date": 400,
@@ -30,6 +31,11 @@ const ERROR_STATUS: Record<string, number> = {
   "too-many-media": 400,
   "gift-locked": 403,
   "not-found": 404,
+  "locked": 403,
+  "not-opened": 409,
+  "share-link-unavailable": 409,
+  "incomplete-gift": 400,
+  "invalid-recipient": 400,
 };
 
 export function calendarErrorResponse(error: unknown): NextResponse {

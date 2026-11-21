@@ -10,11 +10,12 @@
  */
 import type { Provider } from "next-auth/providers";
 import Credentials from "next-auth/providers/credentials";
+import { isolatedCalendarTest } from "./isolated-test";
 
 export const TEST_PROVIDER_ID = "test-user";
 
 export function isTestAuthEnabled(): boolean {
-  return process.env.CALENDAR_TEST_AUTH === "1";
+  return isolatedCalendarTest();
 }
 
 const provider: Provider | null = isTestAuthEnabled()

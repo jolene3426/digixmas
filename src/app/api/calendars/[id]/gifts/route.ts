@@ -94,7 +94,7 @@ export const PUT = withCalendar<{ id: string }>(async ({ id, calendarId }, reque
         }
         // The digest is always derived from the version the caller actually read,
         // so the server can verify it is not accepting a stale edit.
-        const nextContent = { ...previous.content, message: item.text.slice(0, 2000) };
+        const nextContent = { ...previous.content, note: Array.from(item.text).slice(0, 250).join("") };
         update.content = { version: previous.version, content: nextContent };
         chain.set(giftId, {
           content: nextContent,

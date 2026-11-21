@@ -11,10 +11,18 @@ export type GiftStatus = "draft" | "scheduled" | "shared";
 
 /** What a single gift contains. Never returned before its unlock instant. */
 export type GiftContent = {
+  kind: "" | "letter" | "photo" | "bear" | "snow" | "ginger";
   title: string;
   note: string;
+  signature: string;
+  caption: string;
+  frame: number;
+  dough: "原味" | "巧克力豆";
   /** Public asset path or a gated media id. Gated media is never a plain URL. */
   image: string;
+  /** Private source used by the sender to re-crop a photo. */
+  originalImage?: string;
+  crop?: { zoom: number; x: number; y: number };
   /** Gated media id for the sender's recording; not a URL. */
   audio: string;
   theme: string;
@@ -44,6 +52,7 @@ export type SenderView = {
   createdAt: string;
   /** Account the receiver share link is bound to, or null while unclaimed. */
   receiverId: string | null;
+  recipientName: string;
   slots: Array<GiftSlot & { content: GiftContent; version: string }>;
 };
 
@@ -52,7 +61,8 @@ export type ReceiverView = {
   status: "draft" | "shared";
   timezone: string;
   createdAt: string;
-  /** The share token the calendar was opened with; used for re-binding. */
+  recipientName: string;
+  /** Share keys are not returned in recipient views. */
   shareKey: string;
   /** Only gifts whose unlock instant has passed carry content. */
   slots: Array<GiftSlot & { content: GiftContent | null; progress: GiftProgress }>;
@@ -88,10 +98,11 @@ export type CalendarRecord = {
   shareDigest: string;
   receiverId: string | null;
   boundAt: string | null;
+  recipientName: string;
   status: "draft" | "shared";
   /** IANA zone the sender scheduled in; used to validate dates. */
   timezone: string;
-  /** False after the sender resets the binding; re-binding is refused. */
+  /** Whether receiver access is enabled. */
   receiverBindingActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -99,8 +110,9 @@ export type CalendarRecord = {
 
 export type AccessFailure =
   | { reason: "not-found" }
+  | { reason: "sender-preview" }
   | { reason: "not-owner" }
-  | { reason: "not-bound"; receiverId: string | null }
+  | { reason: "not-bound" }
   | { reason: "not-authenticated" }
   | { reason: "binding-disabled" }
   | { reason: "missing-date" };
