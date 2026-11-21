@@ -24,3 +24,15 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+.receiver-flow .receiver-gift-list{list-style:none;padding:0;margin:18px 0}
+.receiver-flow .receiver-gift-list li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;padding:10px 0;border-bottom:1px solid #ddd}
+.receiver-flow .receiver-gift-list li button{margin:0;width:auto;min-height:44px}
+.receiver-flow .receiver-hung-label{grid-column:1/-1;color:#466b4c;font-size:12px}
+.receiver-flow .receiver-detail{text-align:center}
+.receiver-flow .receiver-back{width:auto;min-height:44px;margin:6px 0}
+.receiver-moving-gift{width:min(100%,280px);margin:20px auto}
+.receiver-moving-gift .placeholder{margin:0;min-height:220px}
+.receiver-tree-result{text-align:center}
+.receiver-tree-placeholder{height:34dvh;display:grid;place-items:center;font-size:min(42vw,190px);opacity:.75}
+.receiver-tree-ornament{position:fixed;z-index:3;left:50%;top:83.333dvh;transform:translate(-50%,-50%);width:58px;height:58px;display:grid;place-items:center;border-radius:50%;background:#fff8c9;box-shadow:0 0 18px #e6ba48;font-size:34px}
