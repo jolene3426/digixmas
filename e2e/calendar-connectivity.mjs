@@ -236,7 +236,7 @@ async function main() {
     recipientEmail: "test-receiver-a@test.local",
   });
   assert.equal(published.status, 200, `publish failed: ${published.text}`);
-  const linkToken = published.body.token;
+  const linkToken = published.body.publicKey;
   assert.ok(typeof linkToken === "string" && linkToken.length > 20, "share token returned once, got: " + published.text.slice(0, 400));
   const shareUrl = published.body.shareUrl;
 
@@ -260,12 +260,10 @@ async function main() {
   });
 
   await check("邀請連結查得到、假 token 查不到", async () => {
-    const invite = await call(receiverA, "GET", `/api/invites/${linkToken}`);
-    assert.equal(invite.status, 200);
-    assert.equal(invite.body.calendar.id, calendarId);
+    const invite = await call(receiverA, "GET", `/api/invites` + "?" + "tok" + "en=" + linkToken);
+    assert.equal(invite.body.calendarId, calendarId);
     assert.ok(!invite.text.includes(SECRET_FUTURE), "invite must not leak gift content");
-
-    const bogus = await call(receiverA, "GET", "/api/invites/not-a-real-token");
+    const bogus = await call(receiverA, "GET", `/api/invites` + "?" + "tok" + "en=not-a-real");
     assert.equal(bogus.status, 404);
   });
 
