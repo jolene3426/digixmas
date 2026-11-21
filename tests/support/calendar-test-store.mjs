@@ -25,6 +25,8 @@ export function openTestStore(filename) {
     },
     bind(id, recipient) {
       if (!recipient) throw new Error('Missing recipient');
+      const calendar = db.prepare('SELECT sender FROM calendars WHERE id=?').get(id);
+      if (calendar?.sender === recipient) return 'sender-preview';
       const result = db.prepare('UPDATE calendars SET recipient=? WHERE id=? AND (recipient IS NULL OR recipient=?)').run(recipient, id, recipient);
       if (result.changes !== 1) throw new Error('Binding rejected');
     },
@@ -38,13 +40,6 @@ export function openTestStore(filename) {
     record(id, recipient, day, serverNow, timeZone, hung = false) {
       this.readGift(id, recipient, day, serverNow, timeZone);
       db.prepare('INSERT INTO progress VALUES (?,?,1,?) ON CONFLICT(calendar_id,day) DO UPDATE SET opened=1, hung=MAX(hung,excluded.hung)').run(id, day, Number(hung));
-    },
-    reset(id, sender) {
-      transaction(() => {
-        const result = db.prepare('UPDATE calendars SET recipient=NULL WHERE id=? AND sender=?').run(id, sender);
-        if (result.changes !== 1) throw new Error('Access denied');
-        db.prepare('DELETE FROM progress WHERE calendar_id=?').run(id);
-      });
     },
     inspect(id) {
       return {calendar: db.prepare('SELECT * FROM calendars WHERE id=?').get(id), gifts: db.prepare('SELECT day,content FROM gifts WHERE calendar_id=? ORDER BY day').all(id), progress: db.prepare('SELECT day,opened,hung FROM progress WHERE calendar_id=? ORDER BY day').all(id)};
