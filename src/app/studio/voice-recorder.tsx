@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useWords } from "./controls";
+import { failRecording } from "./voice-recorder-error.mjs";
 
 export default function VoiceRecorder({ onChange, onBusyChange }: { onChange: (audio: string) => void; onBusyChange: (busy: boolean) => void }) {
   const { w } = useWords();
@@ -41,12 +42,29 @@ export default function VoiceRecorder({ onChange, onBusyChange }: { onChange: (a
       const media = new MediaRecorder(input);
       recorder.current = media;
       const chunks: BlobPart[] = [];
+      let failed = false;
       const started = performance.now();
       media.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-      media.onerror = () => { if (mounted.current) setError(w("錄音失敗，請再試一次。", "Recording failed. Please try again.")); };
+      media.onerror = () => {
+        if (failed) return;
+        failed = true;
+        const currentTimer = timer.current;
+        timer.current = null;
+        failRecording({
+          stream: input,
+          recorder: media,
+          timer: currentTimer,
+          mounted: mounted.current,
+          clearTimer: clearTimeout,
+          setRecording,
+          onBusyChange,
+          setError,
+          message: w("錄音失敗，請再試一次。", "Recording failed. Please try again."),
+        });
+      };
       media.onstop = () => {
         input.getTracks().forEach(track => track.stop());
-        if (!mounted.current) return;
+        if (!mounted.current || failed) return;
         setRecording(false);
         const blob = new Blob(chunks, { type: (media.mimeType || "audio/webm").split(";")[0] });
         if (!blob.size || blob.size > 1024 * 1024 || performance.now() - started > 5500 || !/^audio\/(webm|ogg|mp4)$/.test(blob.type)) {
