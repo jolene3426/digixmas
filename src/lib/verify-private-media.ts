@@ -1,6 +1,7 @@
 import { get } from '@vercel/blob';
 import { verifyMediaDigest } from './media-digest';
 import { validateRecording } from './audio-validation';
+import { validatePhoto } from './photo-validation';
 import { MAX_AUDIO_BYTES } from './submission-media';
 
 export async function verifyPrivateMedia(path: string, storeId: string, token: string, sha256: string, expectedType: string, expectedSize: number, kind: string): Promise<boolean> {
@@ -13,5 +14,5 @@ export async function verifyPrivateMedia(path: string, storeId: string, token: s
     await result.stream.cancel();
     return false;
   }
-  return verifyMediaDigest(result.stream, sha256, expectedSize, kind === 'audio' ? bytes => validateRecording(bytes, expectedType) : undefined);
+  return verifyMediaDigest(result.stream, sha256, expectedSize, kind === 'audio' ? bytes => validateRecording(bytes, expectedType) : bytes => validatePhoto(bytes, expectedType));
 }
