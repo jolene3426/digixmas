@@ -48,7 +48,7 @@ export async function finalizeSubmission(db: SubmissionDatabase, owner: string, 
   const statements: Statement[] = [
     { text: "SELECT gift_code FROM digixmas.submissions WHERE gift_code = $1 AND sender_email = $2 FOR UPDATE", values: [data.idempotencyKey, owner] },
     { text: "SELECT 1 / ((EXISTS (SELECT 1 FROM digixmas.submissions WHERE gift_code = $1 AND sender_email = $2 AND status = 'preparing' AND expires_at > now()))::int)", values: [data.idempotencyKey, owner] },
-    ...media.map(item => ({ text: "SELECT 1 / ((EXISTS (SELECT 1 FROM digixmas.submission_media WHERE media_id=$1 AND gift_code=$2 AND sender_email=$3 AND kind=$4 AND status='ready' AND sha256 IS NOT NULL))::int)", values: [item.id, data.idempotencyKey, owner, item.kind] })),
+    ...media.map(item => ({ text: "SELECT 1 / ((EXISTS (SELECT 1 FROM digixmas.submission_media WHERE media_id=$1 AND gift_code=$2 AND sender_email=$3 AND kind=$4 AND status='ready' AND sha256 IS NOT NULL AND now() < timestamptz '2027-01-31 16:00:00+00'))::int)", values: [item.id, data.idempotencyKey, owner, item.kind] })),
     { text: "INSERT INTO digixmas.gifts (gift_code, sender_email, recipient_name, completed_at, sender_timezone) VALUES ($1, $2, $3, now(), $4)", values: [data.idempotencyKey, owner, data.recipientName, data.timezone] },
     ...data.gifts.flatMap(gift => [
       { text: "INSERT INTO digixmas.gift_days (gift_code, day, type, style) VALUES ($1,$2,$3,$4)", values: [data.idempotencyKey, gift.id, gift.content.kind, gift.content.theme || null] },

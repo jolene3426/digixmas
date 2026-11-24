@@ -1,6 +1,7 @@
 import { isDayOpen } from "./progress";
 import type { GiftDay, DayContent } from "./gift-store";
 import type { Progress } from "./progress";
+import { mediaRetained } from "./media-retention";
 
 /** Build a recipient response without serialising future gift details. */
 export function recipientDays(days: GiftDay[], contents: DayContent[], progress: Progress, now: Date, timeZone: string, preview: boolean) {
@@ -15,7 +16,7 @@ export function recipientDays(days: GiftDay[], contents: DayContent[], progress:
       unlocked,
       text: content?.text ?? null,
       details: content?.details ?? null,
-      mediaAvailable: Boolean(content?.media_url?.startsWith("media:")),
+      mediaAvailable: mediaRetained(now) && Boolean(content?.media_url?.startsWith("media:")),
       // Private media delivery has not been verified; do not expose stored URLs.
       mediaUrl: null,
       opened: Boolean(progress.opens.find(item => item.day === day.day)?.opened_date),

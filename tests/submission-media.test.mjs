@@ -9,7 +9,7 @@ import { authorizedMediaPath } from '../src/lib/media-access.ts';
 test('media registration and verified completion enforce owner, identity, type and size', async t => {
   const db = new PGlite();
   t.after(() => db.close());
-  for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql', '008_media_digest.sql', '009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
+  for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql', '008_media_digest.sql', '009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql','012_media_retention.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
   const client = {
     query: async (text, values = []) => (await db.query(text, values)).rows,
     transaction: build => {
@@ -52,7 +52,7 @@ test('media registration and verified completion enforce owner, identity, type a
 test('finalize accepts only ready media owned by the same submission', async t => {
   const db = new PGlite();
   t.after(() => db.close());
-  for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql', '008_media_digest.sql', '009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
+  for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql', '008_media_digest.sql', '009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql','012_media_retention.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
   const client = {
     query: async (text, values = []) => (await db.query(text, values)).rows,
     transaction: build => {
@@ -84,5 +84,7 @@ test('finalize accepts only ready media owned by the same submission', async t =
   assert.equal(await authorizedMediaPath(client, code, 1, 'mallory@example.test', unlocked), null);
   assert.equal(await authorizedMediaPath(client, code, 1, owner, unlocked), null);
   assert.equal(await authorizedMediaPath(client, code, 1, 'bob@example.test', unlocked), mediaPath(code, ownId));
+  assert.equal(await authorizedMediaPath(client, code, 1, 'bob@example.test', new Date('2027-01-31T15:59:59Z')), mediaPath(code, ownId));
+  assert.equal(await authorizedMediaPath(client, code, 1, 'bob@example.test', new Date('2027-01-31T16:00:00Z')), null);
   assert.equal(await authorizedMediaPath(client, code, 2, 'bob@example.test', unlocked), null);
 });

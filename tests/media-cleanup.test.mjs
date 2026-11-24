@@ -116,3 +116,16 @@ test('media referenced by a committed gift is never cleaned', async t => {
   await cleanupAbandonedMedia(client, async () => {});
   assert.equal((await db.query("SELECT status FROM digixmas.submissions WHERE gift_code='abcdefghijk2'")).rows[0].status, 'preparing');
 });
+
+test('successful submission clears unused uploads but preserves the attached object', async t => {
+  const {db,client}=await setup();t.after(()=>db.close());
+  const giftCode='abcdefghijk2';
+  await addMedia(db,{code:giftCode,id:'attached_media_12345',status:'succeeded'});
+  await addMedia(db,{code:giftCode,id:'unused_media_123456',status:'succeeded'});
+  await db.query("UPDATE digixmas.submissions SET updated_at=now()-interval '11 minutes' WHERE gift_code=$1",[giftCode]);
+  await db.query("INSERT INTO digixmas.gifts (gift_code,sender_email,completed_at) VALUES ($1,'sender@example.test',now())",[giftCode]);
+  await db.query("INSERT INTO digixmas.gift_content (gift_code,day,media_url) VALUES ($1,1,'media:attached_media_12345')",[giftCode]);
+  const removed=[];
+  assert.deepEqual(await cleanupAbandonedMedia(client,async path=>removed.push(path)),{checked:1,removed:1,errors:0});
+  assert.deepEqual(removed,[mediaPath(giftCode,'unused_media_123456')]);
+});
