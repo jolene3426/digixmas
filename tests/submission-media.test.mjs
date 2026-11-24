@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { registerSubmission } from '../src/lib/submission-store.ts';
-import { registerMedia, markMediaReady, mediaPath, MAX_MEDIA_BYTES } from '../src/lib/submission-media.ts';
+import { registerMedia, readMedia, markMediaReady, mediaPath, MAX_MEDIA_BYTES } from '../src/lib/submission-media.ts';
 
 test('media registration and verified completion enforce owner, identity, type and size', async t => {
   const db = new PGlite();
@@ -16,6 +16,8 @@ test('media registration and verified completion enforce owner, identity, type a
   assert.equal(await registerMedia(client, owner, code, id, 'toString', 'image/png'), null);
   const pending = await registerMedia(client, owner, code, id, 'photo', 'image/png');
   assert.equal(pending.status, 'pending');
+  assert.equal(await readMedia(client, 'bob@example.test', code, id), null);
+  assert.equal((await readMedia(client, owner, code, id)).status, 'pending');
   assert.equal((await registerMedia(client, owner, code, id, 'photo', 'image/png')).status, 'pending');
   assert.equal(await registerMedia(client, owner, code, id, 'photo', 'image/jpeg'), null);
   assert.equal(await markMediaReady(client, code, id, 'wrong-path', 'image/png', 1), false);
@@ -24,5 +26,6 @@ test('media registration and verified completion enforce owner, identity, type a
   assert.equal(await markMediaReady(client, code, id, mediaPath(code, id), 'image/png', MAX_MEDIA_BYTES), true);
   assert.equal(await markMediaReady(client, code, id, mediaPath(code, id), 'image/png', 2), false);
   assert.equal((await registerMedia(client, owner, code, id, 'photo', 'image/png')).status, 'ready');
+  assert.equal((await readMedia(client, owner, code, id)).size, MAX_MEDIA_BYTES);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.submission_media')).rows[0].n, 1);
 });

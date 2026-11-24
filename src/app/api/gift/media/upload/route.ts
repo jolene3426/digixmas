@@ -1,0 +1,45 @@
+import { auth } from '@/auth';
+import { head } from '@vercel/blob';
+import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
+import { isDbConfigured, sql } from '@/lib/db';
+import { MAX_MEDIA_BYTES, markMediaReady, mediaPath, registerMedia } from '@/lib/submission-media';
+import type { SubmissionDatabase } from '@/lib/submission-store';
+
+const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+
+export async function POST(request: Request) {
+  const token = process.env.DIGIXMAS_PRIVATE_BLOB_TOKEN;
+  const storeId = process.env.DIGIXMAS_PRIVATE_BLOB_STORE_ID;
+  if (!isDbConfigured() || !token || !storeId || !/^[a-z0-9]+$/.test(storeId)) return reply({ error: 'media-unavailable' }, 503);
+  const body = await request.json().catch(() => null) as HandleUploadBody | null;
+  if (!body || (body.type !== 'blob.generate-client-token' && body.type !== 'blob.upload-completed')) return reply({ error: 'invalid-body' }, 400);
+  const db = sql() as unknown as SubmissionDatabase;
+  try {
+    const result = await handleUpload({
+      token, request, body,
+      onBeforeGenerateToken: async (pathname, clientPayload) => {
+        const email = (await auth())?.user?.email;
+        if (!email) throw new Error('unauthenticated');
+        const data = JSON.parse(clientPayload ?? 'null');
+        if (!data || typeof data.code !== 'string' || typeof data.id !== 'string' || typeof data.kind !== 'string' || typeof data.contentType !== 'string' || pathname !== mediaPath(data.code, data.id)) throw new Error('invalid-body');
+        const entry = await registerMedia(db, email, data.code, data.id, data.kind, data.contentType);
+        if (!entry || entry.status !== 'pending') throw new Error('unavailable');
+        return { allowedContentTypes: [data.contentType], maximumSizeInBytes: MAX_MEDIA_BYTES, addRandomSuffix: false, allowOverwrite: false, validUntil: Date.now() + 5 * 60 * 1000, tokenPayload: JSON.stringify({ code: data.code, id: data.id }) };
+      },
+      onUploadCompleted: async ({ blob, tokenPayload }) => {
+        const data = JSON.parse(tokenPayload ?? 'null');
+        if (!data || typeof data.code !== 'string' || typeof data.id !== 'string' || blob.pathname !== mediaPath(data.code, data.id)) throw new Error('invalid-upload');
+        const url = new URL(blob.url);
+        if (url.protocol !== 'https:' || url.hostname !== `${storeId}.private.blob.vercel-storage.com`) throw new Error('invalid-store');
+        const metadata = await head(blob.pathname, { token });
+        if (metadata.pathname !== blob.pathname || !await markMediaReady(db, data.code, data.id, metadata.pathname, metadata.contentType, metadata.size)) throw new Error('invalid-upload');
+      },
+    });
+    return reply(result);
+  } catch (error) {
+    if (body.type === 'blob.upload-completed') return reply({ error: 'upload-verification-failed' }, 503);
+    const message = error instanceof Error ? error.message : '';
+    if (message === 'unauthenticated') return reply({ error: message }, 401);
+    return reply({ error: message === 'unavailable' ? 'media-unavailable' : 'invalid-body' }, message === 'unavailable' ? 409 : 400);
+  }
+}
