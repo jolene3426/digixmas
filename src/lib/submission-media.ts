@@ -14,7 +14,7 @@ export function mediaPath(code: string, id: string): string {
 
 export async function readMedia(db: SubmissionDatabase, owner: string, code: string, id: string) {
   if (!isGiftCode(code) || !/^[A-Za-z0-9_-]{16,128}$/.test(id)) return null;
-  const [row] = await db.query("SELECT m.status, m.content_type, m.size_bytes FROM digixmas.submission_media m JOIN digixmas.submissions s ON s.gift_code=m.gift_code WHERE m.media_id=$1 AND m.gift_code=$2 AND m.sender_email=$3 AND s.sender_email=$3", [id, code, owner]);
+  const [row] = await db.query("SELECT m.status, m.content_type, m.size_bytes FROM digixmas.submission_media m JOIN digixmas.submissions s ON s.gift_code=m.gift_code WHERE m.media_id=$1 AND m.gift_code=$2 AND m.sender_email=$3 AND s.sender_email=$3 AND s.status='preparing' AND s.expires_at > now()", [id, code, owner]);
   return row ? { mediaId: id, status: String(row.status), contentType: String(row.content_type), size: row.size_bytes === null ? null : Number(row.size_bytes) } : null;
 }
 
@@ -29,6 +29,9 @@ export async function registerMedia(db: SubmissionDatabase, owner: string, code:
 /** Called only after trusted storage confirms the exact object and metadata. */
 export async function markMediaReady(db: SubmissionDatabase, code: string, id: string, path: string, contentType: string, size: number): Promise<boolean> {
   if (!isGiftCode(code) || !/^[A-Za-z0-9_-]{16,128}$/.test(id) || path !== mediaPath(code, id) || !Number.isSafeInteger(size) || size <= 0 || size > MAX_MEDIA_BYTES) return false;
-  const rows = await db.query("UPDATE digixmas.submission_media SET status='ready',size_bytes=$1,updated_at=now() WHERE media_id=$2 AND gift_code=$3 AND content_type=$4 AND (status='pending' OR (status='ready' AND size_bytes=$1)) RETURNING media_id", [size, id, code, contentType]);
-  return rows.length === 1;
+  const results = await db.transaction(tx => [
+    tx.query("SELECT gift_code FROM digixmas.submissions WHERE gift_code=$1 FOR UPDATE", [code]),
+    tx.query("UPDATE digixmas.submission_media m SET status='ready',size_bytes=$1,updated_at=now() FROM digixmas.submissions s WHERE m.media_id=$2 AND m.gift_code=$3 AND m.content_type=$4 AND s.gift_code=m.gift_code AND s.sender_email=m.sender_email AND s.status='preparing' AND s.expires_at > now() AND (m.status='pending' OR (m.status='ready' AND m.size_bytes=$1)) RETURNING m.media_id", [size, id, code, contentType]),
+  ]);
+  return Array.isArray(results) && Array.isArray(results[1]) && results[1].length === 1;
 }
