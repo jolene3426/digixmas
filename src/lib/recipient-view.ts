@@ -14,6 +14,7 @@ export function recipientDays(days: GiftDay[], contents: DayContent[], progress:
       hung: Boolean(day.hung_date),
       unlocked,
       text: content?.text ?? null,
+      details: content?.details ?? null,
       // Private media delivery has not been verified; do not expose stored URLs.
       mediaUrl: null,
       opened: Boolean(progress.opens.find(item => item.day === day.day)?.opened_date),

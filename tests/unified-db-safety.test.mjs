@@ -7,7 +7,7 @@ import { isDayOpen } from '../src/lib/progress.ts';
 import { recipientDays } from '../src/lib/recipient-view.ts';
 import { applyMigration } from '../db/apply-migration.mjs';
 import { createCalendarTransaction } from '../src/lib/gift-store.ts';
-import { registerSubmission, readSubmission, finalizeSubmission } from '../src/lib/submission-store.ts';
+import { acknowledgeSubmission, expireSubmission, registerSubmission, readSubmission, finalizeSubmission } from '../src/lib/submission-store.ts';
 
 test('recipient local midnight uses server time and rejects invalid dates and zones', () => {
   const instant = new Date('2026-12-19T16:00:00.000Z');
@@ -21,10 +21,11 @@ test('recipient local midnight uses server time and rejects invalid dates and zo
 
 test('recipient response never includes future content, type, style or private media URL', () => {
   const days = [{ day: 1, type: 'letter', style: 'open-style', hung_date: null }, { day: 2, type: 'photo', style: 'FUTURE-STYLE', hung_date: null }];
-  const contents = [{ day: 1, text: 'unlocked-text', media_url: null }, { day: 2, text: 'FUTURE-TEXT', media_url: 'https://example.invalid/PRIVATE-MEDIA' }];
+  const contents = [{ day: 1, text: 'unlocked-text', media_url: null, details: { signature: 'Sender' } }, { day: 2, text: 'FUTURE-TEXT', media_url: 'https://example.invalid/PRIVATE-MEDIA', details: { signature: 'FUTURE-SIGNATURE' } }];
   const progress = { opens: [], hung: [] };
   const view = recipientDays(days, contents, progress, new Date('2026-12-19T04:00:00Z'), 'Asia/Taipei', false);
   assert.equal(view[0].text, 'unlocked-text');
+  assert.equal(view[0].details.signature, 'Sender');
   assert.deepEqual({ type: view[1].type, style: view[1].style, text: view[1].text, mediaUrl: view[1].mediaUrl }, { type: null, style: null, text: null, mediaUrl: null });
   assert.doesNotMatch(JSON.stringify(view), /FUTURE|PRIVATE-MEDIA/);
   const later = recipientDays(days, contents, progress, new Date('2026-12-20T04:00:00Z'), 'Asia/Taipei', false);
@@ -144,10 +145,14 @@ test('one registered submission commits seven gifts once and rejects other owner
   assert.equal((await finalizeSubmission(client, 'alice@example.test', retryPayload, 'local-key')).status, 201);
   const expiredCode = 'abcdefghijk4';
   await registerSubmission(client, 'alice@example.test', expiredCode);
+  assert.equal(await acknowledgeSubmission(client, 'alice@example.test', expiredCode), 'not-terminal');
+  assert.equal(await expireSubmission(client, 'bob@example.test', expiredCode), null);
   await db.query("UPDATE digixmas.submissions SET expires_at = now() - interval '1 second' WHERE gift_code = $1", [expiredCode]);
   const expiredPayload = { ...payload, idempotencyKey: expiredCode };
   assert.equal((await finalizeSubmission(client, 'alice@example.test', expiredPayload, 'local-key')).status, 422);
   assert.equal((await readSubmission(client, 'alice@example.test', expiredCode)).status, 'failed');
+  assert.equal(await acknowledgeSubmission(client, 'bob@example.test', expiredCode), 'not-found');
+  assert.equal(await acknowledgeSubmission(client, 'alice@example.test', expiredCode), 'ok');
   assert.equal((await finalizeSubmission(client, 'alice@example.test', expiredPayload, 'local-key')).status, 422);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.gifts WHERE gift_code=$1', [expiredCode])).rows[0].n, 0);
 });
