@@ -9,6 +9,7 @@ export async function validateRecording(bytes: Uint8Array, mimeType: string): Pr
   try {
     const { format } = await parseBuffer(bytes, { mimeType }, { duration: true });
     const duration = format.duration;
-    return format.hasAudio === true && format.hasVideo !== true && typeof format.container === 'string' && containers[mimeType].some(name => format.container!.includes(name)) && typeof duration === 'number' && Number.isFinite(duration) && duration > 0 && duration <= 5;
+    // Codec padding can add a few milliseconds to a five-second recording.
+    return format.hasAudio === true && format.hasVideo !== true && typeof format.container === 'string' && containers[mimeType].some(name => format.container!.includes(name)) && typeof duration === 'number' && Number.isFinite(duration) && duration > 0 && duration <= 5.05;
   } catch { return false; }
 }
