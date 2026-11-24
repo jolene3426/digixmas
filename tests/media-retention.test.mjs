@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {PGlite} from '@electric-sql/pglite';
-import {MEDIA_RETENTION_END,mediaRetained,mediaTokenExpiry,retireCommittedMedia} from '../src/lib/media-retention.ts';
+import {MEDIA_RETENTION_END,mediaRetained,mediaTokenExpiry,retireManagedMedia} from '../src/lib/media-retention.ts';
 import {registerSubmission} from '../src/lib/submission-store.ts';
 import {registerMedia,readMedia,markMediaReady,mediaPath} from '../src/lib/submission-media.ts';
 
@@ -15,18 +15,21 @@ test('Taiwan midnight gates access and deletes managed committed media without d
   await db.query("INSERT INTO digixmas.gifts (gift_code,sender_email,recipient_email,completed_at) VALUES ($1,'sender@example.test','recipient@example.test',now())",[code]);
   await db.query("INSERT INTO digixmas.gift_content (gift_code,day,text,media_url) VALUES ($1,1,'keep this',$2)",[code,`media:${id}`]);
   await db.query("INSERT INTO digixmas.submission_media (gift_code,media_id,sender_email,kind,content_type,status,sha256) VALUES ($1,$2,'sender@example.test','photo','image/png','ready',$3)",[code,id,'a'.repeat(64)]);
+  const stagedCode='abcdefghijk3', stagedId='staged_audio_12345';
+  await db.query("INSERT INTO digixmas.submissions (gift_code,sender_email,status) VALUES ($1,'sender@example.test','preparing')",[stagedCode]);
+  await db.query("INSERT INTO digixmas.submission_media (gift_code,media_id,sender_email,kind,content_type,status,sha256) VALUES ($1,$2,'sender@example.test','audio','audio/webm','pending',$3)",[stagedCode,stagedId,'b'.repeat(64)]);
   const before=new Date(MEDIA_RETENTION_END-1), at=new Date(MEDIA_RETENTION_END), removed=[];
   assert.equal(mediaRetained(before),true);assert.equal(mediaRetained(at),false);
   assert.equal(mediaTokenExpiry(MEDIA_RETENTION_END-60_000,300_000),MEDIA_RETENTION_END);
   assert.equal(mediaTokenExpiry(MEDIA_RETENTION_END,300_000),null);
-  assert.deepEqual(await retireCommittedMedia(client,async path=>removed.push(path),before),{checked:0,removed:0,errors:0});
-  assert.deepEqual(await retireCommittedMedia(client,async()=>{throw new Error('offline')},at),{checked:1,removed:0,errors:1});
+  assert.deepEqual(await retireManagedMedia(client,async path=>removed.push(path),before),{checked:0,removed:0,errors:0});
+  assert.deepEqual(await retireManagedMedia(client,async()=>{throw new Error('offline')},at),{checked:2,removed:0,errors:2});
   assert.equal((await db.query('SELECT retired_at FROM digixmas.submission_media WHERE media_id=$1',[id])).rows[0].retired_at,null);
-  assert.deepEqual(await retireCommittedMedia(client,async path=>removed.push(path),at),{checked:1,removed:1,errors:0});
-  assert.deepEqual(removed,[`digixmas/${code}/${id}`]);
+  assert.deepEqual(await retireManagedMedia(client,async path=>removed.push(path),at),{checked:2,removed:2,errors:0});
+  assert.deepEqual(new Set(removed),new Set([`digixmas/${code}/${id}`,`digixmas/${stagedCode}/${stagedId}`]));
   assert.equal((await db.query('SELECT text FROM digixmas.gift_content WHERE gift_code=$1',[code])).rows[0].text,'keep this');
   assert.ok((await db.query('SELECT retired_at FROM digixmas.submission_media WHERE media_id=$1',[id])).rows[0].retired_at);
-  assert.deepEqual(await retireCommittedMedia(client,async()=>assert.fail('already retired'),at),{checked:0,removed:0,errors:0});
+  assert.deepEqual(await retireManagedMedia(client,async()=>assert.fail('already retired'),at),{checked:0,removed:0,errors:0});
 });
 
 test('after Taiwan deadline staging cannot register, retrieve, or mark media ready', async t => {
