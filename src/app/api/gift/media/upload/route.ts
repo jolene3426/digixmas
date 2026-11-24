@@ -3,6 +3,7 @@ import { head } from '@vercel/blob';
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
 import { isDbConfigured, sql } from '@/lib/db';
 import { MAX_MEDIA_BYTES, markMediaReady, mediaPath, registerMedia } from '@/lib/submission-media';
+import { verifyPrivateStore } from '@/lib/private-media-store';
 import type { SubmissionDatabase } from '@/lib/submission-store';
 
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -20,6 +21,7 @@ export async function POST(request: Request) {
       onBeforeGenerateToken: async (pathname, clientPayload) => {
         const email = (await auth())?.user?.email;
         if (!email) throw new Error('unauthenticated');
+        if (!await verifyPrivateStore(storeId, path => head(path, { token }))) throw new Error('private-store-unavailable');
         const data = JSON.parse(clientPayload ?? 'null');
         if (!data || typeof data.code !== 'string' || typeof data.id !== 'string' || typeof data.kind !== 'string' || typeof data.contentType !== 'string' || pathname !== mediaPath(data.code, data.id)) throw new Error('invalid-body');
         const entry = await registerMedia(db, email, data.code, data.id, data.kind, data.contentType);
@@ -40,6 +42,7 @@ export async function POST(request: Request) {
     if (body.type === 'blob.upload-completed') return reply({ error: 'upload-verification-failed' }, 503);
     const message = error instanceof Error ? error.message : '';
     if (message === 'unauthenticated') return reply({ error: message }, 401);
+    if (message === 'private-store-unavailable') return reply({ error: 'media-unavailable' }, 503);
     return reply({ error: message === 'unavailable' ? 'media-unavailable' : 'invalid-body' }, message === 'unavailable' ? 409 : 400);
   }
 }
