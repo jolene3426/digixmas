@@ -7,6 +7,7 @@ import { isDayOpen } from '../src/lib/progress.ts';
 import { recipientDays } from '../src/lib/recipient-view.ts';
 import { applyMigration } from '../db/apply-migration.mjs';
 import { createCalendarTransaction } from '../src/lib/gift-store.ts';
+import { registerSubmission, readSubmission, finalizeSubmission } from '../src/lib/submission-store.ts';
 
 test('recipient local midnight uses server time and rejects invalid dates and zones', () => {
   const instant = new Date('2026-12-19T16:00:00.000Z');
@@ -92,4 +93,61 @@ test('calendar and all seven gifts commit together without a recoverable draft',
   assert.ok((await db.query('SELECT completed_at FROM digixmas.gifts WHERE gift_code=$1', ['abcdefghijk2'])).rows[0].completed_at);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.gift_days')).rows[0].n, 7);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.gift_content')).rows[0].n, 7);
+});
+
+test('one registered submission commits seven gifts once and rejects other owners and changed content', async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql']) {
+    await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
+  }
+  const client = {
+    query: async (text, values = []) => (await db.query(text, values)).rows,
+    transaction: build => {
+      const requests = build({ query: (text, values = []) => ({ text, values }) });
+      return db.transaction(async tx => { for (const request of requests) await tx.query(request.text, request.values); });
+    },
+  };
+  const code = 'abcdefghijk2';
+  assert.equal(await registerSubmission(client, 'alice@example.test', code), true);
+  assert.equal(await registerSubmission(client, 'alice@example.test', code), true);
+  assert.equal(await registerSubmission(client, 'bob@example.test', code), false);
+  const payload = { idempotencyKey: code, timezone: 'Asia/Taipei', recipientName: 'Friend', gifts: Array.from({ length: 7 }, (_, i) => ({ id: i + 1, date: `2026-12-${19 + i}`, content: i === 0 ? { kind: 'letter', note: 'private message' } : { kind: 'snow' } })) };
+  const attempts = await Promise.all([finalizeSubmission(client, 'alice@example.test', payload, 'local-key'), finalizeSubmission(client, 'alice@example.test', payload, 'local-key')]);
+  assert.ok(attempts.every(result => result.status === 201 && result.giftCode === code));
+  assert.equal((await finalizeSubmission(client, 'bob@example.test', payload, 'local-key')).status, 404);
+  assert.equal((await finalizeSubmission(client, 'alice@example.test', { ...payload, recipientName: 'Changed' }, 'local-key')).status, 409);
+  assert.equal((await readSubmission(client, 'alice@example.test', code)).status, 'succeeded');
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.gifts WHERE gift_code=$1', [code])).rows[0].n, 1);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.gift_days WHERE gift_code=$1', [code])).rows[0].n, 7);
+  const raw = (await db.query('SELECT * FROM digixmas.submissions WHERE gift_code=$1', [code])).rows[0];
+  assert.doesNotMatch(JSON.stringify(raw), /private message|Friend/);
+  const invalid = structuredClone(payload);
+  invalid.gifts[0].content['PRIVATE-SECRET-AS-KEY'] = 'x';
+  const failed = await finalizeSubmission(client, 'alice@example.test', invalid, 'local-key');
+  assert.doesNotMatch(JSON.stringify(failed), /PRIVATE-SECRET-AS-KEY/);
+  const failedCode = 'abcdefghijk3';
+  await registerSubmission(client, 'alice@example.test', failedCode);
+  const retryPayload = { ...payload, idempotencyKey: failedCode };
+  const fault = { ...client, transaction: build => {
+    const requests = build({ query: (text, values = []) => ({ text, values }) });
+    return db.transaction(async tx => {
+      for (const request of requests) {
+        if (request.text.includes('gift_content') && request.values[1] === 7) throw new Error('simulated failure');
+        await tx.query(request.text, request.values);
+      }
+    });
+  } };
+  await assert.rejects(() => finalizeSubmission(fault, 'alice@example.test', retryPayload, 'local-key'), /simulated failure/);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.gifts WHERE gift_code=$1', [failedCode])).rows[0].n, 0);
+  assert.equal((await readSubmission(client, 'alice@example.test', failedCode)).status, 'preparing');
+  assert.equal((await finalizeSubmission(client, 'alice@example.test', retryPayload, 'local-key')).status, 201);
+  const expiredCode = 'abcdefghijk4';
+  await registerSubmission(client, 'alice@example.test', expiredCode);
+  await db.query("UPDATE digixmas.submissions SET expires_at = now() - interval '1 second' WHERE gift_code = $1", [expiredCode]);
+  const expiredPayload = { ...payload, idempotencyKey: expiredCode };
+  assert.equal((await finalizeSubmission(client, 'alice@example.test', expiredPayload, 'local-key')).status, 422);
+  assert.equal((await readSubmission(client, 'alice@example.test', expiredCode)).status, 'failed');
+  assert.equal((await finalizeSubmission(client, 'alice@example.test', expiredPayload, 'local-key')).status, 422);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.gifts WHERE gift_code=$1', [expiredCode])).rows[0].n, 0);
 });
