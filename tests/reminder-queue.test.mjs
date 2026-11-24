@@ -28,3 +28,20 @@ test('reminder queue enforces consent, local time, daily deduplication and catch
   assert.equal(await queueDueReminders(client, code, at('25T10:30:00')), 0);
   assert.deepEqual((await db.query('SELECT kind FROM digixmas.reminder_outbox WHERE gift_code=$1 ORDER BY created_at,kind', [code])).rows.map(row => row.kind).sort(), ['catchup', 'catchup', 'final', 'start']);
 });
+
+test('same-day new consent can requeue a cancelled reminder without reviving sent reminders', async t => {
+  const db = new PGlite(); t.after(() => db.close());
+  for (const file of ['001_init.sql','002_progress_view.sql','003_fix_gift_code_check.sql','004_allow_multiple_received_calendars.sql','005_submission_state.sql','006_private_media.sql','007_media_cleanup.sql','008_media_digest.sql','009_reminder_outbox.sql','010_sender_reminder_preference.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`,import.meta.url),'utf8'));
+  const client={query:async(text,values=[]) => (await db.query(text,values)).rows,transaction:build=>{const requests=build({query:(text,values=[])=>({text,values})});return db.transaction(async tx=>{const out=[];for(const q of requests) out.push((await tx.query(q.text,q.values)).rows);return out;});}};
+  const code='abcdefghijk2', now=new Date('2026-12-19T10:30:00Z');
+  await db.query("INSERT INTO digixmas.gifts (gift_code,sender_email,recipient_email,completed_at) VALUES ($1,'sender@example.test','recipient@example.test',now())",[code]);
+  await db.query("INSERT INTO digixmas.recipient_settings (gift_code,timezone,email_consent,consent_at) VALUES ($1,'Asia/Taipei',true,now())",[code]);
+  assert.equal(await queueDueReminders(client,code,now),1);
+  await db.query("UPDATE digixmas.reminder_outbox SET status='cancelled',updated_at=now() WHERE gift_code=$1",[code]);
+  assert.equal(await queueDueReminders(client,code,now),0);
+  await db.query("UPDATE digixmas.recipient_settings SET email_consent=true,consent_at=now()+interval '1 second' WHERE gift_code=$1",[code]);
+  assert.equal(await queueDueReminders(client,code,now),1);
+  await db.query("UPDATE digixmas.reminder_outbox SET status='sent' WHERE gift_code=$1",[code]);
+  assert.equal(await queueDueReminders(client,code,now),0);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.reminder_outbox WHERE gift_code=$1',[code])).rows[0].n,1);
+});

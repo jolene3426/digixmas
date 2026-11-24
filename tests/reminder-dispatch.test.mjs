@@ -39,9 +39,10 @@ test('dispatch rechecks consent and opening, prevents duplicates and keeps uncer
 
 test('mail adapter passes a stable idempotency key to a fake provider only', async () => {
   const requests = [];
-  const provider = createResendProvider({ apiKey: 'fake-only', from: 'sender@example.test', render: () => ({ subject: 'test', html: '<p>test</p>' }), request: async (url, options) => { requests.push({ url, options }); return Response.json({ id: 'fake-id' }); } });
+  const provider = createResendProvider({ apiKey: 'fake-only', from: 'sender@example.test', replyTo: 'reply@example.test', render: () => ({ subject: 'test', html: '<p>test</p>' }), request: async (url, options) => { requests.push({ url, options }); return Response.json({ id: 'fake-id' }); } });
   await provider({ code: 'abcdefghijk2', kind: 'start', day: 1, to: 'recipient@example.test', idempotencyKey: 'local-key', consentAt: null });
   assert.equal(requests.length, 1);
   assert.equal(requests[0].options.headers['Idempotency-Key'], 'local-key');
   assert.deepEqual(JSON.parse(requests[0].options.body).to, ['recipient@example.test']);
+  assert.equal(JSON.parse(requests[0].options.body).reply_to, 'reply@example.test');
 });

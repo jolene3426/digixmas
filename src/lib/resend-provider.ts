@@ -2,8 +2,8 @@ type Reminder = { code: string; kind: string; day: number; to: string; idempoten
 type Copy = { subject: string; html: string };
 
 /** The caller supplies approved copy and credentials; this function never chooses defaults. */
-export function createResendProvider(options: { apiKey: string; from: string; render: (reminder: Reminder) => Copy; request?: typeof fetch }) {
-  if (!options.apiKey || !options.from) throw new Error('Missing mail configuration');
+export function createResendProvider(options: { apiKey: string; from: string; replyTo: string; render: (reminder: Reminder) => Copy; request?: typeof fetch }) {
+  if (!options.apiKey || !options.from || !options.replyTo) throw new Error('Missing mail configuration');
   const request = options.request ?? fetch;
   return async (reminder: Reminder): Promise<void> => {
     const copy = options.render(reminder);
@@ -12,7 +12,7 @@ export function createResendProvider(options: { apiKey: string; from: string; re
       method: 'POST',
       headers: { Authorization: `Bearer ${options.apiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': reminder.idempotencyKey },
       signal: AbortSignal.timeout(15_000),
-      body: JSON.stringify({ from: options.from, to: [reminder.to], subject: copy.subject, html: copy.html }),
+      body: JSON.stringify({ from: options.from, reply_to: options.replyTo, to: [reminder.to], subject: copy.subject, html: copy.html }),
     });
     if (!response.ok) throw new Error('Mail provider did not confirm acceptance');
     const result = await response.json().catch(() => null);
