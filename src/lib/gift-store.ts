@@ -22,26 +22,34 @@ export type CalendarInput = {
   days: { day: number; type: string; style?: string | null; text?: string | null; mediaUrl?: string | null }[];
 };
 
-/** 建立一份七日曆。completed_at = null 表示還在製作，內容可改。 */
-export async function createCalendar(input: CalendarInput): Promise<string> {
-  const q = sql();
-  const days = [...input.days].sort((a, b) => a.day - b.day);
-  if (days.length !== 7 || days.some((d, i) => d.day !== i + 1)) throw new Error("一份日曆必須剛好七天。");
+type TransactionClient = { transaction(build: (tx: { query(text: string, params?: unknown[]): unknown }) => unknown[]): Promise<unknown> };
 
+/** The calendar becomes visible only when all seven days commit successfully. */
+export async function createCalendarTransaction(db: TransactionClient, code: string, input: CalendarInput): Promise<void> {
+  const days = [...input.days].sort((a, b) => a.day - b.day);
+  if (days.length !== 7 || days.some((day, index) => day.day !== index + 1)) throw new Error("一份日曆必須剛好七天。");
+  await db.transaction(tx => [
+    tx.query("insert into digixmas.gifts (gift_code, sender_email, sender_name, recipient_name, completed_at) values ($1,$2,$3,$4,now())", [code, input.senderEmail, input.senderName ?? null, input.recipientName]),
+    ...days.flatMap(day => [
+      tx.query("insert into digixmas.gift_days (gift_code, day, type, style) values ($1,$2,$3,$4)", [code, day.day, day.type, day.style ?? null]),
+      tx.query("insert into digixmas.gift_content (gift_code, day, text, media_url) values ($1,$2,$3,$4)", [code, day.day, day.text ?? null, day.mediaUrl ?? null]),
+      tx.query("insert into digixmas.opens (gift_code, day) values ($1,$2)", [code, day.day]),
+    ]),
+  ]);
+}
+
+/** 建立一份已鎖定的七日曆；不保存製作中草稿。 */
+export async function createCalendar(input: CalendarInput): Promise<string> {
+  const q = sql() as unknown as TransactionClient;
   for (let attempt = 0; ; attempt++) {
     const code = makeGiftCode();
-    const inserted = await q`
-      insert into digixmas.gifts (gift_code, sender_email, sender_name, recipient_name)
-      values (${code}, ${input.senderEmail}, ${input.senderName ?? null}, ${input.recipientName})
-      on conflict (gift_code) do nothing
-      returning gift_code`;
-    if (inserted.length === 0) { if (attempt < 4) continue; throw new Error("無法產生唯一禮物代碼。"); }
-    for (const d of days) {
-      await q`insert into digixmas.gift_days (gift_code, day, type, style) values (${code}, ${d.day}, ${d.type}, ${d.style ?? null})`;
-      await q`insert into digixmas.gift_content (gift_code, day, text, media_url) values (${code}, ${d.day}, ${d.text ?? null}, ${d.mediaUrl ?? null})`;
-      await q`insert into digixmas.opens (gift_code, day) values (${code}, ${d.day})`;
+    try {
+      await createCalendarTransaction(q, code, input);
+      return code;
+    } catch (error) {
+      if (attempt < 4 && typeof error === "object" && error !== null && "code" in error && error.code === "23505" && "constraint" in error && error.constraint === "gifts_pkey") continue;
+      throw error;
     }
-    return code;
   }
 }
 

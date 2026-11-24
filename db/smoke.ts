@@ -24,6 +24,7 @@ const code = await createCalendar({
 assert.match(code, /^[abcdefghijkmnpqrstuvwxyz2-9]{12}$/, "gift_code 格式");
 console.log("1. 建立日曆", code, "七天:", (await getDays(code)).length, "內容:", (await getContents(code)).length);
 
+assert.equal(await completeGift(code), false, "建立時已經鎖定");
 assert.equal((await resolveLogin(code, SENDER)).action, "preview", "寄件人只能預覽");
 assert.equal((await getGift(code))!.recipient_email, null, "寄件人預覽不寫入綁定");
 console.log("2. 寄件人預覽不寫入進度 OK");
@@ -33,7 +34,6 @@ assert.equal((await resolveLogin(code, LOSER)).action, "blocked", "第二個帳�
 assert.equal((await resolveLogin(code, WINNER)).action, "enter", "收件人回訪進入");
 console.log("3. 綁定 / 擋下 / 回訪 OK");
 
-assert.equal(await completeGift(code), true, "第一次確認送出");
 assert.equal(await completeGift(code), false, "重複確認被拒");
 assert.equal(await updateDay(code, 1, { type: "photo" }), false, "送出後不能再改內容");
 console.log("4. confirmed_at 鎖定 OK");

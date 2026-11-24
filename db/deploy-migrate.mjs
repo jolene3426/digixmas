@@ -9,6 +9,15 @@ if (env === "production") {
   process.exit(0);
 }
 
+// Preview must be deliberately pinned to a separately verified test endpoint.
+const expected = process.env.DIGIXMAS_PREVIEW_DB_HOST?.trim().toLowerCase();
+let actual = "";
+try { actual = new URL(process.env.DATABASE_URL_UNPOOLED ?? "").hostname.toLowerCase(); } catch { /* Refuse missing or invalid connection strings. */ }
+if (env !== "preview" || !expected || !actual || actual !== expected) {
+  console.error("未確認 Preview 的獨立資料庫目標，已停止 migration。請先設定並核對 DIGIXMAS_PREVIEW_DB_HOST 與直連目標。");
+  process.exit(1);
+}
+
 // Vercel 的環境變數直接注入 process.env，不需要 .env.local。
 const result = spawnSync(process.execPath, ["db/migrate.mjs"], { stdio: "inherit" });
 process.exit(result.status ?? 1);

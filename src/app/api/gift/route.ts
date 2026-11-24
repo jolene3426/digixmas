@@ -1,9 +1,7 @@
 import { auth } from "@/auth";
 import { createCalendar, getGift, isLocked } from "@/lib/gift-store";
-import { saveSettings, getSettings } from "@/lib/recipient-settings";
 import { getProgress } from "@/lib/progress";
 import { isDbConfigured } from "@/lib/db";
-import { logEmail } from "@/lib/email-rules";
 
 // 建立日曆：寄件人登入後送出七天內容，完成即鎖定。
 export async function POST(request: Request) {
@@ -31,8 +29,12 @@ export async function POST(request: Request) {
 // 讀取：寄件人看全部，收件人看自己那一天與之前。
 export async function GET(request: Request) {
   if (!isDbConfigured()) return Response.json({ error: "資料庫尚未設定。" }, { status: 503 });
+  const session = await auth();
+  const email = session?.user?.email;
+  if (!email) return Response.json({ error: "請先用 Google 登入。" }, { status: 401 });
   const code = new URL(request.url).searchParams.get("gift_code") ?? "";
   const gift = await getGift(code);
   if (!gift) return Response.json({ error: "找不到這份禮物。" }, { status: 404 });
-  return Response.json({ gift, locked: isLocked(gift), settings: await getSettings(code), progress: await getProgress(code) });
+  if (gift.sender_email !== email && gift.recipient_email !== email) return Response.json({ error: "找不到這份禮物。" }, { status: 404 });
+  return Response.json({ gift: { gift_code: gift.gift_code, recipient_name: gift.recipient_name, completed_at: gift.completed_at }, locked: isLocked(gift), progress: await getProgress(code) });
 }

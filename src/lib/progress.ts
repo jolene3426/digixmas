@@ -4,18 +4,24 @@ import { getGift } from "./gift-store";
 
 /**
  * 開格與掛樹。兩者都只記第一次，重複呼叫不會覆蓋。
- * 是否到期以伺服器時間判斷：12/19 起算第 N 天的 00:00（伺服器時區 UTC）之後才可開。
+ * 是否到期以伺服器時間與收件者時區的當地日期判斷。
  */
-const FIRST_DAY = Date.UTC(2026, 11, 19);
-
-export function isDayOpen(day: number, now = new Date()): boolean {
-  return now.getTime() >= FIRST_DAY + (day - 1) * 86_400_000;
+export function isValidTimeZone(timeZone: string): boolean {
+  if (!timeZone || timeZone.length > 64) return false;
+  try { new Intl.DateTimeFormat("en-US", { timeZone }).format(); return true; } catch { return false; }
 }
 
-export async function openDay(code: string, day: number, fromEmail: boolean, now = new Date()): Promise<"ok" | "not-open" | "missing"> {
-  if (!isGiftCode(code) || day < 1 || day > 7) return "missing";
+export function isDayOpen(day: number, now = new Date(), timeZone = "UTC"): boolean {
+  if (!Number.isInteger(day) || day < 1 || day > 7 || Number.isNaN(now.getTime()) || !isValidTimeZone(timeZone)) return false;
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+  const get = (type: string) => parts.find(part => part.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}` >= `2026-12-${18 + day}`;
+}
+
+export async function openDay(code: string, day: number, fromEmail: boolean, now = new Date(), timeZone = "UTC"): Promise<"ok" | "not-open" | "missing"> {
+  if (!isGiftCode(code) || !Number.isInteger(day) || day < 1 || day > 7) return "missing";
   if (!(await getGift(code))) return "missing";
-  if (!isDayOpen(day, now)) return "not-open";
+  if (!isDayOpen(day, now, timeZone)) return "not-open";
   await sql()`
     update digixmas.opens set opened_date = current_date, from_email = ${fromEmail}
      where gift_code = ${code} and day = ${day} and opened_date is null`;
@@ -23,10 +29,11 @@ export async function openDay(code: string, day: number, fromEmail: boolean, now
 }
 
 export async function hangDay(code: string, day: number): Promise<boolean> {
-  if (!isGiftCode(code) || day < 1 || day > 7) return false;
+  if (!isGiftCode(code) || !Number.isInteger(day) || day < 1 || day > 7) return false;
   const rows = await sql()`
     update digixmas.gift_days set hung_date = current_date
      where gift_code = ${code} and day = ${day} and hung_date is null
+       and exists (select 1 from digixmas.opens o where o.gift_code = ${code} and o.day = ${day} and o.opened_date is not null)
     returning day`;
   return rows.length > 0;
 }

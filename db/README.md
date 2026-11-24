@@ -23,15 +23,14 @@ npm run db:smoke      # 對 dev 分支跑假資料流程測試
 
 `db/migrate.mjs` 優先讀 `DATABASE_URL_UNPOOLED`（migration 需要未過 pooler 的直連），
 沒有才退回 `DATABASE_URL`；兩者都缺就報錯結束。已套用的檔名記在 `digixmas.migrations`，
-重跑不會重複執行。
+重跑不會重複執行。每個檔案的 SQL 與追蹤記錄在同一個交易中提交；SQL 目前按分號分句，不適用包含字串或函式主體內分號的 migration，新增此類 migration 前須改善解析器。
 
 ## migration 規則
 
 - 編號 SQL 放 `db/migrations/`，依檔名排序執行。
-- 只往後加：新增欄位或表就開 `003_xxx.sql`，不修改已經跑過的 `001`、`002`。
+- 只往後加：新增欄位或表從 `004_` 起編號，不修改已經跑過的 `001`、`002`、`003`。
 - 目標 schema 固定 `digixmas`，追蹤表固定 `digixmas.migrations`。
-- 正式環境**不自動跑** migration。Vercel 建置時 `db/deploy-migrate.mjs` 只在非 production
-  （`VERCEL_ENV !== "production"`）才執行，正式環境只打印「正式環境不自動跑 migration」。
+- 正式環境**不自動跑** migration。Preview 建置需要 `DATABASE_URL_UNPOOLED` 與已核實為獨立測試端點的 `DIGIXMAS_PREVIEW_DB_HOST` 一致，否則中止建置；光是變數相同並不能證明隔離，必須先由管理者核對該端點並確認不同於正式資料庫。正式環境只打印「正式環境不自動跑 migration」。
   對正式跑 migration 一律手動。
 
 ## 資料表
@@ -55,6 +54,6 @@ npm run db:smoke      # 對 dev 分支跑假資料流程測試
 
 ## 正式與測試分開
 
-- 開發與測試一律用 Neon 的 dev 分支，不指向正式。
-- `.env.local` 只有 dev 分支連線字串；正式連線字串只在 Vercel Production。
+- `dev` 曾執行假資料 smoke，但 Neon 分支可能由父分支複製資料；不能僅憑名稱認定空白或隔離。寫入、清理和 migration 前須核實目標、帳號權限與資料隔離。
+- 不修改或輸出 `.env.local` 及任何憑證；正式連線字串只在 Vercel Production。
 - 唯一的資料庫設計在 `db/migrations/`；不要用其他分支的 `postgres-schema.sql` 那套重複設計。

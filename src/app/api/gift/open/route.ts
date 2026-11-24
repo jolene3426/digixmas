@@ -1,7 +1,8 @@
 import { auth } from "@/auth";
 import { isDbConfigured } from "@/lib/db";
 import { getGift } from "@/lib/gift-store";
-import { openDay, hangDay } from "@/lib/progress";
+import { openDay, hangDay, isValidTimeZone } from "@/lib/progress";
+import { getSettings } from "@/lib/recipient-settings";
 
 /** 開格與掛樹。開格只記第一次；?from=email 代表從提醒信進來。 */
 export async function POST(request: Request) {
@@ -16,11 +17,14 @@ export async function POST(request: Request) {
   if (gift.recipient_email !== email) return Response.json({ error: "只有收件人可以記錄開格。" }, { status: 403 });
 
   const day = Number(body.day);
+  const settings = await getSettings(gift.gift_code);
+  const timezone = typeof body.timezone === "string" ? body.timezone : settings?.timezone ?? "";
+  if (!isValidTimeZone(timezone)) return Response.json({ error: "請提供有效的時區。" }, { status: 400 });
   if (body.action === "hang") {
     const ok = await hangDay(gift.gift_code, day);
     return Response.json({ ok });
   }
-  const result = await openDay(gift.gift_code, day, body.fromEmail === true);
+  const result = await openDay(gift.gift_code, day, body.fromEmail === true, new Date(), timezone);
   if (result === "not-open") return Response.json({ error: "這一天還沒到。" }, { status: 403 });
   if (result === "missing") return Response.json({ error: "找不到這份禮物。" }, { status: 404 });
   return Response.json({ ok: true });

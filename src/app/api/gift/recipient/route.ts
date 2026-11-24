@@ -2,8 +2,9 @@ import { auth } from "@/auth";
 import { isDbConfigured } from "@/lib/db";
 import { getGift, getDays, getContents } from "@/lib/gift-store";
 import { resolveLogin } from "@/lib/access";
-import { getProgress, isDayOpen } from "@/lib/progress";
+import { getProgress, isValidTimeZone } from "@/lib/progress";
 import { getSettings, saveSettings } from "@/lib/recipient-settings";
+import { recipientDays } from "@/lib/recipient-view";
 
 /** 收件人進入禮物頁：決定 preview / bound / enter / blocked，並回傳可見內容。 */
 export async function POST(request: Request) {
@@ -14,15 +15,18 @@ export async function POST(request: Request) {
 
   const body = await request.json().catch(() => null);
   const code = body?.giftCode ?? "";
-  const country = request.headers.get("x-vercel-ip-country");
-  if (country) (globalThis as { __vercelCountry?: string }).__vercelCountry = country;
+  const settings = await getSettings(code);
+  const timezone = typeof body?.timezone === "string" ? body.timezone : settings?.timezone ?? "";
+  if (!isValidTimeZone(timezone)) return Response.json({ error: "請提供有效的時區。" }, { status: 400 });
+  const countryHeader = request.headers.get("x-vercel-ip-country");
+  const country = countryHeader && /^[A-Z]{2}$/.test(countryHeader) ? countryHeader : null;
 
-  const result = await resolveLogin(code, email);
+  const result = await resolveLogin(code, email, country);
   if (result.action === "missing") return Response.json({ error: "找不到這份禮物。" }, { status: 404 });
   if (result.action === "blocked") return Response.json({ error: "這份禮物已經有收件人了。" }, { status: 403 });
 
-  const [days, contents, settings, progress] = await Promise.all([
-    getDays(code), getContents(code), getSettings(code), getProgress(code),
+  const [days, contents, progress] = await Promise.all([
+    getDays(code), getContents(code), getProgress(code),
   ]);
   const preview = result.action === "preview";
   const now = new Date();
@@ -30,16 +34,7 @@ export async function POST(request: Request) {
   return Response.json({
     action: result.action,
     recipientName: result.gift.recipient_name,
-    days: days.map(d => ({
-      day: d.day,
-      type: d.type,
-      style: d.style,
-      hung: Boolean(d.hung_date),
-      unlocked: preview || isDayOpen(d.day, now),
-      text: preview ? null : contents.find(c => c.day === d.day)?.text ?? null,
-      mediaUrl: preview ? null : contents.find(c => c.day === d.day)?.media_url ?? null,
-      opened: Boolean(progress.opens.find(o => o.day === d.day)?.opened_date),
-    })),
+    days: recipientDays(days, contents, progress, now, timezone, preview),
     settings,
   });
 }
@@ -50,6 +45,7 @@ export async function PATCH(request: Request) {
   const session = await auth();
   if (!session?.user?.email) return Response.json({ error: "請先用 Google 登入。" }, { status: 401 });
   const body = await request.json().catch(() => null);
+  if (body?.timezone !== undefined && (typeof body.timezone !== "string" || !isValidTimeZone(body.timezone))) return Response.json({ error: "請提供有效的時區。" }, { status: 400 });
   const gift = await getGift(body?.giftCode ?? "");
   if (!gift) return Response.json({ error: "找不到這份禮物。" }, { status: 404 });
   if (gift.recipient_email !== session.user.email) return Response.json({ error: "只有收件人可以修改設定。" }, { status: 403 });
