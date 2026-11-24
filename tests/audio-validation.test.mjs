@@ -12,6 +12,7 @@ function wav(seconds) {
 test('recording parser permits at most five seconds and rejects invalid audio', async () => {
   assert.equal(await validateRecording(wav(5),'audio/wav'),true);
   assert.equal(await validateRecording(wav(5.1),'audio/wav'),false);
+  assert.equal(await validateRecording(wav(5.01),'audio/wav'),false);
   assert.equal(await validateRecording(wav(1),'audio/ogg'),false);
   assert.equal(await validateRecording(Buffer.from('not audio'),'audio/wav'),false);
 });
