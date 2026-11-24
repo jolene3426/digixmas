@@ -4,6 +4,7 @@ import type { SubmissionDatabase } from './submission-store';
 // 2027-02-01 00:00 in Taiwan (UTC+08:00), as confirmed by Jolene.
 export const MEDIA_RETENTION_END = Date.parse('2027-01-31T16:00:00.000Z');
 export const mediaRetained = (now: Date) => Number.isFinite(now.getTime()) && now.getTime() < MEDIA_RETENTION_END;
+export const mediaTokenExpiry = (nowMs: number, ttlMs: number) => Number.isFinite(nowMs) && Number.isFinite(ttlMs) && ttlMs > 0 && nowMs < MEDIA_RETENTION_END ? Math.min(nowMs + ttlMs, MEDIA_RETENTION_END) : null;
 
 /** Remove only managed committed media; failed deletes remain eligible on a later pass. */
 export async function retireCommittedMedia(db: SubmissionDatabase, remove: (path: string) => Promise<void>, now: Date, limit = 50) {

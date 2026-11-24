@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {PGlite} from '@electric-sql/pglite';
-import {MEDIA_RETENTION_END,mediaRetained,retireCommittedMedia} from '../src/lib/media-retention.ts';
+import {MEDIA_RETENTION_END,mediaRetained,mediaTokenExpiry,retireCommittedMedia} from '../src/lib/media-retention.ts';
 import {registerSubmission} from '../src/lib/submission-store.ts';
 import {registerMedia,readMedia,markMediaReady,mediaPath} from '../src/lib/submission-media.ts';
 
@@ -17,6 +17,8 @@ test('Taiwan midnight gates access and deletes managed committed media without d
   await db.query("INSERT INTO digixmas.submission_media (gift_code,media_id,sender_email,kind,content_type,status,sha256) VALUES ($1,$2,'sender@example.test','photo','image/png','ready',$3)",[code,id,'a'.repeat(64)]);
   const before=new Date(MEDIA_RETENTION_END-1), at=new Date(MEDIA_RETENTION_END), removed=[];
   assert.equal(mediaRetained(before),true);assert.equal(mediaRetained(at),false);
+  assert.equal(mediaTokenExpiry(MEDIA_RETENTION_END-60_000,300_000),MEDIA_RETENTION_END);
+  assert.equal(mediaTokenExpiry(MEDIA_RETENTION_END,300_000),null);
   assert.deepEqual(await retireCommittedMedia(client,async path=>removed.push(path),before),{checked:0,removed:0,errors:0});
   assert.deepEqual(await retireCommittedMedia(client,async()=>{throw new Error('offline')},at),{checked:1,removed:0,errors:1});
   assert.equal((await db.query('SELECT retired_at FROM digixmas.submission_media WHERE media_id=$1',[id])).rows[0].retired_at,null);

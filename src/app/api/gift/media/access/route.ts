@@ -3,7 +3,7 @@ import { head, issueSignedToken, presignUrl } from '@vercel/blob';
 import { isDbConfigured, sql } from '@/lib/db';
 import { authorizedMediaPath } from '@/lib/media-access';
 import { verifyPrivateStore } from '@/lib/private-media-store';
-import { MEDIA_RETENTION_END } from '@/lib/media-retention';
+import { mediaTokenExpiry } from '@/lib/media-retention';
 import type { SubmissionDatabase } from '@/lib/submission-store';
 
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
@@ -20,8 +20,8 @@ export async function GET(request: Request) {
   const storeId = process.env.DIGIXMAS_PRIVATE_BLOB_STORE_ID;
   if (!token || !storeId || !await verifyPrivateStore(storeId, marker => head(marker, { token }))) return reply({ error: 'media-unavailable' }, 503);
   try {
-    const validUntil = Math.min(Date.now() + 60_000, MEDIA_RETENTION_END);
-    if (validUntil <= Date.now()) return reply({ error: 'not-found' }, 404);
+    const validUntil = mediaTokenExpiry(Date.now(), 60_000);
+    if (validUntil === null || validUntil <= Date.now()) return reply({ error: 'not-found' }, 404);
     const signed = await issueSignedToken({ pathname: path, operations: ['get'], validUntil, token });
     const { presignedUrl } = await presignUrl(signed, { operation: 'get', pathname: path, validUntil, access: 'private' });
     const url = new URL(presignedUrl);
