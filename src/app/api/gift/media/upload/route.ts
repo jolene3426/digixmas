@@ -2,7 +2,7 @@ import { auth } from '@/auth';
 import { head } from '@vercel/blob';
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
 import { isDbConfigured, sql } from '@/lib/db';
-import { MAX_MEDIA_BYTES, markMediaReady, mediaPath, registerMedia } from '@/lib/submission-media';
+import { MAX_AUDIO_BYTES, MAX_MEDIA_BYTES, markMediaReady, mediaPath, registerMedia } from '@/lib/submission-media';
 import { verifyPrivateStore } from '@/lib/private-media-store';
 import { verifyPrivateMedia } from '@/lib/verify-private-media';
 import type { SubmissionDatabase } from '@/lib/submission-store';
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
         if (!data || typeof data.code !== 'string' || typeof data.id !== 'string' || typeof data.kind !== 'string' || typeof data.contentType !== 'string' || typeof data.sha256 !== 'string' || pathname !== mediaPath(data.code, data.id)) throw new Error('invalid-body');
         const entry = await registerMedia(db, email, data.code, data.id, data.kind, data.contentType, data.sha256);
         if (!entry || entry.status !== 'pending') throw new Error('unavailable');
-        return { allowedContentTypes: [data.contentType], maximumSizeInBytes: MAX_MEDIA_BYTES, addRandomSuffix: false, allowOverwrite: false, validUntil: Date.now() + 5 * 60 * 1000, tokenPayload: JSON.stringify({ code: data.code, id: data.id, sha256: data.sha256 }) };
+        return { allowedContentTypes: [data.contentType], maximumSizeInBytes: data.kind === 'audio' ? MAX_AUDIO_BYTES : MAX_MEDIA_BYTES, addRandomSuffix: false, allowOverwrite: false, validUntil: Date.now() + 5 * 60 * 1000, tokenPayload: JSON.stringify({ code: data.code, id: data.id, sha256: data.sha256 }) };
       },
       onUploadCompleted: async ({ blob, tokenPayload }) => {
         const data = JSON.parse(tokenPayload ?? 'null');

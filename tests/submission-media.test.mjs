@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { finalizeSubmission, registerSubmission } from '../src/lib/submission-store.ts';
-import { registerMedia, readMedia, markMediaReady, mediaPath, MAX_MEDIA_BYTES } from '../src/lib/submission-media.ts';
+import { registerMedia, readMedia, markMediaReady, mediaPath, MAX_AUDIO_BYTES, MAX_MEDIA_BYTES } from '../src/lib/submission-media.ts';
 import { authorizedMediaPath } from '../src/lib/media-access.ts';
 
 test('media registration and verified completion enforce owner, identity, type and size', async t => {
@@ -36,6 +36,10 @@ test('media registration and verified completion enforce owner, identity, type a
   assert.equal((await registerMedia(client, owner, code, id, 'photo', 'image/png', digest)).status, 'ready');
   assert.equal((await readMedia(client, owner, code, id)).size, MAX_MEDIA_BYTES);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.submission_media')).rows[0].n, 1);
+  const audioId = 'audio_test_12345678';
+  await registerMedia(client, owner, code, audioId, 'audio', 'audio/webm', digest);
+  assert.equal(await markMediaReady(client, code, audioId, mediaPath(code, audioId), 'audio/webm', MAX_AUDIO_BYTES + 1, digest), false);
+  assert.equal(await markMediaReady(client, code, audioId, mediaPath(code, audioId), 'audio/webm', MAX_AUDIO_BYTES, digest), true);
   const lateId = 'abcdefghijklmnopq';
   assert.equal((await registerMedia(client, owner, code, lateId, 'photo', 'image/png', digest)).status, 'pending');
   await db.query("UPDATE digixmas.submissions SET status='failed',expires_at=now()-interval '1 second' WHERE gift_code=$1", [code]);

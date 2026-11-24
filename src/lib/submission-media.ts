@@ -2,6 +2,7 @@ import type { SubmissionDatabase } from './submission-store';
 import { isGiftCode } from './gift-code';
 
 export const MAX_MEDIA_BYTES = 10 * 1024 * 1024;
+export const MAX_AUDIO_BYTES = 1024 * 1024;
 const mediaTypes = {
   photo: ['image/jpeg', 'image/png', 'image/webp'],
   audio: ['audio/webm', 'audio/mp4', 'audio/ogg', 'audio/wav'],
@@ -31,7 +32,7 @@ export async function markMediaReady(db: SubmissionDatabase, code: string, id: s
   if (!isGiftCode(code) || !/^[A-Za-z0-9_-]{16,128}$/.test(id) || !/^[0-9a-f]{64}$/.test(sha256) || path !== mediaPath(code, id) || !Number.isSafeInteger(size) || size <= 0 || size > MAX_MEDIA_BYTES) return false;
   const results = await db.transaction(tx => [
     tx.query("SELECT gift_code FROM digixmas.submissions WHERE gift_code=$1 FOR UPDATE", [code]),
-    tx.query("UPDATE digixmas.submission_media m SET status='ready',size_bytes=$1,updated_at=now() FROM digixmas.submissions s WHERE m.media_id=$2 AND m.gift_code=$3 AND m.content_type=$4 AND m.sha256=$5 AND s.gift_code=m.gift_code AND s.sender_email=m.sender_email AND s.status='preparing' AND s.expires_at > now() AND (m.status='pending' OR (m.status='ready' AND m.size_bytes=$1)) RETURNING m.media_id", [size, id, code, contentType, sha256]),
+    tx.query("UPDATE digixmas.submission_media m SET status='ready',size_bytes=$1,updated_at=now() FROM digixmas.submissions s WHERE m.media_id=$2 AND m.gift_code=$3 AND m.content_type=$4 AND m.sha256=$5 AND (m.kind='photo' OR $1::bigint <= $6::bigint) AND s.gift_code=m.gift_code AND s.sender_email=m.sender_email AND s.status='preparing' AND s.expires_at > now() AND (m.status='pending' OR (m.status='ready' AND m.size_bytes=$1)) RETURNING m.media_id", [size, id, code, contentType, sha256, MAX_AUDIO_BYTES]),
   ]);
   return Array.isArray(results) && Array.isArray(results[1]) && results[1].length === 1;
 }

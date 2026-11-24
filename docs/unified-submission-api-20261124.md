@@ -27,7 +27,7 @@
 
 ## 媒體直傳：開發中介面
 
-確認登記後，在目前頁面以安全亂數建立媒體識別碼，計算檔案 SHA-256（64 位小寫十六進位），瀏覽器使用 Vercel Blob client 的 `upload`，`pathname` 為 `digixmas/{code}/{mediaId}`，`access` 為 `private`，`handleUploadUrl` 為 `/api/gift/media/upload`；`clientPayload` 為 JSON 字串 `{code,id,kind,contentType,sha256}`。`kind` 只能是 `photo` 或 `audio`，照片接受 JPEG／PNG／WebP，錄音接受 WebM／MP4／Ogg／WAV；每個檔案最多 10 MiB。同一媒體識別碼的檔案指紋不可更改，服務端讀回私人物件並核對實際位元組後才標記 ready。上傳憑證只在登入帳號擁有未到期登記且私人 store 標記檢查通過時核發，限制用途、路徑、類型、大小、五分鐘期限且不可覆寫。401 表示未登入，400 資料格式錯誤，409 媒體登記不可用，503 儲存狀態不明或未設定。上傳完成通知由 SDK 驗證簽章後確認物件；未驗證的通知不可將媒體設為 ready。
+確認登記後，在目前頁面以安全亂數建立媒體識別碼，計算檔案 SHA-256（64 位小寫十六進位），瀏覽器使用 Vercel Blob client 的 `upload`，`pathname` 為 `digixmas/{code}/{mediaId}`，`access` 為 `private`，`handleUploadUrl` 為 `/api/gift/media/upload`；`clientPayload` 為 JSON 字串 `{code,id,kind,contentType,sha256}`。`kind` 只能是 `photo` 或 `audio`，照片接受 JPEG／PNG／WebP，錄音接受 WebM／MP4／Ogg／WAV；照片最多 10 MiB；錄音暫定最多 1 MiB，五秒長度仍須後端驗證。同一媒體識別碼的檔案指紋不可更改，服務端讀回私人物件並核對實際位元組後才標記 ready。上傳憑證只在登入帳號擁有未到期登記且私人 store 標記檢查通過時核發，限制用途、路徑、類型、大小、五分鐘期限且不可覆寫。401 表示未登入，400 資料格式錯誤，409 媒體登記不可用，503 儲存狀態不明或未設定。上傳完成通知由 SDK 驗證簽章後確認物件；未驗證的通知不可將媒體設為 ready。
 
 `GET /api/gift/media?code=...&id=...` 以登入帳號查詢同一次送出的媒體，回 `{mediaId,status,contentType,size}`。`pending` 不代表沒有物件，可能是通知延遲或回應遺失；在頁面內保留相同媒體識別碼及原始檔案，查詢或重試同一上傳。已儲存物件在查詢時也會再次核對私人 store 和中繼資料。`ready` 才能供送出使用；404 表示此帳號目前不能查詢該媒體，**不是**在途上傳已不存在的證明。503 為狀態未知，不能自行換代碼送出。已送出或過期後，上傳狀態查詢不再提供編輯能力。
 
