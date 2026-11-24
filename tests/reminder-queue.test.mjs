@@ -39,7 +39,7 @@ test('same-day new consent can requeue a cancelled reminder without reviving sen
   assert.equal(await queueDueReminders(client,code,now),1);
   await db.query("UPDATE digixmas.reminder_outbox SET status='cancelled',updated_at=now() WHERE gift_code=$1",[code]);
   assert.equal(await queueDueReminders(client,code,now),0);
-  await db.query("UPDATE digixmas.recipient_settings SET email_consent=true,consent_at=now()+interval '1 second' WHERE gift_code=$1",[code]);
+  await db.query("UPDATE digixmas.recipient_settings SET email_consent=true,consent_at=(SELECT updated_at FROM digixmas.reminder_outbox WHERE gift_code=$1) WHERE gift_code=$1",[code]);
   assert.equal(await queueDueReminders(client,code,now),1);
   await db.query("UPDATE digixmas.reminder_outbox SET status='sent' WHERE gift_code=$1",[code]);
   assert.equal(await queueDueReminders(client,code,now),0);

@@ -24,7 +24,7 @@ export async function GET(request: Request) {
       const path = mediaPath(code, id);
       const metadata = await head(path, { token });
       const url = new URL(metadata.url);
-      if (!entry.sha256 || url.protocol !== 'https:' || url.hostname !== `${storeId}.private.blob.vercel-storage.com` || metadata.pathname !== path || !await verifyPrivateMedia(path, storeId, token, entry.sha256, metadata.contentType, metadata.size) || !await markMediaReady(db, code, id, path, metadata.contentType, metadata.size, entry.sha256)) return reply({ error: 'upload-verification-failed' }, 503);
+      if (!entry.sha256 || url.protocol !== 'https:' || url.hostname !== `${storeId}.private.blob.vercel-storage.com` || metadata.pathname !== path || !await verifyPrivateMedia(path, storeId, token, entry.sha256, metadata.contentType, metadata.size, entry.kind) || !await markMediaReady(db, code, id, path, metadata.contentType, metadata.size, entry.sha256)) return reply({ error: 'upload-verification-failed' }, 503);
       entry = await readMedia(db, email, code, id);
     } catch (error) {
       if (!(error instanceof BlobNotFoundError)) return reply({ error: 'media-unavailable' }, 503);

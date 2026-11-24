@@ -27,15 +27,15 @@ export async function POST(request: Request) {
         if (!data || typeof data.code !== 'string' || typeof data.id !== 'string' || typeof data.kind !== 'string' || typeof data.contentType !== 'string' || typeof data.sha256 !== 'string' || pathname !== mediaPath(data.code, data.id)) throw new Error('invalid-body');
         const entry = await registerMedia(db, email, data.code, data.id, data.kind, data.contentType, data.sha256);
         if (!entry || entry.status !== 'pending') throw new Error('unavailable');
-        return { allowedContentTypes: [data.contentType], maximumSizeInBytes: data.kind === 'audio' ? MAX_AUDIO_BYTES : MAX_MEDIA_BYTES, addRandomSuffix: false, allowOverwrite: false, validUntil: Date.now() + 5 * 60 * 1000, tokenPayload: JSON.stringify({ code: data.code, id: data.id, sha256: data.sha256 }) };
+        return { allowedContentTypes: [data.contentType], maximumSizeInBytes: data.kind === 'audio' ? MAX_AUDIO_BYTES : MAX_MEDIA_BYTES, addRandomSuffix: false, allowOverwrite: false, validUntil: Date.now() + 5 * 60 * 1000, tokenPayload: JSON.stringify({ code: data.code, id: data.id, kind: data.kind, sha256: data.sha256 }) };
       },
       onUploadCompleted: async ({ blob, tokenPayload }) => {
         const data = JSON.parse(tokenPayload ?? 'null');
-        if (!data || typeof data.code !== 'string' || typeof data.id !== 'string' || typeof data.sha256 !== 'string' || blob.pathname !== mediaPath(data.code, data.id)) throw new Error('invalid-upload');
+        if (!data || typeof data.code !== 'string' || typeof data.id !== 'string' || typeof data.sha256 !== 'string' || typeof data.kind !== 'string' || blob.pathname !== mediaPath(data.code, data.id)) throw new Error('invalid-upload');
         const url = new URL(blob.url);
         if (url.protocol !== 'https:' || url.hostname !== `${storeId}.private.blob.vercel-storage.com`) throw new Error('invalid-store');
         const metadata = await head(blob.pathname, { token });
-        if (metadata.pathname !== blob.pathname || !await verifyPrivateMedia(metadata.pathname, storeId, token, data.sha256, metadata.contentType, metadata.size) || !await markMediaReady(db, data.code, data.id, metadata.pathname, metadata.contentType, metadata.size, data.sha256)) throw new Error('invalid-upload');
+        if (metadata.pathname !== blob.pathname || !await verifyPrivateMedia(metadata.pathname, storeId, token, data.sha256, metadata.contentType, metadata.size, data.kind) || !await markMediaReady(db, data.code, data.id, metadata.pathname, metadata.contentType, metadata.size, data.sha256)) throw new Error('invalid-upload');
       },
     });
     return reply(result);

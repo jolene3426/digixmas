@@ -13,4 +13,5 @@ test('media digest requires the exact streamed bytes and length', async () => {
   assert.equal(await verifyMediaDigest(stream(bytes), digest, bytes.length - 1), false);
   assert.equal(await verifyMediaDigest(stream(bytes), digest, bytes.length + 1), false);
   assert.equal(await verifyMediaDigest(stream(bytes), 'bad', bytes.length), false);
+  assert.equal(await verifyMediaDigest(stream(bytes), createHash('sha256').update(bytes).digest('hex'), bytes.length, async () => false), false);
 });

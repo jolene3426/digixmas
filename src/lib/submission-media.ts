@@ -15,8 +15,8 @@ export function mediaPath(code: string, id: string): string {
 
 export async function readMedia(db: SubmissionDatabase, owner: string, code: string, id: string) {
   if (!isGiftCode(code) || !/^[A-Za-z0-9_-]{16,128}$/.test(id)) return null;
-  const [row] = await db.query("SELECT m.status, m.content_type, m.size_bytes, m.sha256 FROM digixmas.submission_media m JOIN digixmas.submissions s ON s.gift_code=m.gift_code WHERE m.media_id=$1 AND m.gift_code=$2 AND m.sender_email=$3 AND s.sender_email=$3 AND s.status='preparing' AND s.expires_at > now()", [id, code, owner]);
-  return row ? { mediaId: id, status: String(row.status), contentType: String(row.content_type), size: row.size_bytes === null ? null : Number(row.size_bytes), sha256: typeof row.sha256 === 'string' ? row.sha256 : null } : null;
+  const [row] = await db.query("SELECT m.status, m.kind, m.content_type, m.size_bytes, m.sha256 FROM digixmas.submission_media m JOIN digixmas.submissions s ON s.gift_code=m.gift_code WHERE m.media_id=$1 AND m.gift_code=$2 AND m.sender_email=$3 AND s.sender_email=$3 AND s.status='preparing' AND s.expires_at > now()", [id, code, owner]);
+  return row ? { mediaId: id, status: String(row.status), kind: String(row.kind), contentType: String(row.content_type), size: row.size_bytes === null ? null : Number(row.size_bytes), sha256: typeof row.sha256 === 'string' ? row.sha256 : null } : null;
 }
 
 /** Repeating the same upload registration cannot change its owner, type or parent. */
