@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     action: result.action,
     recipientName: result.gift.recipient_name,
     days: recipientDays(days, contents, progress, now, timezone, preview),
-    settings,
+    settings: preview ? null : settings,
   });
 }
 
