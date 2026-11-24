@@ -44,14 +44,15 @@ export async function finalizeSubmission(db: SubmissionDatabase, owner: string, 
   if (!before) return { status: 404 as const, error: "not-found" };
   if (before.status === "succeeded") return before.payloadHmac === hash ? { status: 201 as const, giftCode: data.idempotencyKey } : { status: 409 as const, error: "idempotency-conflict" };
   if (before.status === "failed") return { status: 422 as const, error: "submission-expired" };
-  if (data.gifts.some(gift => gift.content.kind === "photo" || gift.content.kind === "bear")) return { status: 503 as const, error: "media-not-ready" };
+  const media = data.gifts.flatMap(gift => gift.content.kind === "photo" ? [{ id: gift.content.image, kind: "photo" }] : gift.content.kind === "bear" ? [{ id: gift.content.audio, kind: "audio" }] : []);
   const statements: Statement[] = [
     { text: "SELECT gift_code FROM digixmas.submissions WHERE gift_code = $1 AND sender_email = $2 FOR UPDATE", values: [data.idempotencyKey, owner] },
     { text: "SELECT 1 / ((EXISTS (SELECT 1 FROM digixmas.submissions WHERE gift_code = $1 AND sender_email = $2 AND status = 'preparing' AND expires_at > now()))::int)", values: [data.idempotencyKey, owner] },
+    ...media.map(item => ({ text: "SELECT 1 / ((EXISTS (SELECT 1 FROM digixmas.submission_media WHERE media_id=$1 AND gift_code=$2 AND sender_email=$3 AND kind=$4 AND status='ready'))::int)", values: [item.id, data.idempotencyKey, owner, item.kind] })),
     { text: "INSERT INTO digixmas.gifts (gift_code, sender_email, recipient_name, completed_at) VALUES ($1, $2, $3, now())", values: [data.idempotencyKey, owner, data.recipientName] },
     ...data.gifts.flatMap(gift => [
       { text: "INSERT INTO digixmas.gift_days (gift_code, day, type, style) VALUES ($1,$2,$3,$4)", values: [data.idempotencyKey, gift.id, gift.content.kind, gift.content.theme || null] },
-      { text: "INSERT INTO digixmas.gift_content (gift_code, day, text, media_url, details) VALUES ($1,$2,$3,NULL,$4::jsonb)", values: [data.idempotencyKey, gift.id, gift.content.note || null, JSON.stringify({ signature: gift.content.signature, caption: gift.content.caption, frame: gift.content.frame, dough: gift.content.dough, theme: gift.content.theme })] },
+      { text: "INSERT INTO digixmas.gift_content (gift_code, day, text, media_url, details) VALUES ($1,$2,$3,$4,$5::jsonb)", values: [data.idempotencyKey, gift.id, gift.content.note || null, gift.content.kind === "photo" ? `media:${gift.content.image}` : gift.content.kind === "bear" ? `media:${gift.content.audio}` : null, JSON.stringify({ signature: gift.content.signature, caption: gift.content.caption, frame: gift.content.frame, dough: gift.content.dough, theme: gift.content.theme })] },
       { text: "INSERT INTO digixmas.opens (gift_code, day) VALUES ($1,$2)", values: [data.idempotencyKey, gift.id] },
     ]),
     { text: "UPDATE digixmas.submissions SET status = 'succeeded', payload_hmac = $1, updated_at = now() WHERE gift_code = $2 AND sender_email = $3", values: [hash, data.idempotencyKey, owner] },
@@ -70,6 +71,7 @@ export async function finalizeSubmission(db: SubmissionDatabase, owner: string, 
     }
     if (current?.status === "failed") return { status: 422 as const, error: "submission-expired" };
     if (current?.status === "succeeded") return current.payloadHmac === hash ? { status: 201 as const, giftCode: data.idempotencyKey } : { status: 409 as const, error: "idempotency-conflict" };
+    if (current?.status === "preparing" && media.length) return { status: 503 as const, error: "media-not-ready" };
     throw error;
   }
 }

@@ -1,0 +1,29 @@
+import { auth } from '@/auth';
+import { head, issueSignedToken, presignUrl } from '@vercel/blob';
+import { isDbConfigured, sql } from '@/lib/db';
+import { authorizedMediaPath } from '@/lib/media-access';
+import { verifyPrivateStore } from '@/lib/private-media-store';
+import type { SubmissionDatabase } from '@/lib/submission-store';
+
+const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+
+export async function GET(request: Request) {
+  if (!isDbConfigured()) return reply({ error: 'database-unavailable' }, 503);
+  const email = (await auth())?.user?.email;
+  if (!email) return reply({ error: 'unauthenticated' }, 401);
+  const query = new URL(request.url).searchParams;
+  const day = Number(query.get('day'));
+  const path = await authorizedMediaPath(sql() as unknown as SubmissionDatabase, query.get('code') ?? '', day, email, new Date());
+  if (!path) return reply({ error: 'not-found' }, 404);
+  const token = process.env.DIGIXMAS_PRIVATE_BLOB_TOKEN;
+  const storeId = process.env.DIGIXMAS_PRIVATE_BLOB_STORE_ID;
+  if (!token || !storeId || !await verifyPrivateStore(storeId, marker => head(marker, { token }))) return reply({ error: 'media-unavailable' }, 503);
+  try {
+    const validUntil = Date.now() + 60_000;
+    const signed = await issueSignedToken({ pathname: path, operations: ['get'], validUntil, token });
+    const { presignedUrl } = await presignUrl(signed, { operation: 'get', pathname: path, validUntil, access: 'private' });
+    const url = new URL(presignedUrl);
+    if (url.protocol !== 'https:' || url.hostname !== `${storeId}.private.blob.vercel-storage.com`) throw new Error('invalid store');
+    return reply({ url: presignedUrl, expiresAt: new Date(validUntil).toISOString() });
+  } catch { return reply({ error: 'media-unavailable' }, 503); }
+}

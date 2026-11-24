@@ -18,7 +18,7 @@
 `POST /api/gift/finalize` 傳 `{idempotencyKey,timezone,recipientName,gifts}`。`timezone` 必須是有效 IANA 時區；`gifts` 恰好七格，`id` 為 1–7、日期依序為 `2026-12-19` 至 `2026-12-25`。每格 `{id,date,content}`：
 
 - 信：`{kind:"letter",note,signature?,theme?}`，note 必填、最多 250 字元。
-- 照片：`{kind:"photo",image,caption?,frame?,theme?}`；錄音熊：`{kind:"bear",audio,theme?}`。媒體識別欄位保留，但目前送出回 503 `media-not-ready`；私有上傳介面仍在開發，不能接入。
+- 照片：`{kind:"photo",image,caption?,frame?,theme?}`；錄音熊：`{kind:"bear",audio,theme?}`。媒體識別碼為 16–128 個英數、底線或連字號；同一筆送出的媒體必須先標為 ready，否則回 503 `media-not-ready`。此路徑僅完成本機測試，不能接入真實內容。
 - 雪花：`{kind:"snow",theme?}`；薑餅：`{kind:"ginger",dough,theme?}`，dough 為 `原味` 或 `巧克力豆`。
 
 成功回 201 `{calendarId,publicKey,shareUrl}`；同一代碼及相同正規化內容重試仍回 201，不重複建立。已成功後內容不同回 409 `idempotency-conflict`；未登記或非本人回 404；確定過期回 422 `submission-expired`。格式錯誤回 400 `invalid-body` 與 `issues: [{giftId,field,code}]`，**此回應不封閉代碼，不能單憑它認定之前在途的請求不會成功**。未知結果時保留原代碼，先查詢、或在同一頁以相同內容重試；只有確認 failed 終態才能另行建立代碼。伺服器錯誤和斷線均是結果未知。
@@ -27,6 +27,8 @@
 
 ## 仍不可交付使用的項目
 
-媒體登記表與直傳端點僅為開發中程式；尚未完成媒體交付、暫存清理或接入 finalize，不能用於真實內容。必須先獨立確認 Blob store 確實是 private 且與正式資料隔離，不能只憑環境變數名稱判斷；只有完成隔離核實後才能測試 10 MiB 上傳和下載。Vercel 預設 Function 請求和回應上限為 4.5 MB；20 MiB 請求上限是有條件、可能產生額外費用的公測選項，不能假設已啟用。依 [官方限制](https://vercel.com/docs/functions/limitations) 與 [官方大請求說明](https://vercel.com/changelog/vercel-functions-now-support-request-bodies-up-to-20mib)，完整私有下載也需單獨驗證。
+媒體登記、直傳與最終送出已接線，但仍未完成暫存清理、錄音長度驗證或雲端和前端驗收，不能用於真實內容。已開放的日子會顯示 `mediaAvailable`；`GET /api/gift/media/access?code=...&day=...` 只對已綁定的收件人及伺服器判定已解鎖的日期發放 60 秒單檔私有讀取連結；該連結在有效期內可被持有者使用，應避免記錄或轉傳。未綁定、非本人、未到期或無媒體均回 404。連結採 [Vercel 單一物件短效簽名](https://vercel.com/changelog/signed-urls-are-now-available-for-vercel-blob)，實際 10 MiB 下載尚未驗證。
+
+必須先獨立確認 Blob store 確實是 private 且與正式資料隔離，不能只憑環境變數名稱判斷；只有完成隔離核實後才能測試 10 MiB 上傳和下載。簽發上傳憑證前會核對專用測試標記在預期的 private store，但此檢查不證明與正式資料隔離。Vercel 預設 Function 請求和回應上限為 4.5 MB；20 MiB 請求上限是有條件、可能產生額外費用的公測選項，不能假設已啟用。依 [官方限制](https://vercel.com/docs/functions/limitations) 與 [官方大請求說明](https://vercel.com/changelog/vercel-functions-now-support-request-bodies-up-to-20mib)，完整私有下載也需單獨驗證。
 
 真實 Google 登入與兩帳號權限；資料庫多連線併發、期限競爭和隔離雲端；舊送出端點停用與前端改接；真正有效的分享頁與歷史連結；寄信同意、去重及真實寄信；手機真機驗收。舊 `/api/gift` 目前仍可非冪等送出，不應部署或當成新流程使用。不得對未確認隔離的 Neon dev 寫入。

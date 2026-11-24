@@ -8,7 +8,7 @@ export type FinalizeData = { idempotencyKey: string; timezone: string; recipient
 export type FinalizeValidation = { ok: true; value: FinalizeData } | { ok: false; issues: FinalizeIssue[] };
 
 const GIFT_CODE = /^[abcdefghijkmnpqrstuvwxyz2-9]{12}$/;
-const MEDIA_ID = /^[A-Za-z0-9_-]{10,128}$/;
+const MEDIA_ID = /^[A-Za-z0-9_-]{16,128}$/;
 const object = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const length = (value: string) => Array.from(value).length;
 
