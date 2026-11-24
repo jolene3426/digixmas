@@ -1,6 +1,6 @@
 # 統一資料庫送出 API：開發中合約（2026-11-24）
 
-此文件描述本分支已實作的介面，供前後端對齊，不代表可以上線或已通過真實登入／雲端驗收。資料庫採用 `db/migrations/` 的 `digixmas` schema；`004`、`005` 僅在本機假資料測試。現有前端尚未接線，照片、錄音和可用的分享頁面仍未完成。
+此文件描述本分支已實作的介面，供前後端對齊，不代表可以上線或已通過真實登入／雲端驗收。資料庫採用 `db/migrations/` 的 `digixmas` schema；`004`–`010` 僅在本機假資料測試。現有前端尚未接線，照片、錄音和可用的分享頁面仍未完成。
 
 所有下列端點使用目前登入的 Google 帳號 email 作擁有者，不以持有代碼作為權限。回應不快取；未登入為 401 `unauthenticated`，資料庫未設定為 503 `database-unavailable`。代碼為 12 個字元，限 `abcdefghijkmnpqrstuvwxyz23456789`，應以瀏覽器密碼學安全亂數生成；代碼同時是登記、送出及最終日曆的識別。不得將使用者姓名或禮物內容存入代碼或登記紀錄。
 
@@ -38,3 +38,9 @@
 必須先獨立確認 Blob store 確實是 private 且與正式資料隔離，不能只憑環境變數名稱判斷；只有完成隔離核實後才能測試 10 MiB 上傳和下載。簽發上傳憑證前會核對專用測試標記在預期的 private store，但此檢查不證明與正式資料隔離。Vercel 預設 Function 請求和回應上限為 4.5 MB；20 MiB 請求上限是有條件、可能產生額外費用的公測選項，不能假設已啟用。依 [官方限制](https://vercel.com/docs/functions/limitations) 與 [官方大請求說明](https://vercel.com/changelog/vercel-functions-now-support-request-bodies-up-to-20mib)，完整私有下載也需單獨驗證。
 
 真實 Google 登入與兩帳號權限；資料庫多連線併發、期限競爭和隔離雲端；舊送出端點停用與前端改接；真正有效的分享頁與歷史連結；寄信同意、去重及真實寄信；手機真機驗收。舊 `/api/gift` 目前仍可非冪等送出，不應部署或當成新流程使用。不得對未確認隔離的 Neon dev 寫入。
+
+## 提醒與取消
+
+收件人可使用既有 `PATCH /api/gift/recipient` 提交 `{giftCode,emailConsent,timezone?,name?}`；僅已綁定收件帳號可修改。信中 `GET /api/gift/unsubscribe?token=...` 只顯示確認表單、不更動資料；使用表單 `POST /api/gift/unsubscribe`（表單欄位 `token`）才取消。簽章無效、已使用或不再對應目前同意版本回 400，服務未設定回 503；成功回 200。寄件人連結只關閉該份日曆的寄件人提醒；收件人連結只撤銷該份日曆的目前收件同意。此介面與樣式仍待前端和真實環境驗收。
+
+排程入口 `GET /api/cron/reminders?cursor=...` 僅供攜帶排程密鑰的內部呼叫，未設定完整核定文案或未明確啟用時回 503；未登入排程密鑰回 401，游標格式錯誤回 400。成功回 `{queued,sent,unknown,nextCursor}`；排程呼叫者須追蹤分頁至 `nextCursor:null`。此功能只經本機 PGlite 與假寄信服務測試，不代表信件已寄出。沒有建立排程，也未測真實取消連結或收信。

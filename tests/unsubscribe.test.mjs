@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
+import { makeUnsubscribeToken, unsubscribe } from '../src/lib/unsubscribe.ts';
+import { saveSettingsWithQuery } from '../src/lib/recipient-settings.ts';
+
+test('unsubscribe requires an authentic token for the current consent', async t => {
+  const db = new PGlite(); t.after(() => db.close());
+  await db.exec(readFileSync(new URL('../db/migrations/001_init.sql', import.meta.url), 'utf8'));
+  await db.exec(readFileSync(new URL('../db/migrations/003_fix_gift_code_check.sql', import.meta.url), 'utf8'));
+  await db.exec(readFileSync(new URL('../db/migrations/010_sender_reminder_preference.sql', import.meta.url), 'utf8'));
+  const code='abcdefghijk2', secret='local-only', first='2026-11-24T01:00:00.000Z', renewed='2026-11-24T02:00:00.000Z';
+  await db.query("INSERT INTO digixmas.gifts (gift_code,sender_email) VALUES ($1,'sender@example.test')", [code]);
+  await db.query('INSERT INTO digixmas.recipient_settings (gift_code,email_consent,consent_at) VALUES ($1,true,$2)', [code,first]);
+  const client={ query:async (text,values=[]) => (await db.query(text,values)).rows };
+  const token=makeUnsubscribeToken(code,first,secret);
+  await saveSettingsWithQuery(client.query,code,{emailConsent:true});
+  assert.equal(new Date((await db.query('SELECT consent_at FROM digixmas.recipient_settings WHERE gift_code=$1',[code])).rows[0].consent_at).toISOString(),first);
+  assert.equal(await unsubscribe(client,token+'x',secret),false);
+  assert.equal(await unsubscribe(client,token,'wrong-key'),false);
+  assert.equal((await db.query('SELECT email_consent FROM digixmas.recipient_settings WHERE gift_code=$1',[code])).rows[0].email_consent,true);
+  assert.equal(await unsubscribe(client,token,secret),true);
+  assert.equal(await unsubscribe(client,token,secret),false);
+  await db.query('UPDATE digixmas.recipient_settings SET email_consent=true,consent_at=$1 WHERE gift_code=$2',[renewed,code]);
+  assert.equal(await unsubscribe(client,token,secret),false);
+  assert.equal(await unsubscribe(client,makeUnsubscribeToken(code,renewed,secret),secret),true);
+  const senderToken=makeUnsubscribeToken(code,null,secret);
+  assert.equal(await unsubscribe(client,senderToken,secret),true);
+  assert.equal((await db.query('SELECT sender_reminders_enabled FROM digixmas.gifts WHERE gift_code=$1',[code])).rows[0].sender_reminders_enabled,false);
+  assert.equal(await unsubscribe(client,senderToken,secret),false);
+});

@@ -1,0 +1,21 @@
+type Reminder = { code: string; kind: string; day: number; to: string; idempotencyKey: string; consentAt: string | null };
+type Copy = { subject: string; html: string };
+
+/** The caller supplies approved copy and credentials; this function never chooses defaults. */
+export function createResendProvider(options: { apiKey: string; from: string; render: (reminder: Reminder) => Copy; request?: typeof fetch }) {
+  if (!options.apiKey || !options.from) throw new Error('Missing mail configuration');
+  const request = options.request ?? fetch;
+  return async (reminder: Reminder): Promise<void> => {
+    const copy = options.render(reminder);
+    if (!copy.subject || !copy.html) throw new Error('Missing approved mail copy');
+    const response = await request('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${options.apiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': reminder.idempotencyKey },
+      signal: AbortSignal.timeout(15_000),
+      body: JSON.stringify({ from: options.from, to: [reminder.to], subject: copy.subject, html: copy.html }),
+    });
+    if (!response.ok) throw new Error('Mail provider did not confirm acceptance');
+    const result = await response.json().catch(() => null);
+    if (!result || typeof result.id !== 'string' || !result.id) throw new Error('Mail provider response is incomplete');
+  };
+}
