@@ -1,5 +1,6 @@
 import { sql } from "./db";
 import { isGiftCode, makeGiftCode } from "./gift-code";
+import { sendMail } from "./send-mail";
 
 export type Gift = {
   gift_code: string;
@@ -61,10 +62,19 @@ export async function getContents(code: string): Promise<DayContent[]> {
   return rows as unknown as DayContent[];
 }
 
-/** 確認送出：寫 completed_at，之後內容與日期安排鎖住。 */
+/**
+ * 確認送出：寫 completed_at，之後內容與日期安排鎖住，並寄 ① 製作完成信給寄件人。
+ * 寄信失敗不影響已鎖定的內容，排程會依 email_log 補寄。
+ */
 export async function completeGift(code: string): Promise<boolean> {
-  const rows = await sql()`update digixmas.gifts set completed_at = now() where gift_code = ${code} and completed_at is null returning gift_code`;
-  return rows.length > 0;
+  const rows = await sql()`update digixmas.gifts set completed_at = now() where gift_code = ${code} and completed_at is null returning gift_code, sender_email`;
+  if (rows.length === 0) return false;
+  try {
+    await sendMail(code, { kind: "sender_done", audience: "sender", to: rows[0].sender_email as string });
+  } catch (error) {
+    console.error("sender_done 寄送失敗，等排程補寄", error);
+  }
+  return true;
 }
 
 export const isLocked = (gift: Gift) => gift.completed_at !== null;
