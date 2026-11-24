@@ -27,7 +27,7 @@
 
 ## 仍不可交付使用的項目
 
-媒體登記、直傳與最終送出已接線，但仍未完成暫存清理、錄音長度驗證或雲端和前端驗收，不能用於真實內容。已開放的日子會顯示 `mediaAvailable`；`GET /api/gift/media/access?code=...&day=...` 只對已綁定的收件人及伺服器判定已解鎖的日期發放 60 秒單檔私有讀取連結；該連結在有效期內可被持有者使用，應避免記錄或轉傳。未綁定、非本人、未到期或無媒體均回 404。連結採 [Vercel 單一物件短效簽名](https://vercel.com/changelog/signed-urls-are-now-available-for-vercel-blob)，實際 10 MiB 下載尚未驗證。
+媒體登記、直傳、最終送出及暫存清理程式已接線，但清理排程、錄音長度驗證及雲端和前端驗收尚未完成，不能用於真實內容。清理只處理已失敗、過期超過 10 分鐘的登記，並保留識別紀錄以便重複清查遲到物件；不處理成功送出的媒體。本機只用假刪除測試，尚未啟用排程或操作 Blob。已開放的日子會顯示 `mediaAvailable`；`GET /api/gift/media/access?code=...&day=...` 只對已綁定的收件人及伺服器判定已解鎖的日期發放 60 秒單檔私有讀取連結；該連結在有效期內可被持有者使用，應避免記錄或轉傳。未綁定、非本人、未到期或無媒體均回 404。連結採 [Vercel 單一物件短效簽名](https://vercel.com/changelog/signed-urls-are-now-available-for-vercel-blob)，實際 10 MiB 下載尚未驗證。
 
 必須先獨立確認 Blob store 確實是 private 且與正式資料隔離，不能只憑環境變數名稱判斷；只有完成隔離核實後才能測試 10 MiB 上傳和下載。簽發上傳憑證前會核對專用測試標記在預期的 private store，但此檢查不證明與正式資料隔離。Vercel 預設 Function 請求和回應上限為 4.5 MB；20 MiB 請求上限是有條件、可能產生額外費用的公測選項，不能假設已啟用。依 [官方限制](https://vercel.com/docs/functions/limitations) 與 [官方大請求說明](https://vercel.com/changelog/vercel-functions-now-support-request-bodies-up-to-20mib)，完整私有下載也需單獨驗證。
 
