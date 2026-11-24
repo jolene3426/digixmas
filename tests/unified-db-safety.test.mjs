@@ -99,7 +99,7 @@ test('calendar and all seven gifts commit together without a recoverable draft',
 test('one registered submission commits seven gifts once and rejects other owners and changed content', async t => {
   const db = new PGlite();
   t.after(() => db.close());
-  for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql']) {
+  for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql', '008_media_digest.sql', '009_reminder_outbox.sql']) {
     await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
   }
   const client = {
@@ -120,6 +120,7 @@ test('one registered submission commits seven gifts once and rejects other owner
   assert.equal((await finalizeSubmission(client, 'alice@example.test', { ...payload, recipientName: 'Changed' }, 'local-key')).status, 409);
   assert.equal((await readSubmission(client, 'alice@example.test', code)).status, 'succeeded');
   assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.gifts WHERE gift_code=$1', [code])).rows[0].n, 1);
+  assert.equal((await db.query('SELECT sender_timezone FROM digixmas.gifts WHERE gift_code=$1', [code])).rows[0].sender_timezone, 'Asia/Taipei');
   assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.gift_days WHERE gift_code=$1', [code])).rows[0].n, 7);
   const raw = (await db.query('SELECT * FROM digixmas.submissions WHERE gift_code=$1', [code])).rows[0];
   assert.doesNotMatch(JSON.stringify(raw), /private message|Friend/);

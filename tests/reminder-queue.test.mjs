@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
+import { queueDueReminders } from '../src/lib/reminder-queue.ts';
+
+test('reminder queue enforces consent, local time, daily deduplication and catchup limit', async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql', '008_media_digest.sql', '009_reminder_outbox.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
+  const client = {
+    query: async (text, values = []) => (await db.query(text, values)).rows,
+    transaction: build => { const requests = build({ query: (text, values = []) => ({ text, values }) }); return db.transaction(async tx => { const rows = []; for (const request of requests) rows.push((await tx.query(request.text, request.values)).rows); return rows; }); },
+  };
+  const code = 'abcdefghijk2';
+  await db.query("INSERT INTO digixmas.gifts (gift_code,sender_email,recipient_email,completed_at,sender_timezone) VALUES ($1,'sender@example.test','recipient@example.test',now(),'Asia/Taipei')", [code]);
+  await db.query("INSERT INTO digixmas.recipient_settings (gift_code,timezone,email_consent) VALUES ($1,'Asia/Taipei',false)", [code]);
+  const at = date => new Date(`2026-12-${date}Z`);
+  assert.equal(await queueDueReminders(client, code, at('19T10:30:00')), 0);
+  await db.query('UPDATE digixmas.recipient_settings SET email_consent=true WHERE gift_code=$1', [code]);
+  assert.equal(await queueDueReminders(client, code, at('19T10:29:00')), 0);
+  const parallel = await Promise.all([queueDueReminders(client, code, at('19T10:30:00')), queueDueReminders(client, code, at('19T10:30:00'))]);
+  assert.equal(parallel[0] + parallel[1], 1);
+  assert.equal(await queueDueReminders(client, code, at('20T10:30:00')), 1);
+  assert.equal(await queueDueReminders(client, code, at('21T10:30:00')), 1);
+  assert.equal(await queueDueReminders(client, code, at('22T10:30:00')), 0);
+  assert.equal(await queueDueReminders(client, code, at('25T10:30:00')), 1);
+  assert.equal(await queueDueReminders(client, code, at('25T10:30:00')), 0);
+  assert.deepEqual((await db.query('SELECT kind FROM digixmas.reminder_outbox WHERE gift_code=$1 ORDER BY created_at,kind', [code])).rows.map(row => row.kind).sort(), ['catchup', 'catchup', 'final', 'start']);
+});
