@@ -23,7 +23,7 @@ test('real encoders preserve five-second audio and reject a longer recording', a
   const {join} = await import('node:path');
   if (spawnSync('ffmpeg',['-version'],{stdio:'ignore'}).status !== 0) return t.skip('ffmpeg unavailable');
   const dir=mkdtempSync(join(tmpdir(),'digixmas-audio-test-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
-  for (const [format,codec,mime] of [['webm','libopus','audio/webm'],['ipod','aac','audio/mp4'],['ogg','libopus','audio/ogg']]) {
+  for (const [format,codec,mime] of [['webm','libopus','audio/webm'],['ipod','aac','audio/mp4'],['mp4','aac','audio/mp4'],['ogg','libopus','audio/ogg']]) {
     for (const [seconds,expected] of [[5,true],[5.5,false]]) {
       const path=join(dir,`${format}-${seconds}`);
       const result=spawnSync('ffmpeg',['-hide_banner','-loglevel','error','-f','lavfi','-i',`sine=frequency=440:duration=${seconds}`,'-c:a',codec,'-f',format,path]);

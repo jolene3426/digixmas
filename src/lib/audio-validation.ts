@@ -3,7 +3,7 @@ import { parseBuffer } from 'music-metadata';
 /** Reject unreadable, missing-duration or over-five-second recordings. */
 export async function validateRecording(bytes: Uint8Array, mimeType: string): Promise<boolean> {
   const containers: Record<string, string[]> = {
-    'audio/wav': ['WAVE'], 'audio/mp4': ['MPEG-4', 'M4A'], 'audio/ogg': ['Ogg'], 'audio/webm': ['EBML', 'Matroska', 'WebM'],
+    'audio/wav': ['WAVE'], 'audio/mp4': ['MPEG-4', 'M4A', 'isom', 'mp41', 'mp42'], 'audio/ogg': ['Ogg'], 'audio/webm': ['EBML', 'Matroska', 'WebM'],
   };
   if (!Object.hasOwn(containers, mimeType)) return false;
   try {
