@@ -7,7 +7,7 @@ import { isDayOpen } from '../src/lib/progress.ts';
 import { recipientDays } from '../src/lib/recipient-view.ts';
 import { applyMigration } from '../db/apply-migration.mjs';
 import { createCalendarTransaction } from '../src/lib/gift-store.ts';
-import { acknowledgeSubmission, expireSubmission, registerSubmission, readSubmission, finalizeSubmission } from '../src/lib/submission-store.ts';
+import { acknowledgeSubmission, closeSubmission, expireSubmission, registerSubmission, readSubmission, finalizeSubmission } from '../src/lib/submission-store.ts';
 
 test('recipient local midnight uses server time and rejects invalid dates and zones', () => {
   const instant = new Date('2026-12-19T16:00:00.000Z');
@@ -99,7 +99,7 @@ test('calendar and all seven gifts commit together without a recoverable draft',
 test('one registered submission commits seven gifts once and rejects other owners and changed content', async t => {
   const db = new PGlite();
   t.after(() => db.close());
-  for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql', '008_media_digest.sql', '009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql']) {
+  for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql', '008_media_digest.sql', '009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql','012_media_retention.sql','013_submission_failure_reason.sql']) {
     await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
   }
   const client = {
@@ -158,4 +158,16 @@ test('one registered submission commits seven gifts once and rejects other owner
   assert.equal(await acknowledgeSubmission(client, 'alice@example.test', expiredCode), 'ok');
   assert.equal((await finalizeSubmission(client, 'alice@example.test', expiredPayload, 'local-key')).status, 422);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.gifts WHERE gift_code=$1', [expiredCode])).rows[0].n, 0);
+  const closedCode = 'abcdefghijk5';
+  await registerSubmission(client, 'alice@example.test', closedCode);
+  assert.equal(await closeSubmission(client, 'bob@example.test', closedCode), null);
+  assert.equal((await closeSubmission(client, 'alice@example.test', closedCode)).failureReason, 'submission-closed');
+  assert.equal((await finalizeSubmission(client, 'alice@example.test', { ...payload, idempotencyKey: closedCode }, 'local-key')).error, 'submission-closed');
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.gifts WHERE gift_code=$1', [closedCode])).rows[0].n, 0);
+  const raceCode = 'abcdefghijk6';
+  await registerSubmission(client, 'alice@example.test', raceCode);
+  const [closed, submitted] = await Promise.all([closeSubmission(client, 'alice@example.test', raceCode), finalizeSubmission(client, 'alice@example.test', { ...payload, idempotencyKey: raceCode }, 'local-key')]);
+  const final = await readSubmission(client, 'alice@example.test', raceCode);
+  const count = (await db.query('SELECT count(*)::int AS n FROM digixmas.gifts WHERE gift_code=$1', [raceCode])).rows[0].n;
+  assert.ok((final.status === 'failed' && count === 0 && submitted.status === 422 && closed.status === 'failed') || (final.status === 'succeeded' && count === 1 && submitted.status === 201));
 });

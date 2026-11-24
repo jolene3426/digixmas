@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { cleanupAbandonedMedia } from '../src/lib/media-cleanup.ts';
 import { mediaPath } from '../src/lib/submission-media.ts';
 
-const migrations = ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql'];
+const migrations = ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql', '008_media_digest.sql', '009_reminder_outbox.sql', '010_sender_reminder_preference.sql', '011_sender_confirmation.sql', '012_media_retention.sql', '013_submission_failure_reason.sql'];
 
 async function setup() {
   const db = new PGlite();
@@ -128,4 +128,14 @@ test('successful submission clears unused uploads but preserves the attached obj
   const removed=[];
   assert.deepEqual(await cleanupAbandonedMedia(client,async path=>removed.push(path)),{checked:1,removed:1,errors:0});
   assert.deepEqual(removed,[mediaPath(giftCode,'unused_media_123456')]);
+});
+
+test('explicitly closed submission can clean unused media before its original expiry', async t => {
+  const {db,client}=await setup();t.after(()=>db.close());
+  const code='abcdefghijk2', id='closed_media_123456';
+  await addMedia(db,{code,id,status:'failed',expiry:"now() + interval '1 hour'"});
+  await db.query("UPDATE digixmas.submissions SET failure_reason='submission-closed',updated_at=now()-interval '11 minutes' WHERE gift_code=$1",[code]);
+  const removed=[];
+  assert.deepEqual(await cleanupAbandonedMedia(client,async path=>removed.push(path)),{checked:1,removed:1,errors:0});
+  assert.deepEqual(removed,[mediaPath(code,id)]);
 });

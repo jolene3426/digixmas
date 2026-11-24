@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   if (!await registerSubmission(db, email, code)) return reply({ error: "not-found" }, 404);
   const entry = await readSubmission(db, email, code);
   if (!entry) return reply({ error: "not-found" }, 404);
-  return reply({ idempotencyKey: code, status: entry.status, createdAt: entry.createdAt, updatedAt: entry.updatedAt, expiresAt: entry.expiresAt, ...(entry.status === "succeeded" ? { calendarId: code } : {}) });
+  return reply({ idempotencyKey: code, status: entry.status, createdAt: entry.createdAt, updatedAt: entry.updatedAt, expiresAt: entry.expiresAt, ...(entry.status === "succeeded" ? { calendarId: code } : {}), ...(entry.failureReason ? { error: entry.failureReason } : {}) });
 }
 
 export async function GET(request: Request) {
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
   const limit = limitString === null ? 20 : Number(limitString);
   if ((cursor !== null && (!/^[1-9]\d{0,18}$/.test(cursor) || BigInt(cursor) > BigInt("9223372036854775807"))) ||
       (limitString !== null && !/^[1-9]\d*$/.test(limitString)) || !Number.isInteger(limit) || limit > 50) return reply({ error: "invalid-cursor" }, 400);
-  const rows = await sql().query("SELECT sequence, gift_code, status, created_at, updated_at, expires_at FROM digixmas.submissions WHERE sender_email = $1 AND acknowledged_at IS NULL AND ($2::bigint IS NULL OR sequence < $2::bigint) ORDER BY sequence DESC LIMIT $3", [email, cursor, limit + 1]);
+  const rows = await sql().query("SELECT sequence, gift_code, status, failure_reason, created_at, updated_at, expires_at FROM digixmas.submissions WHERE sender_email = $1 AND acknowledged_at IS NULL AND ($2::bigint IS NULL OR sequence < $2::bigint) ORDER BY sequence DESC LIMIT $3", [email, cursor, limit + 1]);
   const page = rows.slice(0, limit);
-  return reply({ submissions: page.map(row => ({ idempotencyKey: row.gift_code, status: row.status, createdAt: row.created_at, updatedAt: row.updated_at, expiresAt: row.expires_at, ...(row.status === "succeeded" ? { calendarId: row.gift_code } : {}) })), nextCursor: rows.length > limit ? String(page[page.length - 1].sequence) : null });
+  return reply({ submissions: page.map(row => ({ idempotencyKey: row.gift_code, status: row.status, createdAt: row.created_at, updatedAt: row.updated_at, expiresAt: row.expires_at, ...(row.status === "succeeded" ? { calendarId: row.gift_code } : {}), ...(row.status === "failed" ? { error: row.failure_reason ?? 'submission-expired' } : {}) })), nextCursor: rows.length > limit ? String(page[page.length - 1].sequence) : null });
 }

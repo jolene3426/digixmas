@@ -17,9 +17,15 @@ export async function registerSubmission(db: SubmissionDatabase, owner: string, 
   return rows.length === 1;
 }
 
-export async function readSubmission(db: SubmissionDatabase, owner: string, code: string): Promise<{ status: string; payloadHmac: string | null; createdAt: string; updatedAt: string; expiresAt: string } | null> {
-  const [row] = await db.query("SELECT status, payload_hmac, created_at, updated_at, expires_at FROM digixmas.submissions WHERE gift_code = $1 AND sender_email = $2", [code, owner]);
-  return row ? { status: String(row.status), payloadHmac: typeof row.payload_hmac === "string" ? row.payload_hmac : null, createdAt: new Date(String(row.created_at)).toISOString(), updatedAt: new Date(String(row.updated_at)).toISOString(), expiresAt: new Date(String(row.expires_at)).toISOString() } : null;
+export async function readSubmission(db: SubmissionDatabase, owner: string, code: string): Promise<{ status: string; failureReason: string | null; payloadHmac: string | null; createdAt: string; updatedAt: string; expiresAt: string } | null> {
+  const [row] = await db.query("SELECT status, failure_reason, payload_hmac, created_at, updated_at, expires_at FROM digixmas.submissions WHERE gift_code = $1 AND sender_email = $2", [code, owner]);
+  return row ? { status: String(row.status), failureReason: row.status === 'failed' ? String(row.failure_reason ?? 'submission-expired') : null, payloadHmac: typeof row.payload_hmac === "string" ? row.payload_hmac : null, createdAt: new Date(String(row.created_at)).toISOString(), updatedAt: new Date(String(row.updated_at)).toISOString(), expiresAt: new Date(String(row.expires_at)).toISOString() } : null;
+}
+
+/** Atomically close only an uncommitted submission; an in-flight finalize wins or loses the same row lock. */
+export async function closeSubmission(db: SubmissionDatabase, owner: string, code: string) {
+  await db.query("UPDATE digixmas.submissions SET status='failed',failure_reason='submission-closed',updated_at=now() WHERE gift_code=$1 AND sender_email=$2 AND status='preparing' AND NOT EXISTS (SELECT 1 FROM digixmas.gifts WHERE gift_code=$1)", [code, owner]);
+  return readSubmission(db, owner, code);
 }
 
 export async function expireSubmission(db: SubmissionDatabase, owner: string, code: string): Promise<string | null> {
@@ -43,7 +49,7 @@ export async function finalizeSubmission(db: SubmissionDatabase, owner: string, 
   const before = await readSubmission(db, owner, data.idempotencyKey);
   if (!before) return { status: 404 as const, error: "not-found" };
   if (before.status === "succeeded") return before.payloadHmac === hash ? { status: 201 as const, giftCode: data.idempotencyKey } : { status: 409 as const, error: "idempotency-conflict" };
-  if (before.status === "failed") return { status: 422 as const, error: "submission-expired" };
+  if (before.status === "failed") return { status: 422 as const, error: before.failureReason ?? "submission-expired" };
   const media = data.gifts.flatMap(gift => gift.content.kind === "photo" ? [{ id: gift.content.image, kind: "photo" }] : gift.content.kind === "bear" ? [{ id: gift.content.audio, kind: "audio" }] : []);
   const statements: Statement[] = [
     { text: "SELECT gift_code FROM digixmas.submissions WHERE gift_code = $1 AND sender_email = $2 FOR UPDATE", values: [data.idempotencyKey, owner] },
@@ -70,7 +76,7 @@ export async function finalizeSubmission(db: SubmissionDatabase, owner: string, 
       await db.query("UPDATE digixmas.submissions SET status = 'failed', updated_at = now() WHERE gift_code = $1 AND sender_email = $2 AND status = 'preparing' AND expires_at <= now() AND NOT EXISTS (SELECT 1 FROM digixmas.gifts WHERE gift_code = $1)", [data.idempotencyKey, owner]);
       current = await readSubmission(db, owner, data.idempotencyKey);
     }
-    if (current?.status === "failed") return { status: 422 as const, error: "submission-expired" };
+    if (current?.status === "failed") return { status: 422 as const, error: current.failureReason ?? "submission-expired" };
     if (current?.status === "succeeded") return current.payloadHmac === hash ? { status: 201 as const, giftCode: data.idempotencyKey } : { status: 409 as const, error: "idempotency-conflict" };
     if (current?.status === "preparing" && media.length) return { status: 503 as const, error: "media-not-ready" };
     throw error;
