@@ -25,6 +25,12 @@
 
 `shareUrl` 根據伺服器 `APP_ORIGIN` 組成 `/gift/{code}`；目前本分支尚無該正式頁，不能對使用者宣稱連結可用。需先合併對應前端並驗證舊分享連結相容。`AUTH_SECRET` 也用於內容指紋：若在重試期限內更換，成功後相同內容的重試可能回 409，查詢成功狀態仍可辨認；正式金鑰輪替方案待補。
 
+## 媒體直傳：開發中介面
+
+確認登記後，在目前頁面以安全亂數建立媒體識別碼，計算檔案 SHA-256（64 位小寫十六進位），瀏覽器使用 Vercel Blob client 的 `upload`，`pathname` 為 `digixmas/{code}/{mediaId}`，`access` 為 `private`，`handleUploadUrl` 為 `/api/gift/media/upload`；`clientPayload` 為 JSON 字串 `{code,id,kind,contentType,sha256}`。`kind` 只能是 `photo` 或 `audio`，照片接受 JPEG／PNG／WebP，錄音接受 WebM／MP4／Ogg／WAV；每個檔案最多 10 MiB。同一媒體識別碼的檔案指紋不可更改，服務端讀回私人物件並核對實際位元組後才標記 ready。上傳憑證只在登入帳號擁有未到期登記且私人 store 標記檢查通過時核發，限制用途、路徑、類型、大小、五分鐘期限且不可覆寫。401 表示未登入，400 資料格式錯誤，409 媒體登記不可用，503 儲存狀態不明或未設定。上傳完成通知由 SDK 驗證簽章後確認物件；未驗證的通知不可將媒體設為 ready。
+
+`GET /api/gift/media?code=...&id=...` 以登入帳號查詢同一次送出的媒體，回 `{mediaId,status,contentType,size}`。`pending` 不代表沒有物件，可能是通知延遲或回應遺失；在頁面內保留相同媒體識別碼及原始檔案，查詢或重試同一上傳。已儲存物件在查詢時也會再次核對私人 store 和中繼資料。`ready` 才能供送出使用；404 表示此帳號目前不能查詢該媒體，**不是**在途上傳已不存在的證明。503 為狀態未知，不能自行換代碼送出。已送出或過期後，上傳狀態查詢不再提供編輯能力。
+
 ## 仍不可交付使用的項目
 
 媒體登記、直傳、最終送出及暫存清理程式已接線，但清理排程、錄音長度驗證及雲端和前端驗收尚未完成，不能用於真實內容。清理只處理已失敗、過期超過 10 分鐘的登記，並保留識別紀錄以便重複清查遲到物件；不處理成功送出的媒體。本機只用假刪除測試，尚未啟用排程或操作 Blob。已開放的日子會顯示 `mediaAvailable`；`GET /api/gift/media/access?code=...&day=...` 只對已綁定的收件人及伺服器判定已解鎖的日期發放 60 秒單檔私有讀取連結；該連結在有效期內可被持有者使用，應避免記錄或轉傳。未綁定、非本人、未到期或無媒體均回 404。連結採 [Vercel 單一物件短效簽名](https://vercel.com/changelog/signed-urls-are-now-available-for-vercel-blob)，實際 10 MiB 下載尚未驗證。

@@ -2,6 +2,7 @@ import { auth } from '@/auth';
 import { BlobNotFoundError, head } from '@vercel/blob';
 import { isDbConfigured, sql } from '@/lib/db';
 import { markMediaReady, mediaPath, readMedia } from '@/lib/submission-media';
+import { verifyPrivateMedia } from '@/lib/verify-private-media';
 import type { SubmissionDatabase } from '@/lib/submission-store';
 
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -23,11 +24,12 @@ export async function GET(request: Request) {
       const path = mediaPath(code, id);
       const metadata = await head(path, { token });
       const url = new URL(metadata.url);
-      if (url.protocol !== 'https:' || url.hostname !== `${storeId}.private.blob.vercel-storage.com` || metadata.pathname !== path || !await markMediaReady(db, code, id, path, metadata.contentType, metadata.size)) return reply({ error: 'upload-verification-failed' }, 503);
+      if (!entry.sha256 || url.protocol !== 'https:' || url.hostname !== `${storeId}.private.blob.vercel-storage.com` || metadata.pathname !== path || !await verifyPrivateMedia(path, storeId, token, entry.sha256, metadata.contentType, metadata.size) || !await markMediaReady(db, code, id, path, metadata.contentType, metadata.size, entry.sha256)) return reply({ error: 'upload-verification-failed' }, 503);
       entry = await readMedia(db, email, code, id);
     } catch (error) {
       if (!(error instanceof BlobNotFoundError)) return reply({ error: 'media-unavailable' }, 503);
     }
   }
-  return reply(entry);
+  if (!entry) return reply({ error: 'not-found' }, 404);
+  return reply({ mediaId: entry.mediaId, status: entry.status, contentType: entry.contentType, size: entry.size });
 }
