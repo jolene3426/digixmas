@@ -55,6 +55,7 @@ export async function finalizeSubmission(db: SubmissionDatabase, owner: string, 
       { text: "INSERT INTO digixmas.gift_content (gift_code, day, text, media_url, details) VALUES ($1,$2,$3,$4,$5::jsonb)", values: [data.idempotencyKey, gift.id, gift.content.note || null, gift.content.kind === "photo" ? `media:${gift.content.image}` : gift.content.kind === "bear" ? `media:${gift.content.audio}` : null, JSON.stringify({ signature: gift.content.signature, caption: gift.content.caption, frame: gift.content.frame, dough: gift.content.dough, theme: gift.content.theme })] },
       { text: "INSERT INTO digixmas.opens (gift_code, day) VALUES ($1,$2)", values: [data.idempotencyKey, gift.id] },
     ]),
+    { text: "INSERT INTO digixmas.reminder_outbox (gift_code,kind,day,status) VALUES ($1,'sender_done',0,'queued')", values: [data.idempotencyKey] },
     { text: "UPDATE digixmas.submissions SET status = 'succeeded', payload_hmac = $1, updated_at = now() WHERE gift_code = $2 AND sender_email = $3", values: [hash, data.idempotencyKey, owner] },
   ];
   try {

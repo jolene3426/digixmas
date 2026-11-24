@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createReminderRenderer } from '../src/lib/reminder-copy.ts';
 
 const entry = {subject:'subject', body:'<script>bad</script>', openLabel:'Open', unsubscribeLabel:'Stop'};
-const copy = JSON.stringify({sender_unbound:entry,start:entry,catchup:entry,final:entry});
+const copy = JSON.stringify({sender_done:entry,sender_unbound:entry,start:entry,catchup:entry,final:entry});
 test('reminder copy must be supplied and always includes a scoped unsubscribe link', () => {
   assert.throws(() => createReminderRenderer('{}','https://example.test','local-secret'));
   assert.throws(() => createReminderRenderer(copy,'http://example.test','local-secret'));
