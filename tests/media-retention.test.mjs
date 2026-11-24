@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {PGlite} from '@electric-sql/pglite';
-import {MEDIA_RETENTION_END,mediaRetained,mediaTokenExpiry,retireManagedMedia} from '../src/lib/media-retention.ts';
+import {MEDIA_RETENTION_END,mediaRetained,mediaTokenExpiry,retireLateUpload,retireManagedMedia} from '../src/lib/media-retention.ts';
 import {registerSubmission} from '../src/lib/submission-store.ts';
 import {registerMedia,readMedia,markMediaReady,mediaPath} from '../src/lib/submission-media.ts';
 
@@ -30,6 +30,11 @@ test('Taiwan midnight gates access and deletes managed committed media without d
   assert.equal((await db.query('SELECT text FROM digixmas.gift_content WHERE gift_code=$1',[code])).rows[0].text,'keep this');
   assert.ok((await db.query('SELECT retired_at FROM digixmas.submission_media WHERE media_id=$1',[id])).rows[0].retired_at);
   assert.deepEqual(await retireManagedMedia(client,async()=>assert.fail('already retired'),at),{checked:0,removed:0,errors:0});
+  const late=[];
+  assert.equal(await retireLateUpload(client,async path=>late.push(path),code,id,before),false);
+  assert.equal(await retireLateUpload(client,async path=>late.push(path),code,id,at),true);
+  assert.deepEqual(late,[`digixmas/${code}/${id}`]);
+  await assert.rejects(() => retireLateUpload(client,async()=>{throw new Error('offline')},code,id,at));
 });
 
 test('after Taiwan deadline staging cannot register, retrieve, or mark media ready', async t => {

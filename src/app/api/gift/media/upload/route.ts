@@ -1,11 +1,11 @@
 import { auth } from '@/auth';
-import { head } from '@vercel/blob';
+import { del, head } from '@vercel/blob';
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
 import { isDbConfigured, sql } from '@/lib/db';
 import { MAX_AUDIO_BYTES, MAX_MEDIA_BYTES, markMediaReady, mediaPath, registerMedia } from '@/lib/submission-media';
 import { verifyPrivateStore } from '@/lib/private-media-store';
 import { verifyPrivateMedia } from '@/lib/verify-private-media';
-import { mediaTokenExpiry } from '@/lib/media-retention';
+import { mediaTokenExpiry, retireLateUpload } from '@/lib/media-retention';
 import type { SubmissionDatabase } from '@/lib/submission-store';
 
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -37,6 +37,7 @@ export async function POST(request: Request) {
         if (!data || typeof data.code !== 'string' || typeof data.id !== 'string' || typeof data.sha256 !== 'string' || typeof data.kind !== 'string' || blob.pathname !== mediaPath(data.code, data.id)) throw new Error('invalid-upload');
         const url = new URL(blob.url);
         if (url.protocol !== 'https:' || url.hostname !== `${storeId}.private.blob.vercel-storage.com`) throw new Error('invalid-store');
+        if (await retireLateUpload(db, path => del(path, { token }), data.code, data.id, new Date())) return;
         const metadata = await head(blob.pathname, { token });
         if (metadata.pathname !== blob.pathname || !await verifyPrivateMedia(metadata.pathname, storeId, token, data.sha256, metadata.contentType, metadata.size, data.kind) || !await markMediaReady(db, data.code, data.id, metadata.pathname, metadata.contentType, metadata.size, data.sha256)) throw new Error('invalid-upload');
       },
