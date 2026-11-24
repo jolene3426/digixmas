@@ -7,4 +7,4 @@ export function makeGiftCode(): string {
   return Array.from({ length: 12 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
 }
 
-export const isGiftCode = (value: string) => /^[a-hj-km-np-z2-9]{12}$/.test(value);
+export const isGiftCode = (value: string) => /^[abcdefghijkmnpqrstuvwxyz2-9]{12}$/.test(value);

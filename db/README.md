@@ -2,35 +2,37 @@
 
 Neon Postgres，schema 名稱 `digixmas`（與同專案其他資料隔離）。照片與錄音走 Vercel Blob。
 
-## 第一次設定
+## 環境變數
 
-1. 建 Neon 專案，拿到兩條連線字串：正式與測試（Neon 每個 branch 都有一條自己的）。
-2. 在 `.env.local` 加（不要提交）：
-
-```
-DATABASE_URL=postgresql://...        # 測試 / 開發用
-DATABASE_URL_PROD=postgresql://...   # 只在你手動對正式環境跑 migration 時使用
-AUTH_GOOGLE_ID=...
-AUTH_GOOGLE_SECRET=...
-AUTH_SECRET=...
-RESEND_API_KEY=...
-RESEND_FROM=DigiXmas <hello@yourdomain>
-APP_URL=http://localhost:3000
-CRON_SECRET=...
-```
-
-3. 跑 migration（`db/migrate.mjs` 會記錄已套用的檔名，重跑不會重複）：
+本機 `.env.local`（已 gitignore，不提交）只放 **Neon dev 分支**的兩條連線字串：
 
 ```
-DATABASE_URL=<測試連線字串> node db/migrate.mjs
-DATABASE_URL=<正式連線字串> node db/migrate.mjs   # 確認測試通過後才對正式跑
+DATABASE_URL            # pooler，應用程式執行期查詢用
+DATABASE_URL_UNPOOLED   # 直連（未過 pooler），migration 用
 ```
 
-4. 跑假資料驗證：
+正式連線字串**只存在 Vercel 專案的 Production 環境變數**，本機不落地、不讀取。
+變數名稱清單見 `.env.example`（只有名稱與註解，沒有值）。
+
+## 指令
 
 ```
-node --env-file=.env.local --experimental-strip-types db/smoke.ts
+npm run db:migrate    # 對 dev 分支套用 db/migrations/ 下還沒跑的 SQL
+npm run db:smoke      # 對 dev 分支跑假資料流程測試
 ```
+
+`db/migrate.mjs` 優先讀 `DATABASE_URL_UNPOOLED`（migration 需要未過 pooler 的直連），
+沒有才退回 `DATABASE_URL`；兩者都缺就報錯結束。已套用的檔名記在 `digixmas.migrations`，
+重跑不會重複執行。
+
+## migration 規則
+
+- 編號 SQL 放 `db/migrations/`，依檔名排序執行。
+- 只往後加：新增欄位或表就開 `003_xxx.sql`，不修改已經跑過的 `001`、`002`。
+- 目標 schema 固定 `digixmas`，追蹤表固定 `digixmas.migrations`。
+- 正式環境**不自動跑** migration。Vercel 建置時 `db/deploy-migrate.mjs` 只在非 production
+  （`VERCEL_ENV !== "production"`）才執行，正式環境只打印「正式環境不自動跑 migration」。
+  對正式跑 migration 一律手動。
 
 ## 資料表
 
@@ -53,6 +55,6 @@ node --env-file=.env.local --experimental-strip-types db/smoke.ts
 
 ## 正式與測試分開
 
-- 開發與測試一律用 Neon 的測試 branch 或獨立專案，不指向正式。
-- `.env.local` 只放測試連線字串；正式連線字串只設在 Vercel 專案的環境變數，本機不落地。
-- 對正式跑 migration 是手動動作，不在程式啟動時自動跑。
+- 開發與測試一律用 Neon 的 dev 分支，不指向正式。
+- `.env.local` 只有 dev 分支連線字串；正式連線字串只在 Vercel Production。
+- 唯一的資料庫設計在 `db/migrations/`；不要用其他分支的 `postgres-schema.sql` 那套重複設計。

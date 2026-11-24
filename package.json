@@ -6,7 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "db:migrate": "node --env-file=.env.local db/migrate.mjs",
+    "db:migrate:deploy": "node --env-file-if-exists=.env.local db/deploy-migrate.mjs",
+    "db:smoke": "node --env-file=.env.local --experimental-strip-types --import ./db/ts-resolve.mjs db/smoke.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.1",

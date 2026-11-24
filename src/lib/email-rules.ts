@@ -2,6 +2,7 @@ import { sql } from "./db";
 import { getGift } from "./gift-store";
 import { getSettings } from "./recipient-settings";
 import { getProgress } from "./progress";
+import { isGiftCode } from "./gift-code";
 
 /**
  * 寄信規則只依 email_log 與 opens 現況判斷，可重複執行不會重複寄。
@@ -15,7 +16,7 @@ const DAY_START = Date.UTC(2026, 11, 19);
 const dayIndex = (now: Date) => Math.floor((now.getTime() - DAY_START) / 86_400_000) + 1; // 12/19 = 1
 
 export async function dueEmails(code: string, now = new Date()): Promise<Mail[]> {
-  if (!giftCodeOk(code)) return [];
+  if (!isGiftCode(code)) return [];
   const gift = await getGift(code);
   if (!gift) return [];
   const sent = await sql()`select kind, day from digixmas.email_log where gift_code = ${code} and ok`;
@@ -53,5 +54,3 @@ export async function logEmail(code: string, mail: Mail, ok: boolean, providerId
   await sql()`insert into digixmas.email_log (gift_code, kind, audience, day, ok) values (${code}, ${mail.kind}, ${mail.audience}, ${mail.day ?? null}, ${ok})`;
   void providerId;
 }
-
-const giftCodeOk = (c: string) => /^[a-hj-km-np-z2-9]{12}$/.test(c);

@@ -12,10 +12,10 @@ export function isDayOpen(day: number, now = new Date()): boolean {
   return now.getTime() >= FIRST_DAY + (day - 1) * 86_400_000;
 }
 
-export async function openDay(code: string, day: number, fromEmail: boolean): Promise<"ok" | "not-open" | "missing"> {
+export async function openDay(code: string, day: number, fromEmail: boolean, now = new Date()): Promise<"ok" | "not-open" | "missing"> {
   if (!isGiftCode(code) || day < 1 || day > 7) return "missing";
   if (!(await getGift(code))) return "missing";
-  if (!isDayOpen(day)) return "not-open";
+  if (!isDayOpen(day, now)) return "not-open";
   await sql()`
     update digixmas.opens set opened_date = current_date, from_email = ${fromEmail}
      where gift_code = ${code} and day = ${day} and opened_date is null`;

@@ -22,7 +22,6 @@
       "@/*": ["./src/*"]
     }
   },
-  "exclude": ["db"],
   "include": [
     "next-env.d.ts",
     "**/*.ts",

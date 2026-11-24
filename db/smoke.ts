@@ -12,13 +12,16 @@ const SENDER = "smoke-sender@example.com";
 const WINNER = "smoke-a@example.com";
 const LOSER = "smoke-b@example.com";
 
+// 先清掉上次中斷殘留的假資料，讓重跑安全；只碰這三個測試帳號的紀錄。
+await sql()`delete from digixmas.gifts where sender_email = ${SENDER}`;
+
 const code = await createCalendar({
   senderEmail: SENDER,
   senderName: "測試寄件人",
   recipientName: "測試收件人",
   days: [1, 2, 3, 4, 5, 6, 7].map(day => ({ day, type: "letter", style: `letter-0${(day % 4) + 1}`, text: `第 ${day} 天`, mediaUrl: null })),
 });
-assert.match(code, /^[a-hj-km-np-z2-9]{12}$/, "gift_code 格式");
+assert.match(code, /^[abcdefghijkmnpqrstuvwxyz2-9]{12}$/, "gift_code 格式");
 console.log("1. 建立日曆", code, "七天:", (await getDays(code)).length, "內容:", (await getContents(code)).length);
 
 assert.equal((await resolveLogin(code, SENDER)).action, "preview", "寄件人只能預覽");
@@ -46,9 +49,9 @@ console.log("5. 收信同意 / 取消 / 再同意 OK");
 
 const past = new Date("2026-12-19T12:00:00Z");
 const future = new Date("2026-12-01T00:00:00Z");
-assert.equal(await openDay(code, 1, true), "ok", "12/19 可開");
-assert.equal(await openDay(code, 1, false), "ok", "重複開不覆蓋");
-assert.equal(await openDay(code, 2, false), "not-open", "12/19 不能開第二天");
+assert.equal(await openDay(code, 1, true, past), "ok", "12/19 可開");
+assert.equal(await openDay(code, 1, false, past), "ok", "重複開不覆蓋");
+assert.equal(await openDay(code, 2, false, past), "not-open", "12/19 不能開第二天");
 assert.equal(isDayOpen(1, future), false, "未到期不可開");
 const p1 = await getProgress(code);
 assert.equal(p1.opens[0].from_email, true, "第一次是從提醒信進來");
