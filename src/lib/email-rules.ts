@@ -24,7 +24,7 @@ export async function dueEmails(code: string, now = new Date()): Promise<Mail[]>
   if (!isGiftCode(code)) return [];
   const gift = await getGift(code);
   if (!gift) return [];
-  const sent = await sql()`select kind, day from digixmas.email_log where gift_code = ${code} and ok`;
+  const sent = await sql()`select kind, day from digixmas.email_log where gift_code = ${code} and status in ('sent', 'pending')`;
   const sentKeys = new Set(sent.map(r => `${r.kind}:${r.day ?? ""}`));
   const has = (k: MailKind, day?: number) => sentKeys.has(`${k}:${day ?? ""}`);
   const out: Mail[] = [];
@@ -62,27 +62,108 @@ export async function dueEmails(code: string, now = new Date()): Promise<Mail[]>
   return out;
 }
 
+export type MailStatus = "pending" | "sent" | "failed";
+
 export type LogDetail = {
-  ok: boolean;
+  status: MailStatus;
   mode?: string;
   to?: string[];
   /** 實際送出的地址；sandbox 會被改寫成 resend.dev。 */
   toActual?: string[] | null;
   providerId?: string | null;
   error?: string;
+  /** 這次是不是一次重試（沿用既有 key），用來累計 attempts。 */
+  retry?: boolean;
 };
 
 /**
- * 每寄一次寫一列。成功的同 (gift_code, kind, day) 由 migration 004 的唯一約束擋重複，
- * 所以併發撞到時這裡吞掉 conflict，不讓排程整個掛掉。
+ * 同一封信固定不變的 idempotencyKey。
+ * 重試時必須沿用同一把——resend 端靠它認出「這是同一封」，
+ * 換一把就等於寄一封新信，防重就失效了。
+ * 用它當主鍵的一部分，同一封信在 email_log 只會有一列。
  */
-export async function logEmail(code: string, mail: Mail, detail: LogDetail | boolean, providerId?: string): Promise<void> {
-  const d: LogDetail = typeof detail === "boolean" ? { ok: detail, providerId } : detail;
+export const idempotencyKey = (code: string, mail: Mail) =>
+  `digixmas-${code}-${mail.kind}-${mail.day ?? 0}`;
+
+/**
+ * 一封信一列，反覆更新狀態（migration 005 的唯一索引保證不會長出第二列）。
+ * 先寫 pending 再寄，是為了讓「呼叫送出後就沒下文」的情況留下痕跡：
+ * 程式中途死掉、逾時、proc 被砍，都還有一列 pending 可以靠下一輪接手。
+ */
+export async function logEmail(code: string, mail: Mail, detail: LogDetail): Promise<void> {
+  const d = detail;
   await sql()`
     insert into digixmas.email_log
-      (gift_code, kind, audience, day, ok, mode, to_email, to_actual, provider_id, error)
-    values (${code}, ${mail.kind}, ${mail.audience}, ${mail.day ?? null}, ${d.ok},
-            ${d.mode ?? null}, ${d.to?.[0] ?? null}, ${d.toActual?.join(", ") ?? null},
-            ${d.providerId ?? null}, ${d.error ?? null})
-    on conflict (gift_code, kind, coalesce(day, 0)) where ok do nothing`;
+      (gift_code, kind, audience, day, ok, status, mode, to_email, to_actual,
+       provider_id, error, idempotency_key, attempts, last_attempt_at, updated_at)
+    values (${code}, ${mail.kind}, ${mail.audience}, ${mail.day ?? null}, ${d.status === "sent"},
+            ${d.status}, ${d.mode ?? null}, ${d.to?.[0] ?? null}, ${d.toActual?.join(", ") ?? null},
+            ${d.providerId ?? null}, ${d.error ?? null}, ${idempotencyKey(code, mail)},
+            1, now(), now())
+    on conflict (gift_code, kind, coalesce(day, 0)) do update set
+      status          = excluded.status,
+      ok              = excluded.ok,
+      mode            = coalesce(excluded.mode, digixmas.email_log.mode),
+      to_email        = coalesce(excluded.to_email, digixmas.email_log.to_email),
+      to_actual       = coalesce(excluded.to_actual, digixmas.email_log.to_actual),
+      provider_id     = coalesce(excluded.provider_id, digixmas.email_log.provider_id),
+      error           = excluded.error,
+      attempts        = digixmas.email_log.attempts + 1,
+      last_attempt_at = now(),
+      updated_at      = now()`;
+}
+
+/** 重試上限：Resend 的 idempotencyKey 只保留 24 小時，超過就重送也會被當新信。 */
+export const MAX_ATTEMPTS = 3;
+export const RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export type PendingRow = {
+  id: number;
+  gift_code: string;
+  kind: MailKind;
+  audience: "sender" | "recipient";
+  day: number | null;
+  to_email: string | null;
+  idempotency_key: string;
+  attempts: number;
+  last_attempt_at: string | null;
+  age_ms: number;
+};
+
+/** 還要重試的 pending：24 小時內、次數未滿。 */
+export function retryable(row: Pick<PendingRow, "attempts" | "age_ms">): boolean {
+  return row.attempts < MAX_ATTEMPTS && row.age_ms < RETRY_WINDOW_MS;
+}
+
+/**
+ * 掃出上一輪留下的 pending。呼叫端要用 row.idempotency_key 原樣重送。
+ * 同時把「超過 24 小時或次數用盡」的 pending 收成 failed，之後不再寄。
+ */
+export async function takePendingRetries(now = new Date()): Promise<PendingRow[]> {
+  const rows = (await sql()`
+    select id, gift_code, kind, audience, day, to_email, idempotency_key, attempts,
+           last_attempt_at,
+           extract(epoch from (${now.toISOString()}::timestamptz - coalesce(last_attempt_at, sent_at))) * 1000 as age_ms
+    from digixmas.email_log
+    where status = 'pending'
+    order by last_attempt_at nulls first, id`) as PendingRow[];
+
+  const live: PendingRow[] = [];
+  const exhausted: number[] = [];
+  for (const row of rows) {
+    const age = Number(row.age_ms);
+    if (row.attempts < MAX_ATTEMPTS && age < RETRY_WINDOW_MS) {
+      live.push({ ...row, age_ms: age, attempts: Number(row.attempts) });
+    } else {
+      exhausted.push(Number(row.id));
+    }
+  }
+  if (exhausted.length) {
+    await sql()`
+      update digixmas.email_log
+      set status = 'failed', ok = false, updated_at = now(),
+          error = coalesce(error || ' / ', '') || '重試用盡（超過 24 小時或 3 次），不再寄'
+      where id = any(${exhausted}) and status = 'pending'`;
+  }
+  return live;
 }

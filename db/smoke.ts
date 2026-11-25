@@ -32,7 +32,7 @@ console.log("2. 寄件人預覽不寫入進度 OK");
 const dueUnbound = await dueEmails(code, new Date("2026-12-21T10:30:00Z"));
 assert.ok(dueUnbound.some(m => m.kind === "sender_unbound"), "12/21 未綁定應提醒寄件人");
 assert.ok(!dueUnbound.some(m => m.audience === "recipient"), "未綁定時不寄收件人信");
-await logEmail(code, dueUnbound.find(m => m.kind === "sender_unbound")!, true);
+await logEmail(code, dueUnbound.find(m => m.kind === "sender_unbound")!, { status: "sent", mode: "log", to: ["smoke@example.com"] });
 assert.ok(!(await dueEmails(code, new Date("2026-12-21T10:30:00Z"))).some(m => m.kind === "sender_unbound"), "② 不會重寄");
 console.log("2b. ② 12/21 未綁定提醒 OK");
 
@@ -70,7 +70,7 @@ const dueDay1 = await dueEmails(code, past);
 assert.ok(dueDay1.some(m => m.kind === "day_open" && m.day === 1), "12/19 應寄第一封（④）");
 assert.ok(!dueDay1.some(m => m.kind === "makeup_open"), "12/19 不該有補開信");
 assert.ok(!dueDay1.some(m => m.kind === "final_day"), "12/19 不該有最後一天信");
-await logEmail(code, dueDay1.find(m => m.kind === "day_open" && m.day === 1)!, true);
+await logEmail(code, dueDay1.find(m => m.kind === "day_open" && m.day === 1)!, { status: "sent", mode: "log", to: ["smoke@example.com"] });
 assert.ok(!(await dueEmails(code, past)).some(m => m.kind === "day_open" && m.day === 1), "同一封不會重寄");
 console.log("5b. ④ 12/19 第一封 + 去重 OK");
 
@@ -91,7 +91,7 @@ assert.ok(!dueDay2.some(m => m.kind === "makeup_open"), "第一天已開，12/20
 const dueDay4 = await dueEmails(code, new Date("2026-12-22T10:30:00Z"));
 const mk = dueDay4.find(m => m.kind === "makeup_open");
 assert.ok(mk && mk.day === 3, "12/22 補開前一天");
-await logEmail(code, mk!, true);
+await logEmail(code, mk!, { status: "sent", mode: "log", to: ["smoke@example.com"] });
 const dueDay4b = await dueEmails(code, new Date("2026-12-22T10:30:00Z"));
 assert.ok(!dueDay4b.some(m => m.kind === "makeup_open" && m.day === 3), "補開信不重寄");
 console.log("8. ⑤ 補開信依前一天判斷、不重寄 OK");

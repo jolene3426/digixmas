@@ -11,7 +11,7 @@
     "db:migrate:deploy": "node --env-file-if-exists=.env.local db/deploy-migrate.mjs",
     "db:smoke": "node --env-file=.env.local --experimental-strip-types --import ./db/ts-resolve.mjs db/smoke.ts",
     "mail:preflight": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./db/ts-resolve.mjs db/mail-preflight.ts",
-    "test:mail": "node --experimental-strip-types --import ./db/ts-resolve.mjs tests/mail-isolation.test.mts && node --experimental-strip-types --import ./db/ts-resolve.mjs tests/unsubscribe-route.test.mts"
+    "test:mail": "node --experimental-strip-types --import ./db/ts-resolve.mjs tests/mail-isolation.test.mts && node --experimental-strip-types --import ./db/ts-resolve.mjs tests/unsubscribe-route.test.mts && node --env-file=.env.local --experimental-strip-types --import ./db/ts-resolve.mjs tests/mail-retry.test.mts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.1",
