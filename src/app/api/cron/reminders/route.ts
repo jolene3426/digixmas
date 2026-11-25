@@ -16,11 +16,13 @@ export async function GET(request: Request) {
   const dry = new URL(request.url).searchParams.get("dry") === "1";
   const rows = await sql()`select gift_code from digixmas.gifts where completed_at is not null`;
   const plan: { gift_code: string; kind: string; day?: number; mode: string; to: string[] }[] = [];
+  let sent = 0;
   for (const row of rows) {
     for (const mail of await dueEmails(row.gift_code as string)) {
       const r = dry ? null : await sendMail(row.gift_code as string, mail);
+      if (r?.sent) sent++;
       plan.push({ gift_code: row.gift_code as string, kind: mail.kind, day: mail.day, mode: r?.mode ?? resolveMode(), to: r?.to ?? [mail.to] });
     }
   }
-  return Response.json({ dry, sent: plan.filter(p => !dry).length, preflight: preflight(), plan });
+  return Response.json({ dry, sent, preflight: preflight(), plan });
 }
