@@ -86,5 +86,5 @@ export function preflight(env: Env = process.env): string {
   ].filter(Boolean).join("\n");
 }
 
-/** 本機看目前設定的預檢輸出。`node --env-file=.env.local --experimental-strip-types --import ./db/ts-resolve.mjs db/mail-preflight.ts` */
-if (process.argv[1]?.endsWith("mail-preflight.ts")) console.log(preflight());
+/** 本機看目前設定的預檢輸出，入口檔是 db/mail-preflight.ts：
+ *  `node --env-file=.env.local --experimental-strip-types --import ./db/ts-resolve.mjs db/mail-preflight.ts` */

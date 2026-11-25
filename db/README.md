@@ -19,7 +19,12 @@ DATABASE_URL_UNPOOLED   # 直連（未過 pooler），migration 用
 ```
 npm run db:migrate    # 對 dev 分支套用 db/migrations/ 下還沒跑的 SQL
 npm run db:smoke      # 對 dev 分支跑假資料流程測試
+npm run mail:preflight # 看寄信預檢：模式、變數名稱在不在、會不會對外寄出
 ```
+
+`npm run mail:preflight` 實際執行 `db/mail-preflight.ts`。它只印「名稱有沒有」，
+不讀也不印任何值，也不會連資料庫或寄信。本機預設應看到 `EMAIL_MODE 生效值：log`
+與 `會不會對外寄出：不會（只寫紀錄）`；若不是，先檢查 `.env.local` 有沒有被填了 `EMAIL_MODE=live`。
 
 `db/migrate.mjs` 優先讀 `DATABASE_URL_UNPOOLED`（migration 需要未過 pooler 的直連），
 沒有才退回 `DATABASE_URL`；兩者都缺就報錯結束。已套用的檔名記在 `digixmas.migrations`，
