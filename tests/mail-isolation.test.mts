@@ -59,7 +59,7 @@ ok("預檢只回報名稱存在，不打印金鑰");
 // --- 樣板 ---
 const ctx = {
   giftLink: "https://digi-xmas.com/gift/abcdefghijkm?from=email",
-  unsubscribeUrl: "https://digi-xmas.com/unsubscribe?code=abcdefghijkm&token=deadbeef",
+  unsubscribeUrl: "https://digi-xmas.com/api/unsubscribe?code=abcdefghijkm&token=deadbeef",
 };
 // 寄件人信沒有取消訂閱連結（不給就不渲染）
 const senderCtx = { giftLink: ctx.giftLink };
@@ -69,7 +69,8 @@ assert.ok(senderDone.html.includes("privacy@digi-xmas.com"), "每封底部都有
 assert.ok(senderDone.html.includes("?from=email"), "連結帶 ?from=email");
 assert.ok(!senderDone.html.includes("/unsubscribe?"), "寄件人信沒有取消訂閱");
 const dayOpen = renderMail({ kind: "day_open", audience: "recipient", day: 1, to: "r@example.com" }, "zh", ctx);
-assert.ok(dayOpen.html.includes("/unsubscribe?code="), "收件人信有取消訂閱連結");
+assert.ok(dayOpen.html.includes("/api/unsubscribe?code="), "收件人信有取消訂閱連結，且走 /api/unsubscribe");
+assert.ok(!dayOpen.html.includes('href="https://digi-xmas.com/unsubscribe?'), "不是舊的裸 /unsubscribe 路徑");
 assert.ok(!dayOpen.text.includes("@example.com"), "取消訂閱網址不含 email");
 const en = renderMail({ kind: "final_day", audience: "recipient", day: 7, to: "r@example.com" }, "en", ctx);
 assert.equal(en.subject, "Merry Christmas — your last gift");

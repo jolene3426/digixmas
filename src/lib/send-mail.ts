@@ -8,7 +8,7 @@ import { decide, preflight, REPLY_TO, sandboxAddress } from "./mail-mode";
 import { renderMail } from "./mail-templates";
 import { getGift } from "./gift-store";
 import { getSettings } from "./recipient-settings";
-import { unsubscribeToken } from "./unsubscribe-token";
+import { unsubscribeUrl } from "./unsubscribe-token";
 
 export type SendResult = { sent: boolean; mode: string; to: string[]; error?: string; blocked?: string };
 
@@ -26,7 +26,9 @@ export async function sendMail(code: string, mail: Mail): Promise<SendResult> {
 
   // sandbox 一律把收件人改寫成 Resend 測試信箱，避免誤寄真人。
   const to = decision.mode === "sandbox" ? decision.to.map(() => sandboxAddress(mailKey(code, mail))) : decision.to;
-  const unsubscribeUrl = mail.audience === "recipient" ? `${appUrl()}/unsubscribe?code=${code}&token=${unsubscribeToken(code)}` : undefined;
+  // 路徑由 unsubscribe-token.ts 的 UNSUBSCRIBE_PATH 決定，與實際 route handler 綁在一起，
+  // 不會再出現「信裡寫 /unsubscribe、handler 在 /api/unsubscribe」造成 404。
+  const unsubLink = mail.audience === "recipient" ? unsubscribeUrl(appUrl(), code) : undefined;
 
   if (decision.mode === "log") {
     await logEmail(code, mail, { ok: true, mode: "log", to: decision.to, toActual: to.length ? to : decision.to, providerId: null });
@@ -43,7 +45,7 @@ export async function sendMail(code: string, mail: Mail): Promise<SendResult> {
   const lang = (settings?.timezone ?? "").match(/^Asia\/(Taipei|Tokyo|Shanghai|Hong_Kong)/) || !settings?.timezone ? "zh" : "en";
   const body = renderMail(mail, lang, {
     giftLink: `${appUrl()}/gift/${code}?from=email`,
-    unsubscribeUrl,
+    unsubscribeUrl: unsubLink,
     recipientName: gift?.recipient_name ?? undefined,
   });
 
@@ -55,8 +57,8 @@ export async function sendMail(code: string, mail: Mail): Promise<SendResult> {
       html: body.html,
       text: body.text,
       replyTo: REPLY_TO,
-      headers: unsubscribeUrl
-        ? { "List-Unsubscribe": `<${unsubscribeUrl}>, <mailto:${REPLY_TO}?subject=unsubscribe>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }
+      headers: unsubLink
+        ? { "List-Unsubscribe": `<${unsubLink}>, <mailto:${REPLY_TO}?subject=unsubscribe>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }
         : undefined,
     },
     { idempotencyKey: `digixmas-${mailKey(code, mail)}` },
