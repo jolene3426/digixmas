@@ -4,6 +4,11 @@
 
 所有下列端點使用目前登入的 Google 帳號 email 作擁有者，不以持有代碼作為權限。回應不快取；未登入為 401 `unauthenticated`，資料庫未設定為 503 `database-unavailable`。代碼為 12 個字元，限 `abcdefghijkmnpqrstuvwxyz23456789`，應以瀏覽器密碼學安全亂數生成；代碼同時是登記、送出及最終日曆的識別。不得將使用者姓名或禮物內容存入代碼或登記紀錄。
 
+## 工作台介面：正在實作
+
+- `GET /api/profile` 回 `{name: string|null}`；`POST /api/profile` 傳 `{name}`，以目前登入帳號建立首次名字並回 `{name}`，去除首尾空白後必填、最多 80 個 Unicode 字元；名稱一旦建立即保留，重複呼叫回原名稱，400 `invalid-name`。未登入 401、資料庫未設定 503。
+- `GET /api/dashboard?timezone=Asia%2FTaipei` 回 `{sent,received}`：sent 每筆 `{id,status:"shared",recipientName,shareKey}`，僅列此帳號已送出日曆；received 每筆 `{id,recipientName,todayUnopened}`，僅列已永久綁定此帳號的日曆。`todayUnopened` 以伺服器時間及合法 IANA 時區計算當天是否在 12/19–25 且尚未開啟；時區無效為 400 `invalid-timezone`。清單不含未開禮物內容、他人帳號或可續編草稿。送出結果不明仍須另外查詢 submissions，不可憑工作台沒有該日曆就判定失敗。
+
 ## 登記與查詢
 
 - `POST /api/gift/submissions`：`{ "idempotencyKey": "abcdefghijk2" }`。200 回 `{idempotencyKey,status,createdAt,updatedAt,expiresAt}`，成功狀態另有 `calendarId`。同帳號重送相同代碼可取回相同登記；已被其他帳號或舊日曆使用為 404 `not-found`；格式錯誤為 400 `invalid-body`。**只有確認登記成功後才開始送出**；登記回應遺失時用同一代碼重新登記，或查同帳號清單。
