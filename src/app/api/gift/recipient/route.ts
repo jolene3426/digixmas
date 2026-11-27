@@ -15,7 +15,7 @@ export async function POST(request: Request) {
 
   const body = await request.json().catch(() => null);
   const code = body?.giftCode ?? "";
-  const settings = await getSettings(code);
+  let settings = await getSettings(code);
   const timezone = typeof body?.timezone === "string" ? body.timezone : settings?.timezone ?? "";
   if (!isValidTimeZone(timezone)) return Response.json({ error: "請提供有效的時區。" }, { status: 400 });
   const countryHeader = request.headers.get("x-vercel-ip-country");
@@ -24,6 +24,7 @@ export async function POST(request: Request) {
   const result = await resolveLogin(code, email, country);
   if (result.action === "missing") return Response.json({ error: "找不到這份禮物。" }, { status: 404 });
   if (result.action === "blocked") return Response.json({ error: "這份禮物已經有收件人了。" }, { status: 403 });
+  if (result.action !== "preview" && !settings?.timezone) settings = await saveSettings(code, { timezone });
 
   const [days, contents, progress] = await Promise.all([
     getDays(code), getContents(code), getProgress(code),
