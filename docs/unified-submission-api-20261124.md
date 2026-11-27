@@ -1,15 +1,17 @@
 # 統一資料庫送出 API：開發中合約（2026-11-24）
 
-此文件描述本分支已實作的介面，供前後端對齊，不代表可以上線或已通過真實登入／雲端驗收。資料庫採用 `db/migrations/` 的 `digixmas` schema；`004`–`015` 僅在本機假資料測試。現有前端尚未接線，照片、錄音和可用的分享頁面仍未完成。
+此文件描述本分支已實作的介面，供前後端對齊，不代表可以上線或已通過真實登入／雲端驗收。資料庫採用 `db/migrations/` 的 `digixmas` schema；`004`–`016` 僅在本機假資料測試。現有前端尚未接線，照片、錄音和可用的分享頁面仍未完成。
 
 所有下列端點使用目前登入的 Google 帳號 email 作擁有者，不以持有代碼作為權限。回應不快取；未登入為 401 `unauthenticated`，資料庫未設定為 503 `database-unavailable`。代碼為 12 個字元，限 `abcdefghijkmnpqrstuvwxyz23456789`，應以瀏覽器密碼學安全亂數生成；代碼同時是登記、送出及最終日曆的識別。不得將使用者姓名或禮物內容存入代碼或登記紀錄。
 
-## 工作台介面：正在實作
+## 工作台介面
 
 - `GET /api/profile` 回 `{name: string|null}`；`POST /api/profile` 傳 `{name}`，以目前登入帳號建立首次名字並回 `{name}`，去除首尾空白後必填、最多 80 個 Unicode 字元；名稱一旦建立即保留，重複呼叫回原名稱，400 `invalid-name`。未登入 401、資料庫未設定 503。
 - `GET /api/dashboard?timezone=Asia%2FTaipei` 回 `{sent,received}`：sent 每筆 `{id,status:"shared",recipientName,shareKey}`，僅列此帳號已送出日曆；received 每筆 `{id,recipientName,todayUnopened}`，僅列已永久綁定此帳號的日曆。`todayUnopened` 以伺服器時間及合法 IANA 時區計算當天是否在 12/19–25 且尚未開啟；時區無效為 400 `invalid-timezone`。清單不含未開禮物內容、他人帳號或可續編草稿。送出結果不明仍須另外查詢 submissions，不可憑工作台沒有該日曆就判定失敗。
 
 收件介面：`POST /api/gift/recipient` 傳 `{giftCode,timezone}`，寄件人回 `action:"preview"` 且不綁定，首位其他帳號回 `"bound"`，既有收件人回 `"enter"`，已被其他帳號綁定回 403；`days` 每格提供 `day,date,unlocked,opened,openedAt,hung,hangingAt,mediaAvailable`。新開格與掛樹記錄伺服器時間，回傳 `openedAt` 與 `hangingAt`；歷史資料若只有日期，會回傳日期值，不能假設精確時分。到期格才返回 type/style/text/details。`POST /api/gift/open` 傳 `{giftCode,day,timezone,action?,fromEmail?}`；`action:"hang"` 需先開啟，否則為開格；成功回 `{ok:true}` 後可重讀 recipient。媒體用 `GET /api/gift/media/access?code=...&day=...`，不得把舊公開 URL 當私人媒體。
+
+**連結解析：** `POST /api/invites` 傳 `{linkToken,timezone}`，以登入帳號查已送出的 12 碼分享碼或已遷移的舊連結對照，回 `{calendarId,timezone}`；未登入 401、空 token 400、找不到 404、已綁定其他帳號 409 `not-bound`。解析不綁定；後續仍需呼叫 recipient。舊連結需要原始 HMAC 金鑰及經核對匯入的對照資料，單獨新增空的對照表不會搬遷日曆、媒體或自動恢復任何既有連結，舊資料尚未確認前不得宣稱相容。
 
 ## 登記與查詢
 
