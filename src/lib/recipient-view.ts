@@ -28,3 +28,8 @@ export function recipientDays(days: GiftDay[], contents: DayContent[], progress:
     };
   });
 }
+
+/** Senders see details only after the recipient actually opened the gift. */
+export function senderDays(days: GiftDay[], contents: DayContent[], progress: Progress, now: Date, timeZone: string) {
+  return recipientDays(days, contents, progress, now, timeZone, false).map(day => day.opened && day.unlocked ? day : { ...day, type: null, style: null, text: null, details: null, mediaAvailable: false });
+}

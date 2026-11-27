@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { PGlite } from '@electric-sql/pglite';
 import { isDayOpen } from '../src/lib/progress.ts';
-import { recipientDays } from '../src/lib/recipient-view.ts';
+import { recipientDays, senderDays } from '../src/lib/recipient-view.ts';
 import { applyMigration } from '../db/apply-migration.mjs';
 import { createCalendarTransaction } from '../src/lib/gift-store.ts';
 import { acknowledgeSubmission, closeSubmission, expireSubmission, registerSubmission, readSubmission, finalizeSubmission } from '../src/lib/submission-store.ts';
@@ -33,6 +33,11 @@ test('recipient response never includes future content, type, style or private m
   assert.equal(later[1].mediaUrl, null);
   const preview = recipientDays(days, contents, progress, new Date('2026-12-25T04:00:00Z'), 'Asia/Taipei', true);
   assert.ok(preview.every(day => day.text === null && day.type === null && day.mediaUrl === null));
+  const sender = senderDays(days, contents, { opens: [{ day: 1, opened_date: '2026-12-19', from_email: false }], hung: [] }, new Date('2026-12-20T04:00:00Z'), 'Asia/Taipei');
+  assert.equal(sender[0].text, 'unlocked-text');
+  assert.equal(sender[1].text, null);
+  assert.equal(sender[1].type, null);
+  assert.doesNotMatch(JSON.stringify(sender), /FUTURE|PRIVATE-MEDIA/);
 });
 
 test('004 preserves existing data while allowing the same recipient on multiple gifts', async t => {

@@ -16,7 +16,7 @@ const copy=(template,target)=>{const destination=join(dir,target);mkdirSync(join
 copy('db.ts','src/lib/db.ts');copy('auth.ts','src/auth.ts');copy('login.ts','src/app/api/test/login/route.ts');
 copy('upload.ts','src/app/api/gift/media/upload/route.ts');copy('media-status.ts','src/app/api/gift/media/route.ts');
 copy('media-access.ts','src/app/api/gift/media/access/route.ts');copy('blob.ts','src/app/api/test/blob/route.ts');
-for(const path of ['src/app/api/gift/recipient/route.ts','src/app/api/gift/open/route.ts','src/app/api/dashboard/route.ts']) {
+for(const path of ['src/app/api/gift/recipient/route.ts','src/app/api/gift/open/route.ts','src/app/api/gift/sent/route.ts','src/app/api/dashboard/route.ts']) {
   const file=join(dir,path), content=readFileSync(file,'utf8');
   if(!content.includes('new Date()')) throw new Error(`Expected test clock injection point missing: ${path}`);
   writeFileSync(file,content.replaceAll('new Date()','new Date(process.env.DX_LOCAL_NOW!)'));

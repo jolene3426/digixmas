@@ -11,6 +11,8 @@
 
 收件介面：`POST /api/gift/recipient` 傳 `{giftCode,timezone}`，寄件人回 `action:"preview"` 且不綁定，首位其他帳號回 `"bound"`，既有收件人回 `"enter"`，已被其他帳號綁定回 403；`days` 每格提供 `day,date,unlocked,opened,openedAt,hung,hangingAt,mediaAvailable`。新開格與掛樹記錄伺服器時間，回傳 `openedAt` 與 `hangingAt`；歷史資料若只有日期，會回傳日期值，不能假設精確時分。到期格才返回 type/style/text/details。`POST /api/gift/open` 傳 `{giftCode,day,timezone,action?,fromEmail?}`；`action:"hang"` 需先開啟，否則為開格；成功回 `{ok:true}` 後可重讀 recipient。媒體用 `GET /api/gift/media/access?code=...&day=...`，不得把舊公開 URL 當私人媒體。
 
+**寄件者詳細進度：** `GET /api/gift/sent?code=...` 僅登入的原寄件者可讀，回 `{id,recipientName,days}`；只有收件者已打開且已到期的格子有 type/style/text/details 和 mediaAvailable，未拆或未到期格子的內容均為 null／false；非本人或不存在回 404。相同媒體 access API 在寄件者請求時也須確認該格已由收件者打開，且符合日期與媒體保留期限。收件者時區未設定時，安全預設為不返回任何格子內容。
+
 **連結解析：** `POST /api/invites` 傳 `{linkToken,timezone}`，以登入帳號查已送出的 12 碼分享碼或已遷移的舊連結對照，回 `{calendarId,timezone}`；未登入 401、空 token 400、找不到 404、已綁定其他帳號 409 `not-bound`。解析不綁定；後續仍需呼叫 recipient。舊連結需要原始 HMAC 金鑰及經核對匯入的對照資料，單獨新增空的對照表不會搬遷日曆、媒體或自動恢復任何既有連結，舊資料尚未確認前不得宣稱相容。
 
 ## 登記與查詢
@@ -46,7 +48,7 @@
 
 ## 仍不可交付使用的項目
 
-媒體登記、直傳、最終送出及暫存清理程式已接線，但清理排程、錄音格式真機驗證及雲端和前端驗收尚未完成，不能用於真實內容。暫存清理處理已失敗的登記及成功送出後未使用的上傳，等待至少 10 分鐘並保留識別紀錄以重掃遲到物件，期間保護已引用媒體。台灣時間 2027/2/1 00:00 起停止已送出照片及錄音的存取，另一個保留期限清理入口刪除本系統管理的已引用與暫存媒體並保留文字；實體刪除依賴後續排程及儲存服務，晚到的在途上傳需重掃。實際自動排程及舊儲存格式尚未驗證。本機只用假刪除測試，尚未啟用排程或操作 Blob。已開放的日子會顯示 `mediaAvailable`；`GET /api/gift/media/access?code=...&day=...` 只對已綁定的收件人及伺服器判定已解鎖的日期發放 60 秒單檔私有讀取連結；該連結在有效期內可被持有者使用，應避免記錄或轉傳。未綁定、非本人、未到期或無媒體均回 404。連結採 [Vercel 單一物件短效簽名](https://vercel.com/changelog/signed-urls-are-now-available-for-vercel-blob)，實際 10 MiB 下載尚未驗證。
+媒體登記、直傳、最終送出及暫存清理程式已接線，但清理排程、錄音格式真機驗證及雲端和前端驗收尚未完成，不能用於真實內容。暫存清理處理已失敗的登記及成功送出後未使用的上傳，等待至少 10 分鐘並保留識別紀錄以重掃遲到物件，期間保護已引用媒體。台灣時間 2027/2/1 00:00 起停止已送出照片及錄音的存取，另一個保留期限清理入口刪除本系統管理的已引用與暫存媒體並保留文字；實體刪除依賴後續排程及儲存服務，晚到的在途上傳需重掃。實際自動排程及舊儲存格式尚未驗證。本機只用假刪除測試，尚未啟用排程或操作 Blob。已開放的日子會顯示 `mediaAvailable`；`GET /api/gift/media/access?code=...&day=...` 只對已綁定收件人或該格已被開啟後的寄件人，且伺服器判定已解鎖的日期發放 60 秒單檔私有讀取連結；該連結在有效期內可被持有者使用，應避免記錄或轉傳。未綁定、非本人、未到期或無媒體均回 404。連結採 [Vercel 單一物件短效簽名](https://vercel.com/changelog/signed-urls-are-now-available-for-vercel-blob)，實際 10 MiB 下載尚未驗證。
 
 必須先獨立確認 Blob store 確實是 private 且與正式資料隔離，不能只憑環境變數名稱判斷；只有完成隔離核實後才能測試 10 MiB 上傳和下載。簽發上傳憑證前會核對專用測試標記在預期的 private store，但此檢查不證明與正式資料隔離。Vercel 預設 Function 請求和回應上限為 4.5 MB；20 MiB 請求上限是有條件、可能產生額外費用的公測選項，不能假設已啟用。依 [官方限制](https://vercel.com/docs/functions/limitations) 與 [官方大請求說明](https://vercel.com/changelog/vercel-functions-now-support-request-bodies-up-to-20mib)，完整私有下載也需單獨驗證。
 
