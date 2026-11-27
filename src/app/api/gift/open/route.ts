@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   const timezone = typeof body.timezone === "string" ? body.timezone : settings?.timezone ?? "";
   if (!isValidTimeZone(timezone)) return Response.json({ error: "請提供有效的時區。" }, { status: 400 });
   if (body.action === "hang") {
-    const ok = await hangDay(gift.gift_code, day);
+    const ok = await hangDay(gift.gift_code, day, new Date(), timezone);
     return Response.json({ ok });
   }
   const result = await openDay(gift.gift_code, day, body.fromEmail === true, new Date(), timezone);

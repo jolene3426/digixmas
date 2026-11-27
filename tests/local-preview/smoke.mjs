@@ -19,5 +19,8 @@ assert.equal((await call(mallory,'/api/gift/recipient',{giftCode:key,timezone:'A
 assert.equal((await call(bob,'/api/gift/open',{giftCode:key,day:3,timezone:'Asia/Taipei'})).status,403);
 assert.equal((await call(bob,'/api/gift/open',{giftCode:key,day:2,timezone:'Asia/Taipei'})).status,200);
 assert.equal((await call(bob,'/api/gift/open',{giftCode:key,day:2,timezone:'Asia/Taipei',action:'hang'})).status,200);
+const after=await call(bob,'/api/gift/recipient',{giftCode:key,timezone:'Asia/Taipei'});
+assert.equal(new Date(after.body.days[1].openedAt).toISOString(),'2026-12-20T04:00:00.000Z');
+assert.equal(new Date(after.body.days[1].hangingAt).toISOString(),'2026-12-20T04:00:00.000Z');
 assert.ok((await call(bob,'/api/dashboard?timezone=Asia%2FTaipei')).body.received.some(entry=>entry.id===key));
 console.log('PASS local HTTP: fake accounts, idempotent finalize, preview, permanent binding, locked future content, open, hang, dashboard');

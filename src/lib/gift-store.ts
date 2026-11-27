@@ -12,7 +12,7 @@ export type Gift = {
   recipient_country: string | null;
 };
 
-export type GiftDay = { day: number; type: string; style: string | null; hung_date: string | null };
+export type GiftDay = { day: number; type: string; style: string | null; hung_date: string | null; hung_at?: string | null };
 export type DayContent = { day: number; text: string | null; media_url: string | null; details?: Record<string, unknown> };
 
 export type CalendarInput = {
@@ -60,7 +60,7 @@ export async function getGift(code: string): Promise<Gift | null> {
 }
 
 export async function getDays(code: string): Promise<GiftDay[]> {
-  const rows = await sql()`select day, type, style, hung_date from digixmas.gift_days where gift_code = ${code} order by day`;
+  const rows = await sql()`select day, type, style, hung_date, hung_at from digixmas.gift_days where gift_code = ${code} order by day`;
   return rows as unknown as GiftDay[];
 }
 
