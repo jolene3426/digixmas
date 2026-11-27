@@ -29,7 +29,9 @@ test('Taiwan midnight gates access and deletes managed committed media without d
   assert.deepEqual(new Set(removed),new Set([`digixmas/${code}/${id}`,`digixmas/${stagedCode}/${stagedId}`]));
   assert.equal((await db.query('SELECT text FROM digixmas.gift_content WHERE gift_code=$1',[code])).rows[0].text,'keep this');
   assert.ok((await db.query('SELECT retired_at FROM digixmas.submission_media WHERE media_id=$1',[id])).rows[0].retired_at);
-  assert.deepEqual(await retireManagedMedia(client,async()=>assert.fail('already retired'),at),{checked:0,removed:0,errors:0});
+  const lateObjects=new Set([`digixmas/${stagedCode}/${stagedId}`]);
+  assert.deepEqual(await retireManagedMedia(client,async path=>lateObjects.delete(path),at),{checked:2,removed:2,errors:0});
+  assert.equal(lateObjects.size,0);
   const late=[];
   assert.equal(await retireLateUpload(client,async path=>late.push(path),code,id,before),false);
   assert.equal(await retireLateUpload(client,async path=>late.push(path),code,id,at),true);

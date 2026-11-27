@@ -19,17 +19,17 @@ export async function retireLateUpload(db: SubmissionDatabase, remove: (path: st
 export async function retireManagedMedia(db: SubmissionDatabase, remove: (path: string) => Promise<void>, now: Date, limit = 50) {
   if (!Number.isFinite(now.getTime())) throw new Error('invalid time');
   if (mediaRetained(now)) return { checked: 0, removed: 0, errors: 0 };
-  const rows = await db.query("SELECT m.gift_code,m.media_id FROM digixmas.submission_media m WHERE m.retired_at IS NULL ORDER BY m.cleanup_checked_at ASC NULLS FIRST,m.created_at ASC LIMIT $1", [limit]);
+  const rows = await db.query("SELECT m.gift_code,m.media_id FROM digixmas.submission_media m ORDER BY m.cleanup_checked_at ASC NULLS FIRST,m.created_at ASC LIMIT $1", [limit]);
   let removed = 0, errors = 0;
   for (const row of rows) {
     if (typeof row.gift_code !== 'string' || typeof row.media_id !== 'string') { errors++; continue; }
     try {
       await remove(mediaPath(row.gift_code, row.media_id));
-      await db.query('UPDATE digixmas.submission_media SET retired_at=$1,cleanup_checked_at=now() WHERE gift_code=$2 AND media_id=$3 AND retired_at IS NULL', [now.toISOString(), row.gift_code, row.media_id]);
+      await db.query('UPDATE digixmas.submission_media SET retired_at=COALESCE(retired_at,$1),cleanup_checked_at=now() WHERE gift_code=$2 AND media_id=$3', [now.toISOString(), row.gift_code, row.media_id]);
       removed++;
     } catch {
       errors++;
-      await db.query('UPDATE digixmas.submission_media SET cleanup_checked_at=now() WHERE gift_code=$1 AND media_id=$2 AND retired_at IS NULL', [row.gift_code, row.media_id]);
+      await db.query('UPDATE digixmas.submission_media SET cleanup_checked_at=now() WHERE gift_code=$1 AND media_id=$2', [row.gift_code, row.media_id]);
     }
   }
   return { checked: rows.length, removed, errors };
