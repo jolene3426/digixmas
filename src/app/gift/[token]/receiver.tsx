@@ -5,14 +5,35 @@ import { signIn, signOut } from "next-auth/react";
 import type { ReceiverView } from "@/storage/types";
 import type { DisplayEnvironment } from "@/lib/display-environment";
 import { GiftArt, type Gift } from "../../studio/gifts";
-import { Controls } from "../../studio/controls";
+import { Controls, useWords } from "../../studio/controls";
 import CalendarReminder from "../../demo-gift/[id]/calendar-reminder";
 import { remainingReminderDays } from "@/lib/calendar-reminder";
 import ReceiverTree from "./receiver-tree";
 import { recipientCalendar, type UnifiedRecipient } from "./unified-recipient";
 
-/** Early connectivity screen; artwork and reminder controls remain unfinished. */
-export default function GiftReceiver({ token, calendarId, environment }: { token?: string; calendarId?: string; environment: DisplayEnvironment }) {
+const messages: Record<string, string> = {
+  "載入中…": "Loading…", "請先使用 Google 登入。按下領取禮物後才會永久綁定帳號。": "Sign in with Google. Your account is permanently linked only when you claim the gift.",
+  "Oh no！這份禮物已經綁定其他帳號，請使用原本的 Google 帳號登入。": "Oh no! This gift is linked to another account. Sign in with the original Google account.",
+  "這個連結無法使用。": "This link cannot be used.", "這是寄件者帳號。請切換到收件者的 Google 帳號，再領取禮物。": "This is the sender’s account. Switch to the recipient’s Google account to claim the gift.",
+  "這份禮物還沒有人領取。按下「領取禮物」後，會永久綁定到目前的 Google 帳號。": "This gift has not been claimed. Claiming it permanently links it to the current Google account.",
+  "連結服務暫時無法確認帳號狀態，請稍後再試。": "We cannot confirm the account status right now. Please try again later.",
+  "無法開啟這份禮物。": "Could not open this gift.", "無法讀取帳號資料，請稍後再試。": "Could not load account details. Please try again later.",
+  "請填寫你的名字，繼續開啟禮物。": "Enter your name to continue.", "請使用原本的 Google 帳號登入。": "Sign in with the original Google account.",
+  "寄件者開啟連結不會佔用收件者名額，請返回工作台查看日曆。": "Opening the link as the sender does not claim it. Return to the workshop to view the calendar.",
+  "無法儲存提醒設定，請再試一次。": "Could not save reminder settings. Please try again.", "請填寫你的名字。": "Please enter your name.",
+  "無法儲存名字，請再試一次。": "Could not save your name. Please try again.", "正在領取禮物…": "Claiming the gift…", "請先使用 Google 登入。": "Please sign in with Google first.",
+  "請先填寫你的名字，再領取禮物。": "Enter your name before claiming the gift.", "這份禮物已綁定其他帳號，請使用原本的 Google 帳號登入。": "This gift is linked to another account. Sign in with the original Google account.",
+  "無法領取這份禮物，請稍後再試。": "Could not claim this gift. Please try again later.", "寄件者不能領取自己送出的禮物，請切換到收件者的 Google 帳號。": "The sender cannot claim their own gift. Switch to the recipient’s Google account.",
+  "無法領取這份禮物。": "Could not claim this gift.", "無法儲存進度，請再試一次。": "Could not save your progress. Please try again.", "無法讀取最新進度，請再試一次。": "Could not load the latest progress. Please try again.",
+  "無法儲存進度。": "Could not save your progress.", "無法產生分享圖片，請稍後再試。": "Could not create the share image. Please try again later.", "媒體暫時無法讀取，請稍後再試。": "Media is temporarily unavailable. Please try again later.", "還沒到開禮物的日期。": "It is not time to open this gift yet."
+};
+type Props = { token?: string; calendarId?: string; environment: DisplayEnvironment };
+export default function GiftReceiver(props: Props) {
+  return <Controls><GiftReceiverContent {...props}/></Controls>;
+}
+function GiftReceiverContent({ token, calendarId, environment }: Props) {
+  const { w } = useWords();
+  const text = (message: string) => w(message, messages[message] ?? "Something went wrong. Please try again.");
   const [calendar, setCalendar] = useState<ReceiverView | null>(null);
   const [message, setMessage] = useState("載入中…");
   const [login, setLogin] = useState(false);
@@ -41,7 +62,7 @@ export default function GiftReceiver({ token, calendarId, environment }: { token
         const inviteToken = token ?? calendarId;
         if (inviteToken) {
           const invite = await fetch("/api/invites", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ linkToken: inviteToken, timezone: zone() }) });
-          if (invite.status === 401) { if (active) { setLogin(true); setMessage("請先使用 Google 登入。首次登入的收件者帳號會綁定這份禮物。"); } return; }
+          if (invite.status === 401) { if (active) { setLogin(true); setMessage("請先使用 Google 登入。按下領取禮物後才會永久綁定帳號。"); } return; }
           const found = await invite.json();
           if (found.error === "not-bound") { if (active) setSwitchAccount(true); throw new Error("Oh no！這份禮物已經綁定其他帳號，請使用原本的 Google 帳號登入。"); }
           if (!invite.ok) throw new Error("這個連結無法使用。");
@@ -53,7 +74,7 @@ export default function GiftReceiver({ token, calendarId, environment }: { token
         }
         if (!id) throw new Error("無法開啟這份禮物。");
         const profileResponse = await fetch("/api/profile");
-        if (profileResponse.status === 401) { if (active) { setLogin(true); setMessage("請先使用 Google 登入。首次登入的收件者帳號會綁定這份禮物。"); } return; }
+        if (profileResponse.status === 401) { if (active) { setLogin(true); setMessage("請先使用 Google 登入。按下領取禮物後才會永久綁定帳號。"); } return; }
         if (!profileResponse.ok) throw new Error("無法讀取帳號資料，請稍後再試。");
         const profile = await profileResponse.json();
         if (!profile.name) { if (active) { setNeedsName(true); setMessage("請填寫你的名字，繼續開啟禮物。"); } return; }
@@ -66,7 +87,7 @@ export default function GiftReceiver({ token, calendarId, environment }: { token
           if (result.action === "preview") { setSenderPreview(true); setMessage("寄件者開啟連結不會佔用收件者名額，請返回工作台查看日曆。"); }
           else { setCalendar(recipientCalendar(id, result, zone())); setEmailConsent(result.settings?.email_consent ?? false); setMessage(""); }
         }
-      } catch (error) { if (active) setMessage(error instanceof Error ? error.message : "無法開啟這份禮物。"); }
+      } catch (error) { if (active) setMessage(error instanceof Error && messages[error.message] ? error.message : "無法開啟這份禮物。"); }
     }
     void bind();
     return () => { active = false; };
@@ -105,7 +126,7 @@ export default function GiftReceiver({ token, calendarId, environment }: { token
       if (result.action === "preview") { setSenderPreview(true); setMessage("寄件者不能領取自己送出的禮物，請切換到收件者的 Google 帳號。"); return; }
       setCalendar(recipientCalendar(claimCalendarId, result, zone())); setEmailConsent(result.settings?.email_consent ?? false);
       setClaimCalendarId(null); setMessage("");
-    } catch (error) { setMessage(error instanceof Error ? error.message : "無法領取這份禮物。"); }
+    } catch (error) { setMessage(error instanceof Error && messages[error.message] ? error.message : "無法領取這份禮物。"); }
     finally { setBusy(false); }
   }
 
@@ -122,7 +143,7 @@ export default function GiftReceiver({ token, calendarId, environment }: { token
       setCalendar(recipientCalendar(calendar.id, await refreshed.json(), zone()));
       if (action === "opened") setSelected(id);
       setMessage("");
-    } catch (error) { setMessage(error instanceof Error ? error.message : "無法儲存進度。"); }
+    } catch (error) { setMessage(error instanceof Error && messages[error.message] ? error.message : "無法儲存進度。"); }
     finally { setBusy(false); }
   }
 
@@ -158,7 +179,7 @@ export default function GiftReceiver({ token, calendarId, environment }: { token
     } else { context.font = "180px sans-serif"; context.fillText("🎁", 540, 550); }
     context.fillStyle = "#253f31";
     context.font = "48px sans-serif";
-    context.fillText(tree ? `已掛上 ${calendar?.slots.filter(item => item.progress.hangingAt).length ?? 0} / 7 份禮物` : `${slot?.date ?? ""} 的禮物`, 540, 710);
+    context.fillText(tree ? w(`已掛上 ${calendar?.slots.filter(item => item.progress.hangingAt).length ?? 0} / 7 份禮物`, `${calendar?.slots.filter(item => item.progress.hangingAt).length ?? 0} / 7 gifts on the tree`) : w(`${slot?.date ?? ""} 的禮物`, `Gift for ${slot?.date ?? ""}`), 540, 710);
     const link = document.createElement("a");
     link.download = "digixmas-share.png"; link.href = canvas.toDataURL("image/png"); link.click();
   }
@@ -173,21 +194,21 @@ export default function GiftReceiver({ token, calendarId, environment }: { token
     fetch(`/api/gift/media/access?code=${encodeURIComponent(calendar.id)}&day=${selected}`)
       .then(async response => { if (!response.ok) throw new Error("媒體暫時無法讀取，請稍後再試。"); return response.json(); })
       .then(result => { if (active) setMediaUrl(result.url); })
-      .catch(error => { if (active) setMessage(error.message); });
+      .catch(error => { if (active) setMessage(error instanceof Error && messages[error.message] ? error.message : "媒體暫時無法讀取，請稍後再試。"); });
     return () => { active = false; };
   }, [calendar?.id, selected, needsMedia]);
   const gift: Gift | null = content?.kind ? { type: content.kind, text: content.note, signature: content.signature, caption: content.caption, frame: content.frame, dough: content.dough, photo: content.image ? mediaUrl : undefined, audio: content.audio ? mediaUrl : undefined } : null;
 
-  return <Controls><main className="studio"><div className="studio-inner">{environment !== "production" && <p className="demo-label">測試環境 · 請僅使用假資料</p>}<div className="prototype-screen"><header className="proto-header"><h1>{calendar ? `給 ${calendar.recipientName} 的禮物` : "DigiXmas"}</h1></header><div className="proto-content">
-    {message && <p role="status">{message}</p>}
-    {login && <button onClick={() => void signIn("google", { redirectTo: window.location.href }, { prompt: "select_account" })}>使用 Google 登入</button>}
-    {needsName && <div><label htmlFor="receiver-name">你的名字</label><input id="receiver-name" maxLength={80} value={nameInput} onChange={event=>setNameInput(event.target.value)}/><button onClick={() => void saveName()}>儲存名字並繼續</button></div>}
-    {switchAccount && <button onClick={() => void signOut({ redirectTo: window.location.href })}>切換 Google 帳號</button>}
-    {senderPreview && <><button onClick={() => void signOut({ redirectTo: window.location.href })}>切換到收件者帳號領取</button><a href="/studio">返回工作台</a></>}
-    {claimCalendarId && <button disabled={busy} onClick={() => void claimGift()}>領取禮物</button>}
-    {calendar && !slot && <><a href="/studio">返回工作台</a><p>點選已到日期的禮物。</p><div className="grid-preview">{calendar.slots.map(item => <button key={item.id} className={item.content ? "gift-available" : "gift-locked"} disabled={busy} onClick={() => item.content ? (item.progress.openedAt ? (setMediaUrl(""), setSelected(item.id)) : void progress(item.id, "opened")) : setMessage("還沒到開禮物的日期。")}><time dateTime={item.date} aria-label={item.date}>{item.date.slice(5).replace("-", "/")}</time><br/>{item.progress.hangingAt ? "已掛上" : item.progress.openedAt ? "已打開" : item.content ? "可開啟" : "尚未解鎖"}</button>)}</div>{calendar.slots.every(item => !item.content) && <><label><input type="checkbox" checked={calendarOptions} onChange={event => setCalendarOptions(event.target.checked)}/> 顯示行事曆提醒選項</label>{calendarOptions && <CalendarReminder calendarId={calendar.id}/>}</>}<label><input type="checkbox" checked={emailConsent === true} disabled={emailConsent === null} onChange={event => event.target.checked ? setConsentDialog(true) : void changeConsent(false)}/> 電子郵件提醒</label><p>目前只記錄選擇，提醒信尚未啟用；行事曆邀請需自行確認。</p>{consentDialog && <div className="overlay"><section className="dialog" role="dialog" aria-modal="true" aria-labelledby="consent-title"><button className="secondary" aria-label="關閉提醒說明" onClick={() => setConsentDialog(false)}>✕</button><h2 id="consent-title">電子郵件提醒</h2><p>我們會在可以開禮物的當天，以及忘記開禮物時的隔天用郵件提醒，寄到登入的 Google 信箱。你可以隨時取消。</p><p>目前只記錄你的選擇，尚不會寄信。</p><button onClick={() => void changeConsent(true)}>確認</button><button className="secondary" onClick={() => setConsentDialog(false)}>取消</button></section></div>}</>}
-    {slot && gift && !tree && <><h2>{slot.date} 的禮物</h2>{slot.label && <p>{slot.label}</p>}{content?.title && <h3>{content.title}</h3>}<div ref={giftRef}><GiftArt gift={gift}/></div><button className="secondary" onClick={() => setSharePreview(true)}>分享</button><button onClick={goToTree}>前往聖誕樹</button>{firstOpenedAt && remainingReminderDays(new Date(firstOpenedAt), zone()).length > 0 && <CalendarReminder calendarId={calendar?.id} openedAt={firstOpenedAt}/>}<button className="secondary" onClick={() => setSelected(null)}>返回日曆</button></>}
+  return <main className="studio"><div className="studio-inner">{environment !== "production" && <p className="demo-label">{environment === "preview" ? w("隔離測試站 · 請僅使用假資料", "Isolated preview · Use sample data only") : w("本機測試 · 請僅使用假資料", "Local test · Use sample data only")}</p>}<div className="prototype-screen"><header className="proto-header"><h1>{calendar ? w(`給 ${calendar.recipientName} 的禮物`, `A gift for ${calendar.recipientName}`) : "DigiXmas"}</h1></header><div className="proto-content">
+    {message && <p role="status">{text(message)}</p>}
+    {login && <button onClick={() => void signIn("google", { redirectTo: window.location.href }, { prompt: "select_account" })}>{w("使用 Google 登入", "Sign in with Google")}</button>}
+    {needsName && <div><label htmlFor="receiver-name">{w("你的名字", "Your name")}</label><input id="receiver-name" maxLength={80} value={nameInput} onChange={event=>setNameInput(event.target.value)}/><button onClick={() => void saveName()}>{w("儲存名字並繼續", "Save name and continue")}</button></div>}
+    {switchAccount && <button onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換 Google 帳號", "Switch Google account")}</button>}
+    {senderPreview && <><button onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換到收件者帳號領取", "Switch to recipient account")}</button><a href="/studio">{w("返回工作台", "Back to workshop")}</a></>}
+    {claimCalendarId && <button disabled={busy} onClick={() => void claimGift()}>{w("領取禮物", "Claim gift")}</button>}
+    {calendar && !slot && <><a href="/studio">{w("返回工作台", "Back to workshop")}</a><p>{w("點選已到日期的禮物。", "Select a gift that is ready to open.")}</p><div className="grid-preview">{calendar.slots.map(item => <button key={item.id} className={item.content ? "gift-available" : "gift-locked"} disabled={busy} onClick={() => item.content ? (item.progress.openedAt ? (setMediaUrl(""), setSelected(item.id)) : void progress(item.id, "opened")) : setMessage("還沒到開禮物的日期。")}><time dateTime={item.date} aria-label={item.date}>{item.date.slice(5).replace("-", "/")}</time><br/>{item.progress.hangingAt ? w("已掛上", "Hung") : item.progress.openedAt ? w("已打開", "Opened") : item.content ? w("可開啟", "Ready to open") : w("尚未解鎖", "Locked")}</button>)}</div>{calendar.slots.every(item => !item.content) && <><label><input type="checkbox" checked={calendarOptions} onChange={event => setCalendarOptions(event.target.checked)}/> {w("顯示行事曆提醒選項", "Show calendar reminder options")}</label>{calendarOptions && <CalendarReminder calendarId={calendar.id}/>}</>}<label><input type="checkbox" checked={emailConsent === true} disabled={emailConsent === null} onChange={event => event.target.checked ? setConsentDialog(true) : void changeConsent(false)}/> {w("電子郵件提醒", "Email reminders")}</label><p>{w("目前只記錄選擇，提醒信尚未啟用；行事曆邀請需自行確認。", "Your choice is saved, but reminder emails are not enabled yet. Confirm calendar invitations yourself.")}</p>{consentDialog && <div className="overlay"><section className="dialog" role="dialog" aria-modal="true" aria-labelledby="consent-title"><button className="secondary" aria-label={w("關閉提醒說明", "Close reminder information")} onClick={() => setConsentDialog(false)}>✕</button><h2 id="consent-title">{w("電子郵件提醒", "Email reminders")}</h2><p>{w("我們會在可以開禮物的當天，以及忘記開禮物時的隔天用郵件提醒，寄到登入的 Google 信箱。你可以隨時取消。", "Reminders are planned for the day a gift opens and the next day if you miss it. They will be sent to your Google email address. You can unsubscribe anytime.")}</p><p>{w("目前只記錄你的選擇，尚不會寄信。", "Your choice is saved, but no email will be sent yet.")}</p><button onClick={() => void changeConsent(true)}>{w("確認", "Confirm")}</button><button className="secondary" onClick={() => setConsentDialog(false)}>{w("取消", "Cancel")}</button></section></div>}</>}
+    {slot && gift && !tree && <><h2>{w(`${slot.date} 的禮物`, `Gift for ${slot.date}`)}</h2>{slot.label && <p>{slot.label}</p>}{content?.title && <h3>{content.title}</h3>}<div ref={giftRef}><GiftArt gift={gift}/></div><button className="secondary" onClick={() => setSharePreview(true)}>{w("分享", "Share")}</button><button onClick={goToTree}>{w("前往聖誕樹", "Go to the tree")}</button>{firstOpenedAt && remainingReminderDays(new Date(firstOpenedAt), zone()).length > 0 && <CalendarReminder calendarId={calendar?.id} openedAt={firstOpenedAt}/>}<button className="secondary" onClick={() => setSelected(null)}>{w("返回日曆", "Back to calendar")}</button></>}
     {calendar && slot && tree && <ReceiverTree calendar={calendar} selected={slot.id} busy={busy} onHang={() => void progress(slot.id, "hanging")} onBack={() => { setTree(false); setSelected(null); }} onShare={() => setSharePreview(true)}/>}
-    {sharePreview && <div className="overlay"><section className="dialog" role="dialog" aria-modal="true" aria-labelledby="share-title"><h2 id="share-title">Share your joy</h2><p>{tree ? `🎄 已掛上 ${calendar?.slots.filter(item => item.progress.hangingAt).length ?? 0} / 7 份禮物` : `🎁 ${slot?.date ?? ""} 的禮物`}</p><strong>DigiXmas</strong><p>可下載分享圖片，再自行分享到社群；圖片不包含禮物內容。</p><button onClick={downloadShareImage}>下載分享圖</button><button className="secondary" onClick={() => setSharePreview(false)}>關閉</button></section></div>}
-  </div></div></div></main></Controls>;
+    {sharePreview && <div className="overlay"><section className="dialog" role="dialog" aria-modal="true" aria-labelledby="share-title"><h2 id="share-title">{w("分享你的喜悅", "Share your joy")}</h2><p>{tree ? w(`🎄 已掛上 ${calendar?.slots.filter(item => item.progress.hangingAt).length ?? 0} / 7 份禮物`, `🎄 ${calendar?.slots.filter(item => item.progress.hangingAt).length ?? 0} / 7 gifts on the tree`) : w(`🎁 ${slot?.date ?? ""} 的禮物`, `🎁 Gift for ${slot?.date ?? ""}`)}</p><strong>DigiXmas</strong><p>{w("可下載分享圖片，再自行分享到社群；圖片不包含禮物內容。", "Download the image to share it. It does not include the gift contents.")}</p><button onClick={downloadShareImage}>{w("下載分享圖", "Download share image")}</button><button className="secondary" onClick={() => setSharePreview(false)}>{w("關閉", "Close")}</button></section></div>}
+  </div></div></div></main>;
 }

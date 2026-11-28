@@ -8,5 +8,5 @@ async function Content({ params }: { params: Promise<{ token: string }> }) {
   return <GiftReceiver environment={displayEnvironment(process.env.VERCEL_ENV)} token={token}/>;
 }
 export default function Page({ params }: { params: Promise<{ token: string }> }) {
-  return <Suspense fallback={<p>載入中…</p>}><Content params={params}/></Suspense>;
+  return <Suspense fallback={<span aria-busy="true"/>}><Content params={params}/></Suspense>;
 }

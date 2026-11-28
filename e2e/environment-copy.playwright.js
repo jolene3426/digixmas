@@ -19,7 +19,7 @@ async page => {
  await page.getByText(mode==='production'?'Share this link with the recipient.':mode==='preview'?'This link belongs to the isolated test site; submitted data is stored in the test cloud. Do not use personal data.':'This is a test environment link; submitted data is stored in the current test environment. Do not use personal data.',{exact:true}).waitFor();
  await page.goto('http://127.0.0.1:4510/received/abcdefghijk2');
  await page.getByRole('heading',{name:'給 假收件人 的禮物'}).waitFor();
- const testBanner=await page.getByText('測試環境 · 請僅使用假資料').count();
+ const testBanner=await page.getByText(mode==='preview'?'隔離測試站 · 請僅使用假資料':'本機測試 · 請僅使用假資料').count();
  if((mode==='production' && testBanner)||(mode!=='production' && !testBanner)) throw Error('Incorrect recipient environment banner');
  return `PASS ${mode}: dashboard, share, language, recipient`;
 }

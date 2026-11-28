@@ -23,3 +23,11 @@ Google OAuth 使用正式 NextAuth Google provider；需隔離預覽站實際網
 ## 環境提示檢查
 
 `node --experimental-strip-types e2e/environment-selection.test.mjs` 檢查正式、預覽及本機設定的選擇。本機 UI 檢查可在不含 `.env*` 的暫存副本替換假登入，分別設定 `VERCEL_ENV=production`、`preview` 與不設定，在 127.0.0.1:4510 啟動。將 `e2e/environment-copy.playwright.js` 中 `EXPECTED_ENV` 替換成相應情境，再用 Playwright CLI 執行；API 由腳本攔截並提供合成資料。這些只是本機假設定，不代表真實環境已部署或正式站可用。三種設定的畫面截圖在 `qa-runs/20261128/environment-copy/`。
+
+## 收件頁中英文
+
+在固定版本的隔離本機測試服務埠 4520，使用 Playwright CLI 執行 `e2e/receiver-localization.playwright.js`。測試攔截 API 回傳合成資料，檢查領取前不呼叫收件 API、領取後切換語言、鎖定狀態、分享、掛樹、失效連結及登入提示。預覽與正式模式可在暫存副本中分別模擬環境，確認預覽與本機提示不同、正式模式不顯示測試標籤；這些不是實際雲端或登入驗收。
+
+## 收件頁其他狀態
+
+同一個隔離本機服務可執行 `e2e/receiver-localization-states.playwright.js`，以模擬 API 檢查寄件者預覽、他人綁定、未知狀態 fail-closed、電子郵件同意及行事曆提示的英文呈現。這不會驗證實際寄信或 Google 帳號。

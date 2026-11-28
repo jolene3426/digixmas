@@ -9,5 +9,5 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
 }
 
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
-  return <Suspense fallback={<p>載入中…</p>}><Content params={params}/></Suspense>;
+  return <Suspense fallback={<span aria-busy="true"/>}><Content params={params}/></Suspense>;
 }
