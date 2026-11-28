@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
 import sharp from 'sharp';
 import {createLocalLegacyImport} from './support/legacy-import-local.mjs';
 import {resolveInvite} from '../src/lib/invite-store.ts';
@@ -24,6 +25,11 @@ test('local conversion retries staged media once and preserves dates, consent, b
   await assert.rejects(app.run({...input,interruptAfterStage:true}),/simulated interruption/);
   assert.equal((await app.db.query('SELECT count(*)::int AS n FROM digixmas.gifts')).rows[0].n,0);
   assert.equal(app.objects.size,3);
+  const changedEarly={...input,gifts:input.gifts.map((g,i)=>i===0?{...g,note:'changed before commit'}:g)};
+  await assert.rejects(app.run(changedEarly),/import conflict/);
+  const alteredAudio=Buffer.from(wav);alteredAudio[100]^=1;
+  await assert.rejects(app.run({...input,media:input.media.map(m=>m.id===audio?{...m,bytes:alteredAudio}:m)}),/import conflict/);
+  assert.deepEqual(app.objects.get(`digixmas/${input.code}/${audio}`),wav);
   assert.equal(await app.run(input),'imported');assert.equal(await app.run(input),'already-imported');
   assert.equal((await app.db.query('SELECT count(*)::int AS n FROM digixmas.gifts')).rows[0].n,1);
   const saved=(await app.db.query('SELECT day,text,media_url FROM digixmas.gift_content ORDER BY day')).rows;
@@ -57,11 +63,34 @@ test('local conversion refuses invalid photo and audio before changing database 
   assert.equal((await app.db.query('SELECT count(*)::int AS n FROM digixmas.gifts')).rows[0].n,0);
 });
 
-test('failed local database transaction rolls back and can retry staged files',async t=>{
+test('failed local database transaction rolls back and retries the same attempt',async t=>{
   const app=await createLocalLegacyImport();t.after(()=>app.close());
   const {input}=await fixture();
-  await assert.rejects(app.run({...input,consents:[...input.consents,...input.consents]}));
+  await assert.rejects(app.run({...input,interruptInTransaction:true}),/simulated transaction failure/);
   assert.equal((await app.db.query('SELECT count(*)::int AS n FROM digixmas.gifts')).rows[0].n,0);
   assert.equal((await app.db.query('SELECT count(*)::int AS n FROM local_rehearsal.imports')).rows[0].n,0);
   assert.equal(await app.run(input),'imported');
+});
+
+test('a fresh process can resume a staged local conversion without duplicates',async t=>{
+  const initial=await createLocalLegacyImport(),directory=initial.directory;
+  await initial.close();
+  const {input}=await fixture();
+  const serialized=JSON.stringify({directory,input:{...input,media:input.media.map(m=>({...m,bytes:m.bytes.toString('base64')}))}});
+  const source=`import {readFileSync} from 'node:fs';
+import {createLocalLegacyImport} from './tests/support/legacy-import-local.mjs';
+const {directory,input}=JSON.parse(readFileSync(0,'utf8'));
+input.media=input.media.map(m=>({...m,bytes:Buffer.from(m.bytes,'base64')}));
+const app=await createLocalLegacyImport(directory);
+if(process.argv[1]==='interrupt') {try {await app.run({...input,interruptAfterStage:true});} catch {process.exit(9);}}
+const result=await app.run(input);await app.close();process.stdout.write(result);`;
+  const launch=(mode,data=serialized)=>spawnSync(process.execPath,['--experimental-strip-types','--import','./db/ts-resolve.mjs','--input-type=module','-e',source,mode],{cwd:process.cwd(),input:data,encoding:'utf8',env:{PATH:process.env.PATH,TMPDIR:process.env.TMPDIR}});
+  const interrupted=launch('interrupt');assert.equal(interrupted.status,9,interrupted.stderr);
+  const changed=JSON.parse(serialized);changed.input.gifts[0].note='changed after restart';
+  const rejected=launch('resume',JSON.stringify(changed));assert.notEqual(rejected.status,0);assert.match(rejected.stderr,/import conflict/);
+  const resumed=launch('resume');assert.equal(resumed.status,0,resumed.stderr);assert.equal(resumed.stdout,'imported');
+  const repeated=launch('resume');assert.equal(repeated.status,0,repeated.stderr);assert.equal(repeated.stdout,'already-imported');
+  const check=await createLocalLegacyImport(directory);t.after(()=>check.close());
+  assert.equal((await check.db.query('SELECT count(*)::int AS n FROM digixmas.gifts')).rows[0].n,1);
+  assert.equal(check.objects.size,3);
 });
