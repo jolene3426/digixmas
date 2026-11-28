@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHmac} from 'node:crypto';
+import {createHash,createHmac} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import sharp from 'sharp';
 import {createLocalLegacyImport} from './support/legacy-import-local.mjs';
+import {readLocalLegacyFixture} from './support/legacy-source-local.mjs';
 import {resolveInvite} from '../src/lib/invite-store.ts';
 import {authorizedMediaPath} from '../src/lib/media-access.ts';
 
@@ -95,4 +99,28 @@ const result=await app.run(input);await app.close();process.stdout.write(result)
   const check=await createLocalLegacyImport(directory);t.after(()=>check.close());
   assert.equal((await check.db.query('SELECT count(*)::int AS n FROM digixmas.gifts')).rows[0].n,1);
   assert.equal(check.objects.size,3);
+});
+
+test('reads a synthetic old SQLite snapshot without changing it and imports it by date',async t=>{
+  const app=await createLocalLegacyImport();t.after(()=>app.close());
+  const {input}=await fixture(),path=join(app.directory,'fake-source.sqlite'),source=new DatabaseSync(path);
+  source.exec(`CREATE TABLE calendars(id text,sender_id text,receiver_id text,bound_at text,recipient_name text,share_token_hash text,status text,receiver_binding_active integer,created_at text,updated_at text);
+    CREATE TABLE gifts(calendar_id text,gift_id integer,gift_date text,details text,note text,title text,label text,theme text,image text,audio text);
+    CREATE TABLE progress(calendar_id text,gift_id integer,opened_at text,hanging_at text);
+    CREATE TABLE media(id text,calendar_id text,kind text,mime_type text,bytes blob);
+    CREATE TABLE reminder_consents(calendar_id text,receiver_id text,consent integer);`);
+  const c=input.calendar;
+  source.prepare('INSERT INTO calendars VALUES (?,?,?,?,?,?,?,?,?,?)').run(c.id,c.sender_id,c.receiver_id,c.bound_at,c.recipient_name,c.share_token_hash,c.status,1,c.created_at,c.updated_at);
+  const insertGift=source.prepare('INSERT INTO gifts VALUES (?,?,?,?,?,?,?,?,?,?)');
+  for(const g of input.gifts)insertGift.run(c.id,g.gift_id,g.gift_date,JSON.stringify(g.details),g.note,g.title,g.label,g.theme,g.image,g.audio);
+  for(const p of input.progress)source.prepare('INSERT INTO progress VALUES (?,?,?,?)').run(c.id,p.gift_id,p.opened_at,p.hanging_at);
+  for(const m of input.media)source.prepare('INSERT INTO media VALUES (?,?,?,?,?)').run(m.id,m.calendar_id,m.kind,m.mime_type,m.bytes);
+  for(const x of input.consents)source.prepare('INSERT INTO reminder_consents VALUES (?,?,?)').run(x.calendar_id,x.receiver_id,x.consent);
+  source.close();
+  const digest=()=>createHash('sha256').update(readFileSync(path)).digest('hex'),before=digest();
+  const snapshot=readLocalLegacyFixture(app.directory,c.id);
+  assert.equal(await app.run({...snapshot,code:input.code,timezone:input.timezone,publishedAt:input.publishedAt}),'imported');
+  assert.equal(digest(),before);
+  assert.equal((await app.db.query('SELECT text FROM digixmas.gift_content WHERE day=1')).rows[0].text,'fake-7');
+  assert.equal((await app.db.query('SELECT count(*)::int AS n FROM local_rehearsal.consents')).rows[0].n,1);
 });
