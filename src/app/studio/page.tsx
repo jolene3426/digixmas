@@ -12,6 +12,6 @@ async function Account() {
 async function RequestStudio() {
   await connection();
   const session = await auth();
-  return <Studio signedIn={Boolean(session?.user)} account={<Suspense fallback={<p><span className="zh-only">正在確認登入狀態…</span><span className="en-only">Checking sign-in…</span></p>}><Account /></Suspense>} />;
+  return <Studio cloudPreview={process.env.VERCEL_ENV === "preview"} signedIn={Boolean(session?.user)} account={<Suspense fallback={<p><span className="zh-only">正在確認登入狀態…</span><span className="en-only">Checking sign-in…</span></p>}><Account /></Suspense>} />;
 }
 export default function Page() { return <Suspense fallback={<p>載入中…</p>}><RequestStudio /></Suspense>; }

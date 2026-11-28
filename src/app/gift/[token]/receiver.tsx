@@ -149,7 +149,7 @@ export default function GiftReceiver({ token, calendarId }: { token?: string; ca
   }, [calendar?.id, selected, needsMedia]);
   const gift: Gift | null = content?.kind ? { type: content.kind, text: content.note, signature: content.signature, caption: content.caption, frame: content.frame, dough: content.dough, photo: content.image ? mediaUrl : undefined, audio: content.audio ? mediaUrl : undefined } : null;
 
-  return <Controls><main className="studio"><div className="studio-inner"><p className="demo-label">開發測試 · 僅使用假資料</p><div className="prototype-screen"><header className="proto-header"><h1>{calendar ? `給 ${calendar.recipientName} 的禮物` : "DigiXmas"}</h1></header><div className="proto-content">
+  return <Controls><main className="studio"><div className="studio-inner"><p className="demo-label">測試環境 · 請僅使用假資料</p><div className="prototype-screen"><header className="proto-header"><h1>{calendar ? `給 ${calendar.recipientName} 的禮物` : "DigiXmas"}</h1></header><div className="proto-content">
     {message && <p role="status">{message}</p>}
     {login && <button onClick={() => void signIn("google", { redirectTo: window.location.href })}>使用 Google 登入</button>}
     {needsName && <div><label htmlFor="receiver-name">你的名字</label><input id="receiver-name" maxLength={80} value={nameInput} onChange={event=>setNameInput(event.target.value)}/><button onClick={() => void saveName()}>儲存名字並繼續</button></div>}
