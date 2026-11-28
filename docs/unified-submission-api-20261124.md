@@ -15,6 +15,8 @@
 
 **連結解析：** `POST /api/invites` 傳 `{linkToken,timezone}`，以登入帳號查已送出的 12 碼分享碼或已遷移的舊連結對照，回 `{calendarId,timezone}`；未登入 401、空 token 400、找不到 404、已綁定其他帳號 409 `not-bound`。解析不綁定；後續仍需呼叫 recipient。舊連結需要原始 HMAC 金鑰及經核對匯入的對照資料，單獨新增空的對照表不會搬遷日曆、媒體或自動恢復任何既有連結，舊資料尚未確認前不得宣稱相容。
 
+**舊資料顯示提案，僅合成資料演練：** 舊格依原 `gift_date` 對應新版 `day` 與 `date`，內容及原格開啟／掛樹紀錄隨該日期一起搬移。若舊標題及標籤經驗證保存，可放在 `details.legacyTitle`、`details.legacyLabel`，均為字串，原值為空時是空字串；非遷移資料或尚未搬入時不保證存在。現有 recipient view 僅在該日解鎖後返回 `details`，未解鎖為 null；sender view 還要求收件人已打開。此為本機演練對齊方向，尚無正式搬移工具、真實資料或前端顯示驗收，不能視為已上線合約。
+
 ## 登記與查詢
 
 - `POST /api/gift/submissions`：`{ "idempotencyKey": "abcdefghijk2" }`。200 回 `{idempotencyKey,status,createdAt,updatedAt,expiresAt}`，成功狀態另有 `calendarId`。同帳號重送相同代碼可取回相同登記；已被其他帳號或舊日曆使用為 404 `not-found`；格式錯誤為 400 `invalid-body`。**只有確認登記成功後才開始送出**；登記回應遺失時用同一代碼重新登記，或查同帳號清單。
