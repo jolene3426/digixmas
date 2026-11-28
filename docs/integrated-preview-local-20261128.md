@@ -19,3 +19,7 @@ Google OAuth 使用正式 NextAuth Google provider；需隔離預覽站實際網
 用新的隔離本機服務 `node scripts/local-preview.mjs 4495 2026-12-20T04:00:00Z`，執行 `e2e/recording-timing.playwright.js`。它連續錄製三次合成振盪器訊號，分別量測錄音開始至停止的瀏覽器計時、音訊時鐘及解碼後時長。測試將少於 4.5 秒的解碼時長視為失敗，以捕捉明顯截短；這個容差是本機回歸測試門檻，不是產品規格或真機驗收標準。
 
 一次 Chromium 無頭測試得到停止時間約 5.00 秒，三次解碼時長分別 4.74、4.98、4.98 秒；未重現獨立測試的約 1.74 秒。差異原因尚未確認。這不證明實體麥克風、iOS／Android 瀏覽器或不同負載下均可完整錄音，需真機測試並檢查實際播放內容與長度。
+
+## 環境提示檢查
+
+`node --experimental-strip-types e2e/environment-selection.test.mjs` 檢查正式、預覽及本機設定的選擇。本機 UI 檢查可在不含 `.env*` 的暫存副本替換假登入，分別設定 `VERCEL_ENV=production`、`preview` 與不設定，在 127.0.0.1:4510 啟動。將 `e2e/environment-copy.playwright.js` 中 `EXPECTED_ENV` 替換成相應情境，再用 Playwright CLI 執行；API 由腳本攔截並提供合成資料。這些只是本機假設定，不代表真實環境已部署或正式站可用。三種設定的畫面截圖在 `qa-runs/20261128/environment-copy/`。

@@ -33,5 +33,5 @@ export default function CalendarReminder({ calendarId, openedAt }: { calendarId?
       setError('');
     } catch { setError('無法建立行事曆連結，請檢查裝置的時區設定。'); }
   }
-  return <section><h2>行事曆提醒（測試）</h2><p>{openedAt ? '從明天起至 12 月 25 日，每天當地時間 18:30。' : '12 月 19 日當地時間 18:30。'}開啟後請自行確認時間、提醒及儲存；不同裝置的行為可能不同。請只加入一次，以免重複。</p><button className="secondary" onClick={apple}>加入 Apple 行事曆</button><button className="secondary" onClick={google}>加入 Google 行事曆</button>{error && <p role="alert">{error}</p>}</section>;
+  return <section><h2>行事曆提醒</h2><p>{openedAt ? '從明天起至 12 月 25 日，每天當地時間 18:30。' : '12 月 19 日當地時間 18:30。'}開啟後請自行確認時間、提醒及儲存；不同裝置的行為可能不同。請只加入一次，以免重複。</p><button className="secondary" onClick={apple}>加入 Apple 行事曆</button><button className="secondary" onClick={google}>加入 Google 行事曆</button>{error && <p role="alert">{error}</p>}</section>;
 }
