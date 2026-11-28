@@ -1,3 +1,5 @@
+> 此文件保留前端分支歷史測試方式；本整合分支的服務與步驟請依 [前後端整合測試](integrated-preview-local-20261128.md)。
+
 # 統一收件介面：隔離本機驗證
 
 前端 `feat/frontend-unified`，後端測試基準 `feat/unified-db-safety` `e086360`。測試只使用 `127.0.0.1` 的空白 PGlite、假帳號和假私人媒體；不可連接 Neon、正式 Blob 或真實帳號。正式 Google、真實媒體、手機真機及舊連結資料遷移不在本測試範圍。

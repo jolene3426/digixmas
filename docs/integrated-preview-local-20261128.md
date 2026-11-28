@@ -1,0 +1,15 @@
+# 前後端整合：隔離本機測試
+
+整合來源：後端 `b37d5af`、前端選取檔案 `5c2bdf1`，再納入後端 `e06f981`、`d0888a8` 與 `640b9e2`。以後端為基準保留正式 API、Google 認證和私人媒體，未引入舊 calendar API 或前端測試登入。首頁導向 `/studio`。整合工作樹不包含正式環境設定或密鑰。
+
+## 可重跑測試
+
+1. 使用 `node scripts/local-preview.mjs 4491 2026-12-20T04:00:00Z` 啟動隔離副本，記下輸出的 `Copy and synthetic data`。它只監聽本機、建立新的假資料、使用假身份及假媒體。
+2. 僅對上一步產生的暫存副本執行 `node e2e/install-local-upload-substitute.mjs <副本路徑>`。此替身配合本機 multipart，不修改受版本管理的正式程式；正式上傳仍使用 Vercel Blob SDK。
+3. Playwright CLI 以新 session 執行 `e2e/integrated-local.playwright.js`。腳本使用 4491、假帳號和合成照片、模擬麥克風。確認 `document.body.dataset.dxTestResult` 為 `passed`；確認對話框可能使 CLI 提早回報。
+4. 在另一個全新隔離服務（例如 4492）依序執行 `node tests/local-preview/smoke.mjs 4492` 和 `node tests/local-preview/media-smoke.mjs 4492`。不要與畫面測試共用資料：假帳號名字不能任意覆寫，測試會互相干擾。
+5. `node --experimental-strip-types e2e/unified-legacy-display.test.mjs` 檢查舊欄位映射。畫面模擬腳本 `e2e/unified-legacy-display.playwright.js` 的埠號可在測試副本調整。
+
+## 預覽前提
+
+Google OAuth 使用正式 NextAuth Google provider；需隔離預覽站實際網域的 `/api/auth/callback/google` 註冊為授權回呼，並設定測試用憑證及站點來源。禁止啟用假登入或假上傳；預覽資料庫、私人 Blob 與驗證 marker 必須先由負責人證明隔離，不能沿用正式資源。寄信保持關閉。真實 OAuth、Blob 握手與 10 MiB、Neon、行事曆、手機和舊資料遷移尚未驗證。`POST /api/gift` 以 410 停用舊建立入口；舊系統及其資料並未變動。
