@@ -27,6 +27,8 @@ test('local conversion retries staged media once and preserves dates, consent, b
   assert.equal(app.objects.size,3);
   const changedEarly={...input,gifts:input.gifts.map((g,i)=>i===0?{...g,note:'changed before commit'}:g)};
   await assert.rejects(app.run(changedEarly),/import conflict/);
+  const changedCrop={...input,gifts:input.gifts.map((g,i)=>i===4?{...g,details:{...g.details,crop:{zoom:2,x:0,y:0}}}:g)};
+  await assert.rejects(app.run(changedCrop),/import conflict/);
   const alteredAudio=Buffer.from(wav);alteredAudio[100]^=1;
   await assert.rejects(app.run({...input,media:input.media.map(m=>m.id===audio?{...m,bytes:alteredAudio}:m)}),/import conflict/);
   assert.deepEqual(app.objects.get(`digixmas/${input.code}/${audio}`),wav);

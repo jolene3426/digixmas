@@ -36,7 +36,7 @@ export async function createLocalLegacyImport(existingDirectory) {
   async function run({calendar,gifts,progress,media,consents,code,timezone,publishedAt,interruptAfterStage=false,interruptInTransaction=false}) {
     if (!isGiftCode(code)||!isValidTimeZone(timezone)||!Number.isFinite(Date.parse(publishedAt))) throw new Error('invalid import metadata');
     const mapped=mapLegacyCalendar(calendar,gifts,progress,media,consents);
-    const fingerprint=createHash('sha256').update(JSON.stringify({mapped,code,timezone,publishedAt})).digest('hex');
+    const fingerprint=createHash('sha256').update(JSON.stringify({calendar,gifts,progress,media,consents,code,timezone,publishedAt})).digest('hex');
     const existing=(await db.query('SELECT code,fingerprint FROM local_rehearsal.imports WHERE legacy_id=$1',[mapped.legacyId])).rows[0];
     if(existing&&(existing.code!==code||existing.fingerprint!==fingerprint))throw new Error('import conflict');
     for(const file of mapped.archive){
