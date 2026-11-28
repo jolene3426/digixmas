@@ -14,7 +14,8 @@ assert.equal((await call(alice,'/api/gift/submissions',{idempotencyKey:key})).st
 const gifts=Array.from({length:7},(_,i)=>({id:i+1,date:`2026-12-${19+i}`,content:{kind:'letter',note:`synthetic-${i+1}`}}));
 const payload={idempotencyKey:key,timezone:'Asia/Taipei',recipientName:'Bob',gifts};
 assert.equal((await call(alice,'/api/gift/finalize',payload)).status,201);assert.equal((await call(alice,'/api/gift/finalize',payload)).status,201);
-assert.equal((await call(bob,'/api/invites',{linkToken:key,timezone:'Asia/Taipei'})).body.calendarId,key);
+assert.deepEqual((await call(bob,'/api/invites',{linkToken:key,timezone:'Asia/Taipei'})).body,{calendarId:key,timezone:'Asia/Taipei',action:'claim'});
+assert.equal((await call(alice,'/api/invites',{linkToken:key,timezone:'Asia/Taipei'})).body.action,'preview');
 assert.equal((await call(alice,'/api/gift/recipient',{giftCode:key,timezone:'Asia/Taipei'})).body.action,'preview');
 const received=await call(bob,'/api/gift/recipient',{giftCode:key,timezone:'Asia/Taipei'});
 assert.equal(received.body.action,'bound');assert.equal(received.body.days[0].text,'synthetic-1');assert.equal(received.body.days[2].text,null);

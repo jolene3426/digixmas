@@ -12,5 +12,5 @@ export async function POST(request:Request) {
   const token=typeof body?.linkToken==='string'?body.linkToken:'';
   const timezone=typeof body?.timezone==='string'?body.timezone:'';
   const result=await resolveInvite(sql() as unknown as SubmissionDatabase,token,email,timezone,process.env.LEGACY_SHARE_SECRET);
-  return result.status===200?reply({calendarId:result.calendarId,timezone:result.timezone}):reply({error:result.error},result.status);
+  return result.status===200?reply({calendarId:result.calendarId,timezone:result.timezone,action:result.action}):reply({error:result.error},result.status);
 }

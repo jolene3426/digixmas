@@ -13,12 +13,14 @@ test('legacy alias and current share code resolve only to completed calendars wi
   await db.query('INSERT INTO digixmas.gifts (gift_code,sender_email,completed_at) VALUES ($1,$2,now())',[code,sender]);
   const digest=createHmac('sha256',secret).update(`share:${token}`).digest('base64url');
   await db.query('INSERT INTO digixmas.legacy_share_aliases (legacy_calendar_id,share_digest,gift_code) VALUES ($1,$2,$3)',['legacy-id',digest,code]);
-  assert.deepEqual(await resolveInvite(client,code,receiver,'Asia/Taipei',undefined),{status:200,calendarId:code,timezone:'Asia/Taipei'});
-  assert.deepEqual(await resolveInvite(client,token,receiver,'Asia/Taipei',secret),{status:200,calendarId:code,timezone:'Asia/Taipei'});
+  assert.deepEqual(await resolveInvite(client,code,receiver,'Asia/Taipei',undefined),{status:200,calendarId:code,timezone:'Asia/Taipei',action:'claim'});
+  assert.deepEqual(await resolveInvite(client,token,receiver,'Asia/Taipei',secret),{status:200,calendarId:code,timezone:'Asia/Taipei',action:'claim'});
+  assert.equal((await resolveInvite(client,token,sender,'Asia/Taipei',secret)).action,'preview');
   assert.equal((await db.query('SELECT recipient_email FROM digixmas.gifts WHERE gift_code=$1',[code])).rows[0].recipient_email,null);
   assert.equal((await resolveInvite(client,token,receiver,'UTC','wrong-secret')).status,404);
   assert.equal((await resolveInvite(client,token,receiver,'UTC',undefined)).status,404);
   await db.query('UPDATE digixmas.gifts SET recipient_email=$1 WHERE gift_code=$2',[receiver,code]);
+  assert.equal((await resolveInvite(client,token,receiver,'Asia/Taipei',secret)).action,'enter');
   assert.equal((await resolveInvite(client,token,'intruder@example.test','UTC',secret)).status,409);
   assert.equal((await resolveInvite(client,token,sender,'invalid-zone',secret)).timezone,'');
   await db.query('UPDATE digixmas.gifts SET completed_at=NULL WHERE gift_code=$1',[code]);

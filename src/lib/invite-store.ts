@@ -17,5 +17,6 @@ export async function resolveInvite(db:SubmissionDatabase,token:string,email:str
   const row=rows[0];
   if (!row || typeof row.gift_code!=='string') return {status:404 as const,error:'not-found'};
   if (row.recipient_email && row.recipient_email!==email && row.sender_email!==email) return {status:409 as const,error:'not-bound'};
-  return {status:200 as const,calendarId:row.gift_code,timezone:isValidTimeZone(timezone)?timezone:''};
+  const action = row.sender_email===email ? 'preview' as const : row.recipient_email===email ? 'enter' as const : 'claim' as const;
+  return {status:200 as const,calendarId:row.gift_code,timezone:isValidTimeZone(timezone)?timezone:'',action};
 }

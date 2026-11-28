@@ -35,9 +35,15 @@ async page => {
  await page.getByRole('heading',{name:'你的驚喜準備好了'}).waitFor();
  if(payloads.length!==2||JSON.stringify(payloads[0])!==JSON.stringify(payloads[1]))throw Error('retry payload changed');
  const code=payloads[0].idempotencyKey;
+ await page.goto(`http://127.0.0.1:4388/gift/${code}`);
+ await page.getByText('這是寄件者帳號。請切換到收件者的 Google 帳號，再領取禮物。').waitFor();
+ await page.getByRole('button',{name:'切換到收件者帳號領取'}).waitFor();
  await page.request.post('http://127.0.0.1:4393/api/test/login',{data:{user:'bob'}});
  await page.request.post('http://127.0.0.1:4393/api/profile',{data:{name:'Bob 測試'}});
+ const invite=await page.request.post('http://127.0.0.1:4393/api/invites',{data:{linkToken:code,timezone:'Asia/Taipei'}});
+ if((await invite.json()).action!=='claim')throw Error('unbound recipient should see claim before binding');
  await page.goto(`http://127.0.0.1:4388/gift/${code}`);
+ await page.getByRole('button',{name:'領取禮物'}).click();
  await page.getByRole('button',{name:'2026-12-19 可開啟'}).click();
  await page.waitForFunction(()=>{const e=document.querySelector('img.photo-image');return e&&e.complete&&e.naturalWidth>0});
  await page.getByRole('button',{name:'前往聖誕樹'}).click();await page.getByRole('button',{name:'將禮物掛到對應日期'}).click();

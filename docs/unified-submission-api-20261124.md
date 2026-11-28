@@ -15,7 +15,7 @@
 
 **寄件者詳細進度：** `GET /api/gift/sent?code=...` 僅登入的原寄件者可讀，回 `{id,recipientName,days}`；只有收件者已打開且已到期的格子有 type/style/text/details 和 mediaAvailable，未拆或未到期格子的內容均為 null／false；非本人或不存在回 404。相同媒體 access API 在寄件者請求時也須確認該格已由收件者打開，且符合日期與媒體保留期限。收件者時區未設定時，安全預設為不返回任何格子內容。
 
-**連結解析：** `POST /api/invites` 傳 `{linkToken,timezone}`，以登入帳號查已送出的 12 碼分享碼或已遷移的舊連結對照，回 `{calendarId,timezone}`；未登入 401、空 token 400、找不到 404、已綁定其他帳號 409 `not-bound`。解析不綁定；後續仍需呼叫 recipient。舊連結需要原始 HMAC 金鑰及經核對匯入的對照資料，單獨新增空的對照表不會搬遷日曆、媒體或自動恢復任何既有連結，舊資料尚未確認前不得宣稱相容。
+**連結解析與領取：** `POST /api/invites` 傳 `{linkToken,timezone}`，以登入帳號查已送出的 12 碼分享碼或已遷移的舊連結對照，回 `{calendarId,timezone,action}`。`action` 為 `preview`（寄件人）、`claim`（尚未綁定的收件者）或 `enter`（已綁定的收件者）。解析只回識別與權限狀態，不綁定、不回傳禮物內容。收件頁對 `claim` 顯示「領取禮物」確認；只有使用者按下後才呼叫 `POST /api/gift/recipient`，由伺服器原子綁定第一位非寄件者。寄件人頁提供切換 Google 帳號入口；登入提示要求選擇帳號。未登入 401、空 token 400、找不到 404、已綁定其他帳號 409 `not-bound`。舊連結需要原始 HMAC 金鑰及經核對匯入的對照資料，單獨新增空的對照表不會搬遷日曆、媒體或自動恢復任何既有連結，舊資料尚未確認前不得宣稱相容。
 
 **舊資料顯示提案，僅合成資料演練：** 舊格依原 `gift_date` 對應新版 `day` 與 `date`，內容及原格開啟／掛樹紀錄隨該日期一起搬移。若舊標題及標籤經驗證保存，可放在 `details.legacyTitle`、`details.legacyLabel`，均為字串，原值為空時是空字串；非遷移資料或尚未搬入時不保證存在。現有 recipient view 僅在該日解鎖後返回 `details`，未解鎖為 null；sender view 還要求收件人已打開。此為本機演練對齊方向，尚無正式搬移工具、真實資料或前端顯示驗收，不能視為已上線合約。
 
