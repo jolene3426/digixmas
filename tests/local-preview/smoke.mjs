@@ -6,6 +6,8 @@ const base=`http://127.0.0.1:${port}`;
 async function login(user){const r=await fetch(base+'/api/test/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({user})});assert.equal(r.status,200);return r.headers.get('set-cookie').split(';')[0];}
 async function call(cookie,path,body){const r=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{cookie,...(body===undefined?{}:{'content-type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});const v=await r.json();if(r.status>=500)throw Error(`${path} ${r.status} ${JSON.stringify(v)}`);return {status:r.status,body:v};}
 const alice=await login('alice'),bob=await login('bob'),mallory=await login('mallory');
+const legacy=await call(alice,'/api/gift',{recipientName:'Bob',days:Array.from({length:7},()=>({type:'letter',text:'fake'}))});
+assert.equal(legacy.status,410);assert.equal(legacy.body.error,'endpoint-retired');
 assert.equal((await call(alice,'/api/profile',{name:'Alice'})).body.name,'Alice');
 const chars='abcdefghijkmnpqrstuvwxyz23456789',key=Array.from({length:12},()=>chars[randomInt(chars.length)]).join('');
 assert.equal((await call(alice,'/api/gift/submissions',{idempotencyKey:key})).status,200);
