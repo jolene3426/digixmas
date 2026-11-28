@@ -1,13 +1,13 @@
 import { del, head } from '@vercel/blob';
 import { isDbConfigured, sql } from '@/lib/db';
 import { retireManagedMedia } from '@/lib/media-retention';
-import { verifyPrivateStore } from '@/lib/private-media-store';
+import { privateBlobToken, verifyPrivateStore } from '@/lib/private-media-store';
 import type { SubmissionDatabase } from '@/lib/submission-store';
 
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) return Response.json({ error: 'unauthenticated' }, { status: 401 });
-  const token = process.env.DIGIXMAS_PRIVATE_BLOB_TOKEN;
+  const token = privateBlobToken();
   const storeId = process.env.DIGIXMAS_PRIVATE_BLOB_STORE_ID;
   if (!isDbConfigured() || !token || !storeId || !await verifyPrivateStore(storeId, path => head(path, { token }))) return Response.json({ error: 'media-unavailable' }, { status: 503 });
   const result = await retireManagedMedia(sql() as unknown as SubmissionDatabase, path => del(path, { token }), new Date());

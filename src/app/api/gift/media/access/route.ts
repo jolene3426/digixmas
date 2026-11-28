@@ -2,7 +2,7 @@ import { auth } from '@/auth';
 import { head, issueSignedToken, presignUrl } from '@vercel/blob';
 import { isDbConfigured, sql } from '@/lib/db';
 import { authorizedMediaPath } from '@/lib/media-access';
-import { verifyPrivateStore } from '@/lib/private-media-store';
+import { privateBlobToken, verifyPrivateStore } from '@/lib/private-media-store';
 import { mediaTokenExpiry } from '@/lib/media-retention';
 import type { SubmissionDatabase } from '@/lib/submission-store';
 
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   const day = Number(query.get('day'));
   const path = await authorizedMediaPath(sql() as unknown as SubmissionDatabase, query.get('code') ?? '', day, email, new Date());
   if (!path) return reply({ error: 'not-found' }, 404);
-  const token = process.env.DIGIXMAS_PRIVATE_BLOB_TOKEN;
+  const token = privateBlobToken();
   const storeId = process.env.DIGIXMAS_PRIVATE_BLOB_STORE_ID;
   if (!token || !storeId || !await verifyPrivateStore(storeId, marker => head(marker, { token }))) return reply({ error: 'media-unavailable' }, 503);
   try {
