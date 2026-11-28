@@ -12,6 +12,10 @@
 
 本機演練 `tests/legacy-migration-rehearsal.test.mjs` 將假文字、照片、錄音、原圖和舊同意放入記憶體／空白 PGlite；以假私人儲存驗證位元組和存取限制。原始同意只在測試資料結構保留，未建立可供正式稽核的持久儲存；原圖和未引用媒體的實際轉移、驗證、截止刪除及異常恢復均尚未實作。測試中的分享密鑰、帳號和所有內容均是假值。
 
+`tests/legacy-import-local.test.mjs` 使用僅建立記憶體 PGlite 與假儲存的 `tests/support/legacy-import-local.mjs`，不得當作正式轉換工具。它在寫入前用現有驗證器解碼合成照片與錄音、複製假媒體，並以資料庫交易寫入七格、綁定、進度、假分享摘要及隔離的舊同意紀錄；原圖僅存假封存且不形成收件者媒體連結。測試在複製後中斷、資料庫交易失敗與重複重試，確認回滾與不重複。重跑 `node --experimental-strip-types --import ./db/ts-resolve.mjs --test tests/legacy-import-local.test.mjs tests/legacy-migration-rehearsal.test.mjs`。
+
+其限制：所有資料只存在當次行程記憶體，未測程序重啟或持久儲存；未轉換未引用媒體、真實舊資料或任意舊格式。測試使用明確提供的假送出時間，不能由舊 `updated_at` 推定；新版尚未保存精確舊綁定時間。原圖假封存未建立截止刪除流程，不能放入真正私人儲存。正式搬移仍須獨立設計持久封存、跨程序恢復、來源識別、重複與衝突、實際 Blob 寫入驗證及刪除作業。
+
 ## 草稿接口切換方案
 
 前端新送出流程與已送出禮物讀取經整合及舊連結相容驗收後，於同一次切換中關閉舊草稿新增及寫入：`POST /api/calendars`、`PUT /api/calendars/{id}/gifts`、`PUT /api/calendars/{id}/gifts/{giftId}`、舊草稿的 `POST /api/calendars/{id}/publish` 與 `POST /api/media`。接口應回清楚的不可用狀態，不新增或修改草稿。舊 `GET /api/calendars`、`GET /api/calendars/{id}` 和 `GET /api/media/{id}` 也須阻止讀取未送出的內容；不能只隱藏前端入口。已送出禮物、必要進度及經核准的舊連結在轉換完成前仍需可用。`reset-binding` 在目前舊分支已回 404，但須在實際切換版本再次測試，禁止恢復綁定重設。

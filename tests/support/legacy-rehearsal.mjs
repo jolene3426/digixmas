@@ -5,6 +5,7 @@ export function mapLegacyCalendar(calendar, gifts, progress, media=[], consents=
   if (calendar.status !== 'shared' || !calendar.receiver_binding_active) throw new Error('unsupported calendar state');
   if (!calendar.id || !calendar.sender_id || !calendar.share_token_hash || !calendar.created_at || !calendar.updated_at) throw new Error('missing calendar metadata');
   if (calendar.receiver_id === calendar.sender_id) throw new Error('invalid binding');
+  if (Boolean(calendar.receiver_id) !== Boolean(calendar.bound_at)) throw new Error('incomplete binding');
   if (gifts.length !== 7 || new Set(gifts.map(g => g.gift_id)).size !== 7) throw new Error('invalid gifts');
   const byId = new Map(progress.map(p => [p.gift_id, p]));
   if (byId.size !== progress.length || progress.some(p => !gifts.some(g => g.gift_id === p.gift_id))) throw new Error('invalid progress');
@@ -39,6 +40,8 @@ export function mapLegacyCalendar(calendar, gifts, progress, media=[], consents=
       mediaId:file?.id ?? null,openedAt:state?.opened_at ?? null,hangingAt:state?.hanging_at ?? null};
   }).sort((a,b)=>a.day-b.day);
   if (days.some((g,i)=>g.day!==i+1)) throw new Error('invalid dates');
+  const originalIds=new Set(archive.filter(file=>file.role==='original').map(file=>file.id));
+  if (archive.some(file=>file.role==='gift' && originalIds.has(file.id))) throw new Error('original media exposed');
   return {legacyId:calendar.id,shareDigest:calendar.share_token_hash,sender:calendar.sender_id,receiver:calendar.receiver_id ?? null,
     boundAt:calendar.bound_at ?? null,recipientName:calendar.recipient_name,createdAt:calendar.created_at,lastUpdatedAt:calendar.updated_at,days,archive,legacyConsent,
     emailConsent:false,consentAt:null};
