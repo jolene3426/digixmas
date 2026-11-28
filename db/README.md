@@ -31,6 +31,7 @@ npm run db:smoke      # 對 dev 分支跑假資料流程測試
 - 只往後加：新增欄位或表從 `004_` 起編號，不修改已經跑過的 `001`、`002`、`003`。
 - 目標 schema 固定 `digixmas`，追蹤表固定 `digixmas.migrations`。
 - 正式環境**不自動跑** migration。Preview 建置需要 `DATABASE_URL_UNPOOLED` 與已核實為獨立測試端點的 `DIGIXMAS_PREVIEW_DB_HOST` 一致，否則中止建置；光是變數相同並不能證明隔離，必須先由管理者核對該端點並確認不同於正式資料庫。正式環境只打印「正式環境不自動跑 migration」。
+  若使用 Vercel Neon 整合，也可固定已核對的 `DIGIXMAS_PREVIEW_NEON_PROJECT_ID`，要求它與整合提供的 `NEON_PROJECT_ID` 一致，且 `DATABASE_URL_UNPOOLED` 主機與該整合提供的 `PGHOST_UNPOOLED` 一致。明確設定 `DIGIXMAS_PREVIEW_DB_HOST` 時仍優先按該主機檢查；缺值或不符均中止。這依賴上述變數確實來自同一個已驗證的獨立整合，必須先核對資源與環境連接，不能僅憑變數自行證明隔離。
   對正式跑 migration 一律手動。
 
 ## 資料表
