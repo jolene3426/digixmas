@@ -1,7 +1,7 @@
 async page => {
  let scenario='claim',requests=0;
  await page.setViewportSize({width:390,height:844});
- await page.route('**/api/invites',r=>scenario==='invalid'?r.fulfill({status:404,json:{error:'not-found'}}):scenario==='login'?r.fulfill({status:401,json:{error:'unauthenticated'}}):r.fulfill({json:{action:scenario,calendarId:'abcdefghijk2'}}));
+ await page.route('**/api/invites',r=>scenario==='invalid'?r.fulfill({status:404,json:{error:'not-found'}}):scenario==='login'?r.fulfill({status:401,json:{error:'unauthenticated'}}):r.fulfill({json:{action:scenario,calendarId:'abcdefghijk2',accountEmail:'bob@example.test'}}));
  await page.route('**/api/profile',r=>r.fulfill({json:{name:'Bob'}}));
  await page.route('**/api/gift/recipient',r=>{requests++;return r.fulfill({json:{action:'enter',recipientName:'Bob',days:[{day:1,date:'2026-12-19',type:'letter',unlocked:true,text:'Sample letter',details:{signature:'Alex'},mediaAvailable:false,openedAt:'2026-12-19',hangingAt:null},{day:2,date:'2026-12-20',type:null,unlocked:false,text:null,details:null,mediaAvailable:false,openedAt:null,hangingAt:null}],settings:{email_consent:false}}});});
  await page.goto('http://127.0.0.1:4520/gift/abcdefghijk2');

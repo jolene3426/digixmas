@@ -49,6 +49,9 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
   const [nameInput, setNameInput] = useState("");
   const [profileAttempt, setProfileAttempt] = useState(0);
   const [claimCalendarId, setClaimCalendarId] = useState<string | null>(null);
+  const [accountEmail, setAccountEmail] = useState("");
+  const [enterReady, setEnterReady] = useState(false);
+  const [continueEntry, setContinueEntry] = useState(false);
   const [emailConsent, setEmailConsent] = useState<boolean | null>(null);
   const [consentDialog, setConsentDialog] = useState(false);
   const [mediaUrl, setMediaUrl] = useState("");
@@ -66,11 +69,13 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
           const found = await invite.json();
           if (found.error === "not-bound") { if (active) setSwitchAccount(true); throw new Error("Oh no！這份禮物已經綁定其他帳號，請使用原本的 Google 帳號登入。"); }
           if (!invite.ok) throw new Error("這個連結無法使用。");
+          if (active && typeof found.accountEmail === "string") setAccountEmail(found.accountEmail);
           id = found.calendarId;
           if (!id) throw new Error("這個連結無法使用。");
           if (found.action === "preview") { if (active) { setSenderPreview(true); setMessage("這是寄件者帳號。請切換到收件者的 Google 帳號，再領取禮物。"); } return; }
           if (found.action === "claim") { if (active) { setClaimCalendarId(id); setMessage("這份禮物還沒有人領取。按下「領取禮物」後，會永久綁定到目前的 Google 帳號。"); } return; }
           if (found.action !== "enter") throw new Error("連結服務暫時無法確認帳號狀態，請稍後再試。");
+          if (token && !continueEntry) { if (active) { setEnterReady(true); setMessage(""); } return; }
         }
         if (!id) throw new Error("無法開啟這份禮物。");
         const profileResponse = await fetch("/api/profile");
@@ -91,7 +96,7 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
     }
     void bind();
     return () => { active = false; };
-  }, [token, calendarId, profileAttempt]);
+  }, [token, calendarId, profileAttempt, continueEntry]);
 
   async function changeConsent(consent: boolean) {
     if (!calendar) return;
@@ -200,8 +205,12 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
   const gift: Gift | null = content?.kind ? { type: content.kind, text: content.note, signature: content.signature, caption: content.caption, frame: content.frame, dough: content.dough, photo: content.image ? mediaUrl : undefined, audio: content.audio ? mediaUrl : undefined } : null;
 
   return <main className="studio"><div className="studio-inner">{environment !== "production" && <p className="demo-label">{environment === "preview" ? w("隔離測試站 · 請僅使用假資料", "Isolated preview · Use sample data only") : w("本機測試 · 請僅使用假資料", "Local test · Use sample data only")}</p>}<div className="prototype-screen"><header className="proto-header"><h1>{calendar ? w(`給 ${calendar.recipientName} 的禮物`, `A gift for ${calendar.recipientName}`) : "DigiXmas"}</h1></header><div className="proto-content">
+    {(login || claimCalendarId || enterReady) && !calendar && <><h2>{w("醬醬！你收到一份聖誕驚喜！", "Ta-da! You received a Christmas surprise!")}</h2><p>{w("這是一個倒數日曆喲，快點擊領取。", "It's a countdown calendar. Claim your gift to begin.")}</p></>}
     {message && <p role="status">{text(message)}</p>}
-    {login && <button onClick={() => void signIn("google", { redirectTo: window.location.href }, { prompt: "select_account" })}>{w("使用 Google 登入", "Sign in with Google")}</button>}
+    {accountEmail && (claimCalendarId || senderPreview || enterReady || calendar) && <p>{w("目前登入帳號：", "Signed in as: ")}{accountEmail}</p>}
+    {enterReady && !calendar && <button onClick={() => { setEnterReady(false); setContinueEntry(true); }}>{w("進入禮物日曆", "Open gift calendar")}</button>}
+    {login && <button onClick={() => void signIn("google", { redirectTo: window.location.href }, { prompt: "select_account" })}>{w("登入 Google 以領取", "Sign in with Google to claim")}</button>}
+    {claimCalendarId && accountEmail && <button className="secondary" onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換 Google 帳號", "Switch Google account")}</button>}
     {needsName && <div><label htmlFor="receiver-name">{w("你的名字", "Your name")}</label><input id="receiver-name" maxLength={80} value={nameInput} onChange={event=>setNameInput(event.target.value)}/><button onClick={() => void saveName()}>{w("儲存名字並繼續", "Save name and continue")}</button></div>}
     {switchAccount && <button onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換 Google 帳號", "Switch Google account")}</button>}
     {senderPreview && <><button onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換到收件者帳號領取", "Switch to recipient account")}</button><a href="/studio">{w("返回工作台", "Back to workshop")}</a></>}
