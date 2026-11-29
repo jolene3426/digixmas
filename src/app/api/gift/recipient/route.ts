@@ -41,6 +41,7 @@ export async function POST(request: Request) {
     action: result.action,
     recipientName: result.gift.recipient_name,
     senderName,
+    previewTestDate: process.env.VERCEL_ENV === 'preview' && code === process.env.DIGIXMAS_PREVIEW_CLOCK_GIFT && process.env.DIGIXMAS_PREVIEW_CLOCK_TIME ? now.toISOString() : null,
     days: recipientDays(days, contents, progress, now, timezone, preview),
     settings: preview ? null : settings,
   });

@@ -51,6 +51,7 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
   const [claimCalendarId, setClaimCalendarId] = useState<string | null>(null);
   const [accountEmail, setAccountEmail] = useState("");
   const [senderName, setSenderName] = useState("");
+  const [previewTestDate, setPreviewTestDate] = useState<string | null>(null);
   const [enterReady, setEnterReady] = useState(false);
   const [continueEntry, setContinueEntry] = useState(false);
   const [emailConsent, setEmailConsent] = useState<boolean | null>(null);
@@ -100,7 +101,7 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
         const result: UnifiedRecipient = await response.json();
         if (active) {
           if (result.action === "preview") { setSenderPreview(true); setMessage("寄件者開啟連結不會佔用收件者名額，請返回工作台查看日曆。"); }
-          else { setCalendar(recipientCalendar(id, result, zone())); setSenderName(result.senderName ?? ""); setEmailConsent(result.settings?.email_consent ?? false); setMessage(""); }
+          else { setCalendar(recipientCalendar(id, result, zone())); setSenderName(result.senderName ?? ""); setPreviewTestDate(result.previewTestDate ?? null); setEmailConsent(result.settings?.email_consent ?? false); setMessage(""); }
         }
       } catch (error) { if (active) setMessage(error instanceof Error && messages[error.message] ? error.message : "無法開啟這份禮物。"); }
     }
@@ -148,7 +149,7 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
       if (!response.ok) throw new Error("無法領取這份禮物，請稍後再試。");
       const result: UnifiedRecipient = await response.json();
       if (result.action === "preview") { setSenderPreview(true); setMessage("寄件者不能領取自己送出的禮物，請切換到收件者的 Google 帳號。"); return; }
-      setCalendar(recipientCalendar(claimCalendarId, result, zone())); setSenderName(result.senderName ?? ""); setClaimCalendarId(null); setEmailConsent(result.settings?.email_consent ?? false);
+      setCalendar(recipientCalendar(claimCalendarId, result, zone())); setSenderName(result.senderName ?? ""); setPreviewTestDate(result.previewTestDate ?? null); setClaimCalendarId(null); setEmailConsent(result.settings?.email_consent ?? false);
       setClaimCalendarId(null); setMessage("");
     } catch (error) { setMessage(error instanceof Error && messages[error.message] ? error.message : "無法領取這份禮物。"); }
     finally { setBusy(false); }
@@ -226,6 +227,7 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
   return <main className="studio"><div className="studio-inner">{environment !== "production" && <p className="demo-label">{environment === "preview" ? w("隔離測試站 · 請僅使用假資料", "Isolated preview · Use sample data only") : w("本機測試 · 請僅使用假資料", "Local test · Use sample data only")}</p>}<div className="prototype-screen"><header className="proto-header"><h1>{calendar ? senderName ? w(`${senderName} 送給 ${calendar.recipientName} 的禮物`, `${senderName}'s gift for ${calendar.recipientName}`) : w(`給 ${calendar.recipientName} 的禮物`, `A gift for ${calendar.recipientName}`) : "DigiXmas"}</h1></header><div className="proto-content">
     {(login || claimCalendarId || enterReady) && !calendar && <><h2>{w("醬醬！你收到一份聖誕驚喜！", "Ta-da! You received a Christmas surprise!")}</h2><p>{w("這是一個倒數日曆喲，快點擊領取。", "It's a countdown calendar. Claim your gift to begin.")}</p></>}
     {message && <p role="status">{text(message)}</p>}
+    {calendar && previewTestDate && <p role="status">{w("測試模式：這份禮物的日期已模擬為", "Test mode: this gift is using")} {new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(previewTestDate))} {w("（台灣時間）。", "(Taiwan time).")}</p>}
     {accountEmail && (claimCalendarId || senderPreview || enterReady || calendar) && <p>{w("目前登入帳號：", "Signed in as: ")}{accountEmail}</p>}
     {enterReady && !calendar && <button onClick={() => { setEnterReady(false); setContinueEntry(true); }}>{w("進入禮物日曆", "Open gift calendar")}</button>}
     {enterReady && !calendar && <button className="secondary" onClick={() => void signOut({ redirectTo: window.location.href })}>{w("不是我？重新登入", "Not me? Sign in again")}</button>}
