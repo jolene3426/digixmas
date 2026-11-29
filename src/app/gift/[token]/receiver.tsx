@@ -201,7 +201,7 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
         }
       }
       await document.fonts.ready;
-      const artwork = await toCanvas(source, { pixelRatio: 2, cacheBust: false, filter: node => !(node instanceof HTMLAudioElement) });
+      const artwork = await toCanvas(source, { pixelRatio: 2, cacheBust: false, style: tree ? { margin: "0" } : undefined, filter: node => !(node instanceof HTMLAudioElement) });
       const canvas = document.createElement("canvas");
       canvas.width = 1080; canvas.height = 1080;
       const context = canvas.getContext("2d");
