@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { signIn, signOut } from "next-auth/react";
+import { toCanvas } from "html-to-image";
 import type { ReceiverView } from "@/storage/types";
 import type { DisplayEnvironment } from "@/lib/display-environment";
 import { GiftArt, type Gift } from "../../studio/gifts";
@@ -43,6 +44,9 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
   const [tree, setTree] = useState(false);
   const [sharePreview, setSharePreview] = useState(false);
   const giftRef = useRef<HTMLDivElement>(null);
+  const treeRef = useRef<HTMLDivElement>(null);
+  const [shareImage, setShareImage] = useState("");
+  const [shareBusy, setShareBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [calendarOptions, setCalendarOptions] = useState(false);
   const [needsName, setNeedsName] = useState(false);
@@ -184,29 +188,40 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
     animation.oncancel = () => { clone.remove(); source.style.visibility = ""; };
   }
 
+  async function prepareShareImage() {
+    const source = tree ? treeRef.current?.querySelector<HTMLElement>(".recipient-tree") : giftRef.current;
+    if (!source || shareBusy) return;
+    setShareBusy(true);
+    try {
+      for (const image of source.querySelectorAll("img")) {
+        if (!image.complete || !image.naturalWidth) throw new Error("image not ready");
+        if (image.currentSrc && !image.currentSrc.startsWith("data:")) {
+          const response = await fetch(image.currentSrc, { mode: "cors" });
+          if (!response.ok) throw new Error("image unavailable");
+        }
+      }
+      await document.fonts.ready;
+      const artwork = await toCanvas(source, { pixelRatio: 2, cacheBust: false, filter: node => !(node instanceof HTMLAudioElement) });
+      const canvas = document.createElement("canvas");
+      canvas.width = 1080; canvas.height = 1080;
+      const context = canvas.getContext("2d");
+      if (!context || !artwork.width || !artwork.height) throw new Error("canvas unavailable");
+      context.fillStyle = "#f8f6ef"; context.fillRect(0, 0, 1080, 1080);
+      const scale = Math.min(920 / artwork.width, 830 / artwork.height);
+      const width = artwork.width * scale, height = artwork.height * scale;
+      context.drawImage(artwork, (1080 - width) / 2, (900 - height) / 2 + 35, width, height);
+      context.fillStyle = "#253f31"; context.textAlign = "center";
+      context.font = "bold 48px sans-serif"; context.fillText("digi-xmas.com", 540, 1010);
+      setShareImage(canvas.toDataURL("image/png")); setSharePreview(true);
+    } catch {
+      setMessage("無法產生分享圖片，請稍後再試。");
+    } finally { setShareBusy(false); }
+  }
+
   function downloadShareImage() {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1080; canvas.height = 1080;
-    const context = canvas.getContext("2d");
-    if (!context) { setMessage("無法產生分享圖片，請稍後再試。"); return; }
-    context.fillStyle = "#f8f6ef"; context.fillRect(0, 0, 1080, 1080);
-    context.textAlign = "center"; context.fillStyle = "#253f31";
-    context.font = "bold 76px sans-serif"; context.fillText("DigiXmas", 540, 240);
-    if (tree && calendar) {
-      context.beginPath(); context.moveTo(540, 300); context.lineTo(335, 620); context.lineTo(745, 620); context.closePath(); context.fill();
-      const positions = [[540, 385], [475, 465], [605, 465], [425, 550], [500, 550], [580, 550], [655, 550]];
-      [...calendar.slots].sort((a, b) => a.date.localeCompare(b.date)).forEach((item, index) => {
-        const [x, y] = positions[index];
-        context.beginPath(); context.arc(x, y, 20, 0, Math.PI * 2);
-        context.fillStyle = item.progress.hangingAt ? "#e8c97e" : "#253f31"; context.fill();
-        context.strokeStyle = "#e8c97e"; context.lineWidth = 3; context.stroke();
-      });
-    } else { context.font = "180px sans-serif"; context.fillText("🎁", 540, 550); }
-    context.fillStyle = "#253f31";
-    context.font = "48px sans-serif";
-    context.fillText(tree ? w(`已掛上 ${calendar?.slots.filter(item => item.progress.hangingAt).length ?? 0} / 7 份禮物`, `${calendar?.slots.filter(item => item.progress.hangingAt).length ?? 0} / 7 gifts on the tree`) : w(`${slot?.date ?? ""} 的禮物`, `Gift for ${slot?.date ?? ""}`), 540, 710);
+    if (!shareImage) return;
     const link = document.createElement("a");
-    link.download = "digixmas-share.png"; link.href = canvas.toDataURL("image/png"); link.click();
+    link.download = "digixmas-share.png"; link.href = shareImage; link.click();
   }
 
   const slot = calendar?.slots.find(item => item.id === selected);
@@ -238,8 +253,8 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
     {senderPreview && <><button onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換到收件者帳號領取", "Switch to recipient account")}</button><a href="/studio">{w("返回工作台", "Back to workshop")}</a></>}
     {claimCalendarId && <button disabled={busy} onClick={() => void claimGift()}>{w("領取禮物", "Claim gift")}</button>}
     {calendar && !slot && <><a href="/studio">{w("返回工作台", "Back to workshop")}</a><p>{w("點選已到日期的禮物。", "Select a gift that is ready to open.")}</p><div className="grid-preview">{calendar.slots.map(item => <button key={item.id} className={item.content ? "gift-available" : "gift-locked"} disabled={busy} onClick={() => item.content ? (item.progress.openedAt ? (setMediaUrl(""), setSelected(item.id)) : void progress(item.id, "opened")) : setMessage("還沒到開禮物的日期。")}><time dateTime={item.date} aria-label={item.date}>{item.date.slice(5).replace("-", "/")}</time><br/>{item.progress.hangingAt ? w("已掛上", "Hung") : item.progress.openedAt ? w("已打開", "Opened") : item.content ? w("可開啟", "Ready to open") : w("尚未解鎖", "Locked")}</button>)}</div>{calendar.slots.every(item => !item.content) && <><label><input type="checkbox" checked={calendarOptions} onChange={event => setCalendarOptions(event.target.checked)}/> {w("顯示行事曆提醒選項", "Show calendar reminder options")}</label>{calendarOptions && <CalendarReminder calendarId={calendar.id}/>}</>}<label><input type="checkbox" checked={emailConsent === true} disabled={emailConsent === null} onChange={event => event.target.checked ? setConsentDialog(true) : void changeConsent(false)}/> {w("電子郵件提醒", "Email reminders")}</label><p>{w("目前只記錄選擇，提醒信尚未啟用；行事曆邀請需自行確認。", "Your choice is saved, but reminder emails are not enabled yet. Confirm calendar invitations yourself.")}</p>{consentDialog && <div className="overlay"><section className="dialog" role="dialog" aria-modal="true" aria-labelledby="consent-title"><button className="secondary" aria-label={w("關閉提醒說明", "Close reminder information")} onClick={() => setConsentDialog(false)}>✕</button><h2 id="consent-title">{w("電子郵件提醒", "Email reminders")}</h2><p>{w("我們會在可以開禮物的當天，以及忘記開禮物時的隔天用郵件提醒，寄到登入的 Google 信箱。你可以隨時取消。", "Reminders are planned for the day a gift opens and the next day if you miss it. They will be sent to your Google email address. You can unsubscribe anytime.")}</p><p>{w("目前只記錄你的選擇，尚不會寄信。", "Your choice is saved, but no email will be sent yet.")}</p><button onClick={() => void changeConsent(true)}>{w("確認", "Confirm")}</button><button className="secondary" onClick={() => setConsentDialog(false)}>{w("取消", "Cancel")}</button></section></div>}</>}
-    {slot && gift && !tree && <><h2>{w(`${slot.date} 的禮物`, `Gift for ${slot.date}`)}</h2>{slot.label && <p>{slot.label}</p>}{content?.title && <h3>{content.title}</h3>}<div ref={giftRef}><GiftArt gift={gift}/></div><button className="secondary" onClick={() => setSharePreview(true)}>{w("分享", "Share")}</button><button onClick={goToTree}>{w("前往聖誕樹", "Go to the tree")}</button>{firstOpenedAt && remainingReminderDays(new Date(firstOpenedAt), zone()).length > 0 && <CalendarReminder calendarId={calendar?.id} openedAt={firstOpenedAt}/>}<button className="secondary" onClick={() => setSelected(null)}>{w("返回日曆", "Back to calendar")}</button></>}
-    {calendar && slot && tree && <ReceiverTree calendar={calendar} selected={slot.id} busy={busy} onHang={() => void progress(slot.id, "hanging")} onBack={() => { setTree(false); setSelected(null); }} onShare={() => setSharePreview(true)}/>}
-    {sharePreview && <div className="overlay"><section className="dialog" role="dialog" aria-modal="true" aria-labelledby="share-title"><h2 id="share-title">{w("分享你的喜悅", "Share your joy")}</h2><p>{tree ? w(`🎄 已掛上 ${calendar?.slots.filter(item => item.progress.hangingAt).length ?? 0} / 7 份禮物`, `🎄 ${calendar?.slots.filter(item => item.progress.hangingAt).length ?? 0} / 7 gifts on the tree`) : w(`🎁 ${slot?.date ?? ""} 的禮物`, `🎁 Gift for ${slot?.date ?? ""}`)}</p><strong>DigiXmas</strong><p>{w("可下載分享圖片，再自行分享到社群；圖片不包含禮物內容。", "Download the image to share it. It does not include the gift contents.")}</p><button onClick={downloadShareImage}>{w("下載分享圖", "Download share image")}</button><button className="secondary" onClick={() => setSharePreview(false)}>{w("關閉", "Close")}</button></section></div>}
+    {slot && gift && !tree && <><h2>{w(`${slot.date} 的禮物`, `Gift for ${slot.date}`)}</h2>{slot.label && <p>{slot.label}</p>}{content?.title && <h3>{content.title}</h3>}<div ref={giftRef}><GiftArt gift={gift}/></div><button className="secondary" disabled={shareBusy} onClick={() => void prepareShareImage()}>{w("分享", "Share")}</button><button onClick={goToTree}>{w("前往聖誕樹", "Go to the tree")}</button>{firstOpenedAt && remainingReminderDays(new Date(firstOpenedAt), zone()).length > 0 && <CalendarReminder calendarId={calendar?.id} openedAt={firstOpenedAt}/>}<button className="secondary" onClick={() => setSelected(null)}>{w("返回日曆", "Back to calendar")}</button></>}
+    {calendar && slot && tree && <div ref={treeRef}><ReceiverTree calendar={calendar} selected={slot.id} busy={busy || shareBusy} onHang={() => void progress(slot.id, "hanging")} onBack={() => { setTree(false); setSelected(null); }} onShare={() => void prepareShareImage()}/></div>}
+    {sharePreview && <div className="overlay"><section className="dialog" role="dialog" aria-modal="true" aria-labelledby="share-title"><h2 id="share-title">{w("分享你的喜悅", "Share your joy")}</h2><p>{tree ? w(`🎄 已掛上 ${calendar?.slots.filter(item => item.progress.hangingAt).length ?? 0} / 7 份禮物`, `🎄 ${calendar?.slots.filter(item => item.progress.hangingAt).length ?? 0} / 7 gifts on the tree`) : w(`🎁 ${slot?.date ?? ""} 的禮物`, `🎁 Gift for ${slot?.date ?? ""}`)}</p><img src={shareImage} alt={w("分享圖片預覽", "Share image preview")} style={{display:"block",width:"100%",maxWidth:360,margin:"12px auto"}}/><p>{w("分享圖片會顯示上方的禮物或聖誕樹畫面，請確認後再分享。", "The image shows the gift or tree above. Review it before sharing.")}</p><button onClick={downloadShareImage}>{w("下載分享圖", "Download share image")}</button><button className="secondary" onClick={() => setSharePreview(false)}>{w("關閉", "Close")}</button></section></div>}
   </div></div></div></main>;
 }
