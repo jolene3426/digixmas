@@ -129,7 +129,7 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
       if (!response.ok) throw new Error("無法領取這份禮物，請稍後再試。");
       const result: UnifiedRecipient = await response.json();
       if (result.action === "preview") { setSenderPreview(true); setMessage("寄件者不能領取自己送出的禮物，請切換到收件者的 Google 帳號。"); return; }
-      setCalendar(recipientCalendar(claimCalendarId, result, zone())); setEmailConsent(result.settings?.email_consent ?? false);
+      setCalendar(recipientCalendar(claimCalendarId, result, zone())); setClaimCalendarId(null); setEmailConsent(result.settings?.email_consent ?? false);
       setClaimCalendarId(null); setMessage("");
     } catch (error) { setMessage(error instanceof Error && messages[error.message] ? error.message : "無法領取這份禮物。"); }
     finally { setBusy(false); }
