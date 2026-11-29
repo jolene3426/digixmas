@@ -6,6 +6,7 @@ async page => {
  await page.route('**/api/profile',r=>r.fulfill({json:{name:'假帳號'}}));
  await page.route('**/api/dashboard?**',r=>r.fulfill({json:{sent:[{id:'abcdefghijk2',status:'shared',recipientName:'假收件人',shareKey:'abcdefghijk2'}],received:[]}}));
  await page.route('**/api/gift/submissions?**',r=>r.fulfill({json:{submissions:[],nextCursor:null}}));
+ await page.route('**/api/invites',r=>r.fulfill({json:{action:'enter',calendarId:'abcdefghijk2'}}));
  await page.route('**/api/gift/recipient',r=>r.fulfill({json:{action:'enter',recipientName:'假收件人',days:[{day:1,date:'2026-12-19',type:null,unlocked:false,text:null,details:null,mediaAvailable:false,openedAt:null,hangingAt:null}],settings:{email_consent:false}}}));
  await page.goto('http://127.0.0.1:4510/studio');
  await page.getByText('假收件人',{exact:true}).waitFor();
