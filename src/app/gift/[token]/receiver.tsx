@@ -209,6 +209,7 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
     {message && <p role="status">{text(message)}</p>}
     {accountEmail && (claimCalendarId || senderPreview || enterReady || calendar) && <p>{w("目前登入帳號：", "Signed in as: ")}{accountEmail}</p>}
     {enterReady && !calendar && <button onClick={() => { setEnterReady(false); setContinueEntry(true); }}>{w("進入禮物日曆", "Open gift calendar")}</button>}
+    {enterReady && !calendar && <button className="secondary" onClick={() => void signOut({ redirectTo: window.location.href })}>{w("不是我？重新登入", "Not me? Sign in again")}</button>}
     {login && <button onClick={() => void signIn("google", { redirectTo: window.location.href }, { prompt: "select_account" })}>{w("登入 Google 以領取", "Sign in with Google to claim")}</button>}
     {claimCalendarId && accountEmail && <button className="secondary" onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換 Google 帳號", "Switch Google account")}</button>}
     {needsName && <div><label htmlFor="receiver-name">{w("你的名字", "Your name")}</label><input id="receiver-name" maxLength={80} value={nameInput} onChange={event=>setNameInput(event.target.value)}/><button onClick={() => void saveName()}>{w("儲存名字並繼續", "Save name and continue")}</button></div>}
