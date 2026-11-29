@@ -50,6 +50,7 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
   const [profileAttempt, setProfileAttempt] = useState(0);
   const [claimCalendarId, setClaimCalendarId] = useState<string | null>(null);
   const [accountEmail, setAccountEmail] = useState("");
+  const [senderName, setSenderName] = useState("");
   const [enterReady, setEnterReady] = useState(false);
   const [continueEntry, setContinueEntry] = useState(false);
   const [emailConsent, setEmailConsent] = useState<boolean | null>(null);
@@ -82,6 +83,15 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
         if (profileResponse.status === 401) { if (active) { setLogin(true); setMessage("請先使用 Google 登入。按下領取禮物後才會永久綁定帳號。"); } return; }
         if (!profileResponse.ok) throw new Error("無法讀取帳號資料，請稍後再試。");
         const profile = await profileResponse.json();
+        if (!profile.name) {
+          const pending = sessionStorage.getItem("digixmas-pending-name");
+          if (pending) {
+            const saved = await fetch("/api/profile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: pending }) });
+            if (!saved.ok) throw new Error("無法儲存名字，請再試一次。");
+            profile.name = (await saved.json()).name;
+          }
+        }
+        sessionStorage.removeItem("digixmas-pending-name");
         if (!profile.name) { if (active) { setNeedsName(true); setMessage("請填寫你的名字，繼續開啟禮物。"); } return; }
         const response = await fetch("/api/gift/recipient", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: id, timezone: zone() }) });
         if (response.status === 401) { if (active) { setLogin(true); setMessage("請使用原本的 Google 帳號登入。"); } return; }
@@ -90,7 +100,7 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
         const result: UnifiedRecipient = await response.json();
         if (active) {
           if (result.action === "preview") { setSenderPreview(true); setMessage("寄件者開啟連結不會佔用收件者名額，請返回工作台查看日曆。"); }
-          else { setCalendar(recipientCalendar(id, result, zone())); setEmailConsent(result.settings?.email_consent ?? false); setMessage(""); }
+          else { setCalendar(recipientCalendar(id, result, zone())); setSenderName(result.senderName ?? ""); setEmailConsent(result.settings?.email_consent ?? false); setMessage(""); }
         }
       } catch (error) { if (active) setMessage(error instanceof Error && messages[error.message] ? error.message : "無法開啟這份禮物。"); }
     }
@@ -123,13 +133,22 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
       if (profileResponse.status === 401) { setLogin(true); setMessage("請先使用 Google 登入。"); return; }
       if (!profileResponse.ok) throw new Error("無法讀取帳號資料，請稍後再試。");
       const profile = await profileResponse.json();
+      if (!profile.name) {
+        const pending = sessionStorage.getItem("digixmas-pending-name");
+        if (pending) {
+          const saved = await fetch("/api/profile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: pending }) });
+          if (!saved.ok) throw new Error("無法儲存名字，請再試一次。");
+          profile.name = (await saved.json()).name;
+        }
+      }
+      sessionStorage.removeItem("digixmas-pending-name");
       if (!profile.name) { setNeedsName(true); setMessage("請先填寫你的名字，再領取禮物。"); return; }
       const response = await fetch("/api/gift/recipient", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: claimCalendarId, timezone: zone() }) });
       if (response.status === 403) { setSwitchAccount(true); throw new Error("這份禮物已綁定其他帳號，請使用原本的 Google 帳號登入。"); }
       if (!response.ok) throw new Error("無法領取這份禮物，請稍後再試。");
       const result: UnifiedRecipient = await response.json();
       if (result.action === "preview") { setSenderPreview(true); setMessage("寄件者不能領取自己送出的禮物，請切換到收件者的 Google 帳號。"); return; }
-      setCalendar(recipientCalendar(claimCalendarId, result, zone())); setClaimCalendarId(null); setEmailConsent(result.settings?.email_consent ?? false);
+      setCalendar(recipientCalendar(claimCalendarId, result, zone())); setSenderName(result.senderName ?? ""); setClaimCalendarId(null); setEmailConsent(result.settings?.email_consent ?? false);
       setClaimCalendarId(null); setMessage("");
     } catch (error) { setMessage(error instanceof Error && messages[error.message] ? error.message : "無法領取這份禮物。"); }
     finally { setBusy(false); }
@@ -204,13 +223,13 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
   }, [calendar?.id, selected, needsMedia]);
   const gift: Gift | null = content?.kind ? { type: content.kind, text: content.note, signature: content.signature, caption: content.caption, frame: content.frame, dough: content.dough, photo: content.image ? mediaUrl : undefined, audio: content.audio ? mediaUrl : undefined } : null;
 
-  return <main className="studio"><div className="studio-inner">{environment !== "production" && <p className="demo-label">{environment === "preview" ? w("隔離測試站 · 請僅使用假資料", "Isolated preview · Use sample data only") : w("本機測試 · 請僅使用假資料", "Local test · Use sample data only")}</p>}<div className="prototype-screen"><header className="proto-header"><h1>{calendar ? w(`給 ${calendar.recipientName} 的禮物`, `A gift for ${calendar.recipientName}`) : "DigiXmas"}</h1></header><div className="proto-content">
+  return <main className="studio"><div className="studio-inner">{environment !== "production" && <p className="demo-label">{environment === "preview" ? w("隔離測試站 · 請僅使用假資料", "Isolated preview · Use sample data only") : w("本機測試 · 請僅使用假資料", "Local test · Use sample data only")}</p>}<div className="prototype-screen"><header className="proto-header"><h1>{calendar ? senderName ? w(`${senderName} 送給 ${calendar.recipientName} 的禮物`, `${senderName}'s gift for ${calendar.recipientName}`) : w(`給 ${calendar.recipientName} 的禮物`, `A gift for ${calendar.recipientName}`) : "DigiXmas"}</h1></header><div className="proto-content">
     {(login || claimCalendarId || enterReady) && !calendar && <><h2>{w("醬醬！你收到一份聖誕驚喜！", "Ta-da! You received a Christmas surprise!")}</h2><p>{w("這是一個倒數日曆喲，快點擊領取。", "It's a countdown calendar. Claim your gift to begin.")}</p></>}
     {message && <p role="status">{text(message)}</p>}
     {accountEmail && (claimCalendarId || senderPreview || enterReady || calendar) && <p>{w("目前登入帳號：", "Signed in as: ")}{accountEmail}</p>}
     {enterReady && !calendar && <button onClick={() => { setEnterReady(false); setContinueEntry(true); }}>{w("進入禮物日曆", "Open gift calendar")}</button>}
     {enterReady && !calendar && <button className="secondary" onClick={() => void signOut({ redirectTo: window.location.href })}>{w("不是我？重新登入", "Not me? Sign in again")}</button>}
-    {login && <button onClick={() => void signIn("google", { redirectTo: window.location.href }, { prompt: "select_account" })}>{w("登入 Google 以領取", "Sign in with Google to claim")}</button>}
+    {login && <div><label htmlFor="login-name">{w("你的名字（必填）", "Your name (required)")}</label><input id="login-name" required maxLength={80} value={nameInput} onChange={event => setNameInput(event.target.value)}/><button disabled={!nameInput.trim()} onClick={() => { try { sessionStorage.setItem("digixmas-pending-name", nameInput.trim()); } catch { setMessage("無法儲存名字，請再試一次。"); return; } void signIn("google", { redirectTo: window.location.href }, { prompt: "select_account" }); }}>{w("登入 Google 以領取", "Sign in with Google to claim")}</button></div>}
     {claimCalendarId && accountEmail && <button className="secondary" onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換 Google 帳號", "Switch Google account")}</button>}
     {needsName && <div><label htmlFor="receiver-name">{w("你的名字", "Your name")}</label><input id="receiver-name" maxLength={80} value={nameInput} onChange={event=>setNameInput(event.target.value)}/><button onClick={() => void saveName()}>{w("儲存名字並繼續", "Save name and continue")}</button></div>}
     {switchAccount && <button onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換 Google 帳號", "Switch Google account")}</button>}

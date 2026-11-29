@@ -5,6 +5,7 @@ import { authorizedMediaPath } from '@/lib/media-access';
 import { privateBlobToken, verifyPrivateStore } from '@/lib/private-media-store';
 import { mediaTokenExpiry } from '@/lib/media-retention';
 import type { SubmissionDatabase } from '@/lib/submission-store';
+import { giftNow } from '@/lib/preview-clock';
 
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
 
@@ -14,7 +15,8 @@ export async function GET(request: Request) {
   if (!email) return reply({ error: 'unauthenticated' }, 401);
   const query = new URL(request.url).searchParams;
   const day = Number(query.get('day'));
-  const path = await authorizedMediaPath(sql() as unknown as SubmissionDatabase, query.get('code') ?? '', day, email, new Date());
+  const code = query.get('code') ?? '';
+  const path = await authorizedMediaPath(sql() as unknown as SubmissionDatabase, code, day, email, giftNow(code));
   if (!path) return reply({ error: 'not-found' }, 404);
   const token = privateBlobToken();
   const storeId = process.env.DIGIXMAS_PRIVATE_BLOB_STORE_ID;

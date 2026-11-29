@@ -24,8 +24,10 @@ for(const path of ['src/app/api/gift/media/access/route.ts','src/app/api/test/bl
 }
 for(const path of ['src/app/api/gift/recipient/route.ts','src/app/api/gift/open/route.ts','src/app/api/gift/sent/route.ts','src/app/api/dashboard/route.ts']) {
   const file=join(dir,path), content=readFileSync(file,'utf8');
-  if(!content.includes('new Date()')) throw new Error(`Expected test clock injection point missing: ${path}`);
-  writeFileSync(file,"import { localNow } from '@/lib/local-test-clock';\n"+content.replaceAll('new Date()','localNow()'));
+  const clockPattern = /giftNow\((?:code|gift\.gift_code)\)/g;
+  const replaced = content.replace(clockPattern, 'localNow()').replaceAll('new Date()', 'localNow()');
+  if(replaced === content) throw new Error(`Expected test clock injection point missing: ${path}`);
+  writeFileSync(file,"import { localNow } from '@/lib/local-test-clock';\n"+replaced);
 }
 const env={PATH:process.env.PATH??'/usr/bin:/bin',NODE_ENV:'development',NEXT_TELEMETRY_DISABLED:'1',DX_LOCAL_PREVIEW:'1',DX_LOCAL_PORT:String(port),DX_LOCAL_CLOCK:clockFile,DX_LOCAL_DB:join(dir,'test-db'),DX_LOCAL_MEDIA:join(dir,'test-media'),AUTH_SECRET:'local-preview-fake-secret-only',APP_ORIGIN:`http://127.0.0.1:${port}`,REMINDER_EMAIL_ENABLED:'false'};
 process.stdout.write(`Isolated preview: http://127.0.0.1:${port}\nCopy and synthetic data: ${dir}\nSimulated server time: ${new Date(now).toISOString()}\nTest clock file: ${clockFile}\nFake users: alice, bob, mallory; POST /api/test/login with {"user":"alice"}.\nMedia uses a local-only multipart substitute, not Vercel Blob. No real accounts, secrets or cloud.\n`);

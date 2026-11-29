@@ -8,6 +8,7 @@ type UnifiedDay = {
 export type UnifiedRecipient = {
   action: "preview" | "bound" | "enter";
   recipientName: string;
+  senderName?: string | null;
   days: UnifiedDay[];
   settings: { email_consent: boolean } | null;
 };

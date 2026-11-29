@@ -5,6 +5,10 @@ import { resolveLogin } from "@/lib/access";
 import { getProgress, isValidTimeZone } from "@/lib/progress";
 import { getSettings, saveSettings } from "@/lib/recipient-settings";
 import { recipientDays } from "@/lib/recipient-view";
+import { giftNow } from "@/lib/preview-clock";
+import { getProfile } from "@/lib/account-store";
+import { sql } from "@/lib/db";
+import type { SubmissionDatabase } from "@/lib/submission-store";
 
 /** 收件人進入禮物頁：決定 preview / bound / enter / blocked，並回傳可見內容。 */
 export async function POST(request: Request) {
@@ -30,11 +34,13 @@ export async function POST(request: Request) {
     getDays(code), getContents(code), getProgress(code),
   ]);
   const preview = result.action === "preview";
-  const now = new Date();
+  const now = giftNow(code);
+  const senderName = result.gift.sender_name || await getProfile(sql() as unknown as SubmissionDatabase, result.gift.sender_email);
 
   return Response.json({
     action: result.action,
     recipientName: result.gift.recipient_name,
+    senderName,
     days: recipientDays(days, contents, progress, now, timezone, preview),
     settings: preview ? null : settings,
   });
