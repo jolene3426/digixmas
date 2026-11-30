@@ -14,7 +14,7 @@ export function createReminderRenderer(copyJson: string, origin: string, secret:
   return (reminder: Reminder) => {
     const entry = copy[reminder.kind];
     if (!entry) throw new Error('Unknown reminder kind');
-    const openUrl = new URL(reminder.kind === 'sender_done' ? '/workshop' : `/gift/${encodeURIComponent(reminder.code)}?from=email`, base);
+    const openUrl = new URL(reminder.kind === 'sender_done' ? '/studio' : `/gift/${encodeURIComponent(reminder.code)}?from=email`, base);
     const token = makeUnsubscribeToken(reminder.code, reminder.consentAt, secret);
     const stopUrl = new URL('/api/gift/unsubscribe', base);
     stopUrl.searchParams.set('token', token);

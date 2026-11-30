@@ -8,6 +8,9 @@ test('reminder copy must be supplied and always includes a scoped unsubscribe li
   assert.throws(() => createReminderRenderer('{}','https://example.test','local-secret'));
   assert.throws(() => createReminderRenderer(copy,'http://example.test','local-secret'));
   const render = createReminderRenderer(copy,'https://example.test','local-secret');
+  const confirmation = render({ code:'abcdefghijk2',kind:'sender_done',consentAt:null });
+  assert.match(confirmation.html, /href="https:\/\/example\.test\/studio"/);
+  assert.doesNotMatch(confirmation.html, /\/workshop/);
   for (const [kind,consentAt] of [['start','2026-11-24T01:00:00Z'],['sender_unbound',null]]) {
     const message = render({ code:'abcdefghijk2',kind,consentAt });
     assert.doesNotMatch(message.html, /<script>/);
