@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { runReminderScheduler } from '../src/lib/reminder-scheduler.ts';
+import { consumeReminderSchedule } from '../src/lib/reminder-schedule-consumer.ts';
 
 test('scheduled scan resumes across pages, failures, and stale leases', async t => {
   const db = new PGlite(); t.after(() => db.close());
@@ -31,9 +32,10 @@ test('scheduled scan resumes across pages, failures, and stale leases', async t 
   } };
   await assert.rejects(runReminderScheduler(failure, provider, 1), /simulated database interruption/);
   assert.equal((await db.query('SELECT cursor FROM digixmas.reminder_scheduler_checkpoint')).rows[0].cursor, codes[0]);
-  let status;
-  do { status = (await runReminderScheduler(client, provider, 1)).status; } while (status === 'continuation-required');
-  assert.equal(status, 'complete');
+  const events = [];
+  await assert.rejects(consumeReminderSchedule(() => runReminderScheduler(client, provider, 1), event => events.push(event)), /reminder-scan-incomplete/);
+  await consumeReminderSchedule(() => runReminderScheduler(client, provider, 20_000), event => events.push(event));
+  assert.deepEqual(events, ['reminder-scan-complete']);
   assert.deepEqual(calls, codes);
   assert.equal((await db.query('SELECT cursor FROM digixmas.reminder_scheduler_checkpoint')).rows[0].cursor, null);
   await runReminderScheduler(client, provider, 20_000);
