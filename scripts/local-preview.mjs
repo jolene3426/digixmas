@@ -22,7 +22,7 @@ for(const path of ['src/app/api/gift/media/access/route.ts','src/app/api/test/bl
   const file=join(dir,path);
   writeFileSync(file,readFileSync(file,'utf8').replace("from './clock'", "from '@/lib/local-test-clock'"));
 }
-for(const path of ['src/app/api/gift/recipient/route.ts','src/app/api/gift/open/route.ts','src/app/api/gift/sent/route.ts','src/app/api/dashboard/route.ts']) {
+for(const path of ['src/app/api/gift/recipient/route.ts','src/app/api/gift/open/route.ts','src/app/api/dashboard/route.ts']) {
   const file=join(dir,path), content=readFileSync(file,'utf8');
   const clockPattern = /giftNow\((?:code|gift\.gift_code)\)/g;
   const replaced = content.replace(clockPattern, 'localNow()').replaceAll('new Date()', 'localNow()');
