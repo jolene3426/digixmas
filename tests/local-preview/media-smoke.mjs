@@ -18,10 +18,9 @@ assert.equal((await json(alice,'/api/gift/finalize',{idempotencyKey:code,timezon
 assert.equal((await json(bob,'/api/gift/recipient',{giftCode:code,timezone:'Asia/Taipei'})).body.action,'bound');
 assert.equal((await json(mallory,`/api/gift/media/access?code=${code}&day=1`)).status,404);
 assert.equal((await json(alice,`/api/gift/media/access?code=${code}&day=1`)).status,404);
-assert.equal((await json(alice,`/api/gift/sent?code=${code}`)).body.days[0].type,null);
+assert.equal((await json(alice,`/api/gift/sent?code=${code}`)).status,410);
 assert.equal((await json(bob,'/api/gift/open',{giftCode:code,day:1,timezone:'Asia/Taipei'})).status,200);
-assert.equal((await json(alice,`/api/gift/sent?code=${code}`)).body.days[0].type,'photo');
-assert.equal((await json(alice,`/api/gift/media/access?code=${code}&day=1`)).status,200);
-assert.equal((await json(alice,`/api/gift/sent?code=${code}`)).body.days[1].type,null);
+assert.equal((await json(alice,`/api/gift/sent?code=${code}`)).status,410);
+assert.equal((await json(alice,`/api/gift/media/access?code=${code}&day=1`)).status,404);
 for(const [day,expected] of [[1,photo],[2,audio]]){const access=await json(bob,`/api/gift/media/access?code=${code}&day=${day}`);assert.equal(access.status,200);const content=await fetch(base+access.body.url,{headers:{cookie:bob}});assert.equal(content.status,200);assert.deepEqual(Buffer.from(await content.arrayBuffer()),expected);}
 console.log('PASS local HTTP: synthetic photo and recording, private mock, owner binding and unauthorized denial');

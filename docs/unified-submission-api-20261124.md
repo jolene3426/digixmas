@@ -24,7 +24,7 @@
 
 收件介面：`POST /api/gift/recipient` 傳 `{giftCode,timezone}`，寄件人回 `action:"preview"` 且不綁定，首位其他帳號回 `"bound"`，既有收件人回 `"enter"`，已被其他帳號綁定回 403；`days` 每格提供 `day,date,unlocked,opened,openedAt,hung,hangingAt,mediaAvailable`。新開格與掛樹記錄伺服器時間，回傳 `openedAt` 與 `hangingAt`；歷史資料若只有日期，會回傳日期值，不能假設精確時分。到期格才返回 type/style/text/details。`POST /api/gift/open` 傳 `{giftCode,day,timezone,action?,fromEmail?}`；`action:"hang"` 需先開啟，否則為開格；成功回 `{ok:true}` 後可重讀 recipient。媒體用 `GET /api/gift/media/access?code=...&day=...`，不得把舊公開 URL 當私人媒體。
 
-**寄件者詳細進度：** `GET /api/gift/sent?code=...` 僅登入的原寄件者可讀，回 `{id,recipientName,days}`；只有收件者已打開且已到期的格子有 type/style/text/details 和 mediaAvailable，未拆或未到期格子的內容均為 null／false；非本人或不存在回 404。相同媒體 access API 在寄件者請求時也須確認該格已由收件者打開，且符合日期與媒體保留期限。收件者時區未設定時，安全預設為不返回任何格子內容。
+**寄件者與收件者隱私：** `GET /api/gift/sent` 已停用，固定回 410 `{error:"endpoint-retired"}`；寄件者無法讀取收件者的開禮／掛樹狀態、內容或私人媒體。寄件者預覽不綁定且遮蔽內容、開啟時間及掛樹狀態；媒體 access 僅授權已綁定且已到期的收件者，未授權或未到期回 404。工作台仍列出自己送出的禮物與分享連結。
 
 **連結解析與領取：** `POST /api/invites` 傳 `{linkToken,timezone}`，以登入帳號查已送出的 12 碼分享碼或已遷移的舊連結對照，回 `{calendarId,timezone,action,accountEmail}`；accountEmail 是目前登入者自己的信箱，供確認領取帳號。`action` 為 `preview`（寄件人）、`claim`（尚未綁定的收件者）或 `enter`（已綁定的收件者）。解析只回識別與權限狀態，不綁定、不回傳禮物內容。收件頁對 `claim` 顯示「領取禮物」確認；只有使用者按下後才呼叫 `POST /api/gift/recipient`，由伺服器原子綁定第一位非寄件者。寄件人頁提供切換 Google 帳號入口；登入提示要求選擇帳號。未登入 401、空 token 400、找不到 404、已綁定其他帳號 409 `not-bound`。舊連結需要原始 HMAC 金鑰及經核對匯入的對照資料，單獨新增空的對照表不會搬遷日曆、媒體或自動恢復任何既有連結，舊資料尚未確認前不得宣稱相容。
 
@@ -50,7 +50,7 @@
 - 信：`{kind:"letter",note,signature?,paper?,theme?}`，note 必填、最多 250 字元；`paper` 可省略或為整數 0–3，省略時畫面使用 0。已儲存的舊資料可能沒有 `details.paper`，讀取時亦應使用 0。
 - 照片：`{kind:"photo",image,caption?,frame?,theme?}`，`frame` 可省略或為整數 0–3，省略或舊資料沒有欄位時畫面使用 0；錄音熊：`{kind:"bear",audio,theme?}`。媒體識別碼為 16–128 個英數、底線或連字號；同一筆送出的媒體必須先標為 ready，否則回 503 `media-not-ready`。此路徑僅完成本機測試，不能接入真實內容。
 
-信紙 `paper` 與照片 `frame` 儲存於禮物的 `details`，依既有權限與日期規則由 recipient／sent 回傳。送出重試須使用相同欄位及值：省略 `paper` 與明確傳 `paper:0` 在重試識別上屬不同請求，避免改變既有已提交請求的指紋。
+信紙 `paper` 與照片 `frame` 儲存於禮物的 `details`，僅依既有權限與日期規則由 recipient 回傳。送出重試須使用相同欄位及值：省略 `paper` 與明確傳 `paper:0` 在重試識別上屬不同請求，避免改變既有已提交請求的指紋。
 - 雪花：`{kind:"snow",theme?}`；薑餅：`{kind:"ginger",dough,theme?}`，dough 為 `原味` 或 `巧克力豆`。
 
 成功回 201 `{calendarId,publicKey,shareUrl}`；同一代碼及相同正規化內容重試仍回 201，不重複建立。已成功後內容不同回 409 `idempotency-conflict`；未登記或非本人回 404；確定過期回 422 `submission-expired`，本人已封閉的登記回 422 `submission-closed`。格式錯誤回 400 `invalid-body` 與 `issues: [{giftId,field,code}]`，**此回應不封閉代碼，不能單憑它認定之前在途的請求不會成功**。未知結果時保留原代碼，先查詢、或在同一頁以相同內容重試；只有確認 failed 終態才能另行建立代碼。伺服器錯誤和斷線均是結果未知。
