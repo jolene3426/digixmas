@@ -31,3 +31,7 @@ Google OAuth 使用正式 NextAuth Google provider；需隔離預覽站實際網
 ## 收件頁其他狀態
 
 同一個隔離本機服務可執行 `e2e/receiver-localization-states.playwright.js`，以模擬 API 檢查寄件者預覽、他人綁定、未知狀態 fail-closed、電子郵件同意及行事曆提示的英文呈現。這不會驗證實際寄信或 Google 帳號。
+
+## 照片與錄音保存提示
+
+本機隔離服務埠 4530 啟動後，以 Playwright CLI 執行 `e2e/media-retention-notice.playwright.js`。測試以假登入與模擬 API 檢查照片、錄音編輯頁的中英文刪除日期提示，以及信件頁不出現該提示；不驗證後端排程、儲存服務或備份的實際刪除。
