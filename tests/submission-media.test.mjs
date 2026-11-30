@@ -85,7 +85,8 @@ test('finalize accepts only ready media owned by the same submission', async t =
   assert.equal(await authorizedMediaPath(client, code, 1, owner, unlocked), null);
   assert.equal(await authorizedMediaPath(client, code, 1, 'bob@example.test', unlocked), mediaPath(code, ownId));
   await db.query('UPDATE digixmas.opens SET opened_date=$1 WHERE gift_code=$2 AND day=1', ['2026-12-19',code]);
-  assert.equal(await authorizedMediaPath(client, code, 1, owner, unlocked), mediaPath(code, ownId));
+  assert.equal(await authorizedMediaPath(client, code, 1, owner, unlocked), null);
+  assert.equal(await authorizedMediaPath(client, code, 1, 'bob@example.test', unlocked), mediaPath(code, ownId));
   assert.equal(await authorizedMediaPath(client, code, 1, owner, before), null);
   assert.equal(await authorizedMediaPath(client, code, 1, 'bob@example.test', new Date('2027-01-31T15:59:59Z')), mediaPath(code, ownId));
   assert.equal(await authorizedMediaPath(client, code, 1, 'bob@example.test', new Date('2027-01-31T16:00:00Z')), null);
