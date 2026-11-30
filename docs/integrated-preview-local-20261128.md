@@ -39,3 +39,7 @@ Google OAuth 使用正式 NextAuth Google provider；需隔離預覽站實際網
 ## 郵件連結開格標記
 
 固定版本的本機隔離服務啟動於 4531 後，用 Playwright CLI 執行 `e2e/email-open-marker.playwright.js`。此測試使用模擬 API 和模擬 Google 回呼，檢查 `from=email` 在開格時送出 `fromEmail: true`、其他標記及工作台路徑不帶該欄位、掛樹不帶標記，以及登入／切換帳號的回呼保留查詢字串。真實 Google、寄信、帳號權限和實際資料庫紀錄另需獨立驗證；標記不表示使用者因郵件而開禮。
+
+## 直式分享圖與 QR
+
+以隔離測試服務 4540 執行 `e2e/share-qr-portrait.playwright.js`，模擬已開啟禮物，檢查禮物及樹的分享預覽與下載，輸出為 1080×1920。執行 `node --experimental-strip-types --test tests/qr-encode.test.mjs` 驗證 QR 內容及編碼。實際輸出圖另以 OpenCV QRCodeDetector 解碼為 `https://digi-xmas.com`；這不是手機相機或社群平台分享測試。QR 不含私人禮物識別碼；分享圖本身直接顯示使用者選取的已開禮物或樹，畫面提供預覽。

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { signIn, signOut } from "next-auth/react";
 import { toCanvas } from "html-to-image";
+import { encodeQr } from "@/share/qr-encode";
 import type { ReceiverView } from "@/storage/types";
 import type { DisplayEnvironment } from "@/lib/display-environment";
 import { GiftArt, type Gift } from "../../studio/gifts";
@@ -203,15 +204,27 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
       await document.fonts.ready;
       const artwork = await toCanvas(source, { pixelRatio: 2, cacheBust: false, style: tree ? { margin: "0" } : undefined, filter: node => !(node instanceof HTMLAudioElement) });
       const canvas = document.createElement("canvas");
-      canvas.width = 1080; canvas.height = 1080;
+      canvas.width = 1080; canvas.height = 1920;
       const context = canvas.getContext("2d");
       if (!context || !artwork.width || !artwork.height) throw new Error("canvas unavailable");
-      context.fillStyle = "#f8f6ef"; context.fillRect(0, 0, 1080, 1080);
-      const scale = Math.min(920 / artwork.width, 830 / artwork.height);
-      const width = artwork.width * scale, height = artwork.height * scale;
-      context.drawImage(artwork, (1080 - width) / 2, (900 - height) / 2 + 35, width, height);
+      context.fillStyle = "#f8f6ef"; context.fillRect(0, 0, canvas.width, canvas.height);
       context.fillStyle = "#253f31"; context.textAlign = "center";
-      context.font = "bold 48px sans-serif"; context.fillText("digi-xmas.com", 540, 1010);
+      context.font = "bold 60px sans-serif";
+      context.fillText(tree ? w("我的聖誕樹", "My Christmas tree") : w(`我的倒數禮物 Day ${slot?.id ?? ""}`, `My Advent Gift · Day ${slot?.id ?? ""}`), 540, 155);
+      context.font = "bold 40px sans-serif"; context.fillText("digi-xmas.com", 540, 225);
+      const scale = Math.min(920 / artwork.width, 1100 / artwork.height);
+      const width = artwork.width * scale, height = artwork.height * scale;
+      context.drawImage(artwork, (1080 - width) / 2, 310 + (1100 - height) / 2, width, height);
+      const qr = encodeQr("https://digi-xmas.com");
+      const moduleSize = Math.floor(264 / (qr.size + qr.quietZone * 2));
+      const qrSize = moduleSize * (qr.size + qr.quietZone * 2);
+      const left = Math.floor((canvas.width - qrSize) / 2), top = 1530;
+      context.fillStyle = "#fff"; context.fillRect(left, top, qrSize, qrSize);
+      context.fillStyle = "#000";
+      for (let row = 0; row < qr.size; row++) for (let col = 0; col < qr.size; col++) {
+        if (qr.modules[row][col]) context.fillRect(left + (col + qr.quietZone) * moduleSize, top + (row + qr.quietZone) * moduleSize, moduleSize, moduleSize);
+      }
+      context.fillStyle = "#253f31"; context.font = "bold 40px sans-serif"; context.fillText("digi-xmas.com", 540, 1870);
       setShareImage(canvas.toDataURL("image/png")); setSharePreview(true);
     } catch {
       setMessage("無法產生分享圖片，請稍後再試。");
