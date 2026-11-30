@@ -194,7 +194,7 @@ export const legalDocuments = {
         "isListItem": false
       },
       {
-        "text": "一份日曆只能綁定一個收件人帳號。寄件人以外、第一個登入後按下「領取禮物」的 Google 帳號會成為收件人；只打開連結或登入不會綁定。綁定後不能自行更改；如果綁錯帳號，請寄信到 privacy@digi-xmas.com，我們會以人工方式處理。",
+        "text": "一份日曆只能綁定一個收件人帳號。寄件人以外、第一個登入後按下「領取禮物」的 Google 帳號會成為收件人；只打開連結或登入不會綁定。綁定後不能解除或更改。",
         "startIndex": 1205,
         "endIndex": 1327,
         "tabId": "t.0",
@@ -508,7 +508,7 @@ export const legalDocuments = {
         "isListItem": false
       },
       {
-        "text": "A calendar can be bound to only one recipient account. The first Google account other than the sender's that signs in and taps \"Claim gift\" becomes the recipient; just opening the link or signing in does not bind it. You cannot change this binding yourself; if the wrong account claims a gift, email privacy@digi-xmas.com and we will handle it manually.",
+        "text": "A calendar can be bound to only one recipient account. The first Google account other than the sender's that signs in and taps \"Claim gift\" becomes the recipient; just opening the link or signing in does not bind it. This binding is permanent and cannot be removed or changed.",
         "startIndex": 6252,
         "endIndex": 6605,
         "tabId": "t.0",
@@ -704,7 +704,7 @@ export const legalDocuments = {
         "isListItem": false
       },
       {
-        "text": "本服務目前免費提供。送出後，格子順序會由系統打亂並鎖定，寄件人無法再修改，也看不到收件人的開禮內容和進度。",
+        "text": "本服務目前免費提供。寄件人可在送出前調整格子順序，送出後無法再修改，也看不到收件人的開禮內容和進度。",
         "startIndex": 348,
         "endIndex": 401,
         "tabId": "t.0",
@@ -744,7 +744,7 @@ export const legalDocuments = {
         "isListItem": false
       },
       {
-        "text": "一份日曆只能綁定一個收件人帳號：寄件人以外、第一個登入並按下「領取禮物」的 Google 帳號會成為收件人，綁定後不能自行更改，其他帳號無法進入。如果綁錯帳號，請寄信到 privacy@digi-xmas.com，我們會以人工方式協助處理。",
+        "text": "一份日曆只能綁定一個收件人帳號：寄件人以外、第一個登入並按下「領取禮物」的 Google 帳號會成為收件人，綁定後不能解除或更改，其他帳號無法進入。",
         "startIndex": 497,
         "endIndex": 617,
         "tabId": "t.0",
@@ -1042,7 +1042,7 @@ export const legalDocuments = {
         "isListItem": false
       },
       {
-        "text": "The service is currently free. After sending, the order of the gifts is shuffled and locked by the system; the sender cannot edit the calendar and cannot see the recipient's opened content or progress.",
+        "text": "The service is currently free. The sender can arrange the gifts before sending; after sending, the calendar cannot be edited and the sender cannot see the recipient's opened content or progress.",
         "startIndex": 2827,
         "endIndex": 3028,
         "tabId": "t.0",
@@ -1082,7 +1082,7 @@ export const legalDocuments = {
         "isListItem": false
       },
       {
-        "text": "A calendar can be bound to only one recipient account: the first Google account other than the sender's that signs in and taps \"Claim gift\" becomes the recipient. You cannot change this binding yourself, and other accounts cannot enter. If the wrong account claims a gift, email privacy@digi-xmas.com and we will handle it manually.",
+        "text": "A calendar can be bound to only one recipient account: the first Google account other than the sender's that signs in and taps \"Claim gift\" becomes the recipient. This binding is permanent and cannot be removed or changed, and other accounts cannot enter.",
         "startIndex": 3266,
         "endIndex": 3598,
         "tabId": "t.0",
