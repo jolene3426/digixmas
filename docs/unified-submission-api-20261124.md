@@ -1,5 +1,12 @@
 # 統一資料庫送出 API：開發中合約（2026-11-24）
 
+## 2026-11-30：活動通知同意（僅本機，尚未部署）
+
+- `GET /api/event-consent`：回 `{consent:boolean}`，未有紀錄為 `false`。
+- `PUT /api/event-consent`：僅接受 `{consent:true|false}`，回 `{consent:boolean}`；獨立於單份禮物的提醒同意，不會寄信。以登入帳號為唯一操作對象，不接受 email 欄位。
+- 未登入 401 `unauthenticated`；資料庫未設定 503 `database-unavailable`；不合法欄位或格式 400 `invalid-consent`。回應不快取。
+- 使用新增 migration `017_event_consents.sql`；既有 001–016 不改。本機假資料驗證，尚未在雲端套用；使用者介面、說明文案與活動通知發送尚未實作或核定。
+
 此文件描述本分支已實作的介面，供前後端對齊，不代表可以上線或已通過真實登入／雲端驗收。資料庫採用 `db/migrations/` 的 `digixmas` schema；`004`–`016` 僅在本機假資料測試。前端已在獨立工作樹接線並通過部分本機假資料測試，真雲端與整合部署尚未完成。
 
 舊的 `POST /api/gift` 直接建立介面已停用，固定回 410 `{error:"endpoint-retired"}`，不得繞過登記及 finalize；此變更不刪除既有禮物，該路徑的 GET 保留。另一套日曆分支的草稿接口尚未切換。
