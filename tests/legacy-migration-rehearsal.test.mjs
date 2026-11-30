@@ -49,6 +49,11 @@ test('synthetic legacy alias resolves to the mapped calendar and its bound accou
   const client={query:async(text,values=[]) => (await db.query(text,values)).rows};
   assert.equal((await resolveInvite(client,token,mapped.receiver,'Asia/Taipei',secret)).calendarId,code);
   assert.equal((await resolveInvite(client,token,'other@example.test','Asia/Taipei',secret)).status,409);
+  assert.equal((await resolveInvite(client,token,mapped.sender,'Asia/Taipei',secret)).action,'preview');
+  assert.equal((await resolveInvite(client,token,mapped.receiver,'Asia/Taipei',undefined)).status,404);
+  assert.equal((await resolveInvite(client,token,mapped.receiver,'Asia/Taipei','wrong-fake-secret')).status,404);
+  assert.equal((await resolveInvite(client,'B'.repeat(43),mapped.receiver,'Asia/Taipei',secret)).status,404);
+  assert.equal((await db.query('SELECT recipient_email FROM digixmas.gifts WHERE gift_code=$1',[code])).rows[0].recipient_email,mapped.receiver);
   const [row]=(await db.query('SELECT c.text,o.opened_at,d.hung_at FROM digixmas.gift_content c JOIN digixmas.opens o USING(gift_code,day) JOIN digixmas.gift_days d USING(gift_code,day) WHERE c.gift_code=$1 AND c.day=1',[code])).rows;
   assert.equal(row.text,'note-7');assert.equal(new Date(row.opened_at).toISOString(),'2026-12-19T12:00:00.000Z');assert.equal(new Date(row.hung_at).toISOString(),'2026-12-19T13:00:00.000Z');
 });
