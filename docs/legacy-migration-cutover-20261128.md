@@ -1,5 +1,9 @@
 # 舊資料轉換與草稿接口切換方案
 
+## 2026-11-30 唯讀正式部署來源盤點
+
+Vercel `digi-xmas.com` 的正式別名指向 `digixmas` 專案 production 部署 `dpl_J9Fnm1VAGCZz9UL88Vxm18s5Mnkb`，來源 main `6f7d49b`。該版本樹中只有 `/api/demo-calendar` 和 auth 兩類 API；前者僅在 `NODE_ENV=development` 啟用且資料存在程序記憶體，正式模式回 403。由此可知該版本的 demo-calendar 本身不會在正式模式建立持久日曆；不能據此推斷所有歷史系統、其他 Preview、Neon 或其他媒體是否有資料。`feat/database` 的 `583bb20` 另有 READY Preview，與上述正式部署不同。尚未讀取任何真資料、密鑰或執行遷移；若確認有其他實際來源，仍須逐一核對來源、已送出內容與連結後再做切換。
+
 本文件是設計及本機合成資料演練，不是正式遷移工具或已完成的部署。原來源、帳號與儲存位置尚未核實；不得對未證明隔離的資料庫或媒體執行。
 
 ## 轉換與核對
