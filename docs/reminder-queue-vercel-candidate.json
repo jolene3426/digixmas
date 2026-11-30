@@ -1,0 +1,10 @@
+{
+  "functions": {
+    "src/app/api/queues/reminder-scan/route.ts": {
+      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "reminder-scan", "retryAfterSeconds": 60 }]
+    }
+  },
+  "schedules": {
+    "reminder-scan": { "schedule": "*/15 * * * *", "topic": "reminder-scan" }
+  }
+}

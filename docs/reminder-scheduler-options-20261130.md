@@ -23,7 +23,7 @@
 ## Vercel Schedules Hobby 候選的核對（2026-11-30）
 
 - Vercel Schedules 的路徑目標帶 `CRON_SECRET`，不會帶目前接口要求的 `REMINDER_SCHEDULE_SECRET`；不能直接接上現有接口，也不能只信任可偽造的排程標頭。路徑及私人函式目標都不自動重試，只有 Queue 目標有重試。來源：[執行方式](https://vercel.com/docs/schedules/handle-runs)。
-- 建議候選是每 15 分鐘一個 Schedule 對 Queue topic，由 Queue consumer 呼叫既有游標掃描。`consumeReminderSchedule` 提供可本機驗證的處理規則：未完成或忙碌要求重試；資料庫失敗輸出固定事件並重試；寄送結果不明輸出固定事件供人工查核，不自動重寄該封。這只是核心處理邏輯，尚未接 Vercel SDK、Queue consumer、部署設定或告警通知。
+- 建議候選是每 15 分鐘一個 Schedule 對 Queue topic，由 Queue consumer 呼叫既有游標掃描。`src/app/api/queues/reminder-scan/route.ts` 已接官方 Queue SDK，另需 `REMINDER_QUEUE_ENABLED=true` 才能運作，寄信仍受既有 production 限制。候選設定在 `docs/reminder-queue-vercel-candidate.json`，並未加到實際 `vercel.json`。`consumeReminderSchedule` 規定未完成或忙碌要求重試；資料庫失敗輸出固定事件並重試；寄送結果不明輸出固定事件供人工查核，不自動重寄該封。
 - 以 15 分鐘週期及 15 分鐘 jitter 推算，若沒有失敗及積壓，某時刻恰好錯過一次掃描可能約等 30 分鐘才啟動下一次；執行、續跑、故障或額度耗盡還會更久，這不是服務保證。Hobby 每計費期整個團隊共 5,000 次 schedule runs，超過時會跳過執行；每 15 分鐘每 31 天約 2,976 次，需把其他專案、手動執行及用量一同算入。[官方限制](https://vercel.com/docs/schedules/limits)。
-- 啟用前要在隔離環境實測 Vercel Queue 驗證與重送、長掃描分批、過期與配額，並配置能主動通知負責人的告警（失敗、結果不明、排程未執行／額度耗盡）；目前固定事件只有可監看紀錄，不是已啟用的通知。未設定官方排程，也未在 `vercel.json` 宣告新 schedule，以免部署時自動建立。
+- 啟用前要在隔離環境實測 Vercel Queue 的私人觸發器、驗證與重送、長掃描分批、過期與配額，並配置能主動通知負責人的告警（失敗、結果不明、排程未執行／額度耗盡）；目前固定事件只有可監看紀錄，不是已啟用的通知。部署前必須讓 candidate 中的 trigger 隨 route 同時加入 `vercel.json`，以確保該 consumer 在 Vercel 不對外公開；未加入 schedule 前不得啟用 queue flag。未設定官方排程，也未在 `vercel.json` 宣告新 schedule，以免部署時自動建立。
 - 官方 [本機排程說明](https://vercel.com/docs/schedules/local-development) 指出本機不套用 Hobby jitter 與團隊額度。此機目前未找到 `vercel` 命令，尚未跑官方本機 scheduler；不能以模擬測試證明平台可用性或延遲。
