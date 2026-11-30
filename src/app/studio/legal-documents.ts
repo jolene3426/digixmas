@@ -242,15 +242,7 @@ export const legalDocuments = {
         "isListItem": false
       },
       {
-        "text": "2027 年 2 月 1 日，我們會刪除帳號 email 以外的所有個人資料和內容，包括日曆、信件文字、照片、照片說明、錄音、收件人名稱、顯示名稱、開禮進度和提醒紀錄。",
-        "startIndex": 1609,
-        "endIndex": 1693,
-        "tabId": "t.0",
-        "namedStyleType": "NORMAL_TEXT",
-        "isListItem": false
-      },
-      {
-        "text": "2027 年 2 月 1 日之後，我們會保留匿名的基本統計資料，例如登入人次和國家。帳號 email 則會另外保留，僅用於在取得你另行同意後，通知你未來的 DigiXmas 活動（依英國 GDPR、PECR 及台灣個人資料保護法，這類通知需另經你同意）。這筆 email 會保留到你要求刪除為止；你可以隨時退出通知，或寄信到 privacy@digi-xmas.com 要求我們刪除。",
+        "text": "我們會保留匿名的基本統計資料，例如登入人次和國家。帳號 email 則會另外保留，僅用於在取得你另行同意後，通知你未來的 DigiXmas 活動（依英國 GDPR、PECR 及台灣個人資料保護法，這類通知需另經你同意）。這筆 email 會保留到你要求刪除為止；你可以隨時退出通知，或寄信到 privacy@digi-xmas.com 要求我們刪除。",
         "startIndex": 1694,
         "endIndex": 1886,
         "tabId": "t.0",
@@ -564,15 +556,7 @@ export const legalDocuments = {
         "isListItem": false
       },
       {
-        "text": "On February 1, 2027 we will delete all personal information and content except account email addresses, including calendars, letter text, photos, photo captions, voice recordings, recipient names, display names, opening progress and reminder records.",
-        "startIndex": 7618,
-        "endIndex": 7868,
-        "tabId": "t.0",
-        "namedStyleType": "NORMAL_TEXT",
-        "isListItem": false
-      },
-      {
-        "text": "After February 1, 2027 we keep anonymous basic statistics, such as sign-in counts and countries. Account email addresses are retained separately, solely so we can notify you about future DigiXmas events after obtaining your separate opt-in consent (under UK GDPR and PECR, and Taiwan's Personal Data Protection Act, this kind of notification requires your consent). We keep this email until you ask us to delete it; you can opt out of these notifications at any time, or email privacy@digi-xmas.com to ask us to delete it.",
+        "text": "We keep anonymous basic statistics, such as sign-in counts and countries. Account email addresses are retained separately, solely so we can notify you about future DigiXmas events after obtaining your separate opt-in consent (under UK GDPR and PECR, and Taiwan's Personal Data Protection Act, this kind of notification requires your consent). We keep this email until you ask us to delete it; you can opt out of these notifications at any time, or email privacy@digi-xmas.com to ask us to delete it.",
         "startIndex": 7869,
         "endIndex": 8391,
         "tabId": "t.0",
@@ -712,7 +696,7 @@ export const legalDocuments = {
         "isListItem": false
       },
       {
-        "text": "DigiXmas 讓寄件人用 Google 登入，製作一份 3、7 或 12 格的數位聖誕倒數日曆，放入信件、照片、錄音和互動禮物，送出後把收件連結傳給朋友。收件人打開連結、用 Google 登入並按下「領取禮物」後，每天在自己的時區打開一格，並把飾品掛到聖誕樹上。",
+        "text": "DigiXmas 讓寄件人用 Google 登入，製作一份 7 格的數位聖誕倒數日曆，放入信件、照片、錄音和互動禮物，送出後把收件連結傳給朋友。收件人打開連結、用 Google 登入並按下「領取禮物」後，每天在自己的時區打開一格，並把飾品掛到聖誕樹上。",
         "startIndex": 213,
         "endIndex": 346,
         "tabId": "t.0",
@@ -928,7 +912,7 @@ export const legalDocuments = {
         "isListItem": false
       },
       {
-        "text": "所有日曆和禮物內容，包括信件文字、照片、照片說明、錄音、收件人名稱和開禮進度，以及顯示名稱，會在 2027 年 2 月 1 日刪除，刪除後無法復原。重要的內容請自行另外保存（例如下載分享圖）。帳號 email 會另外保留，用途和刪除方式詳見隱私權政策。你無法在網站上自行刪除日曆；如需提前刪除，請寄信到 privacy@digi-xmas.com。",
+        "text": "重要的內容請自行另外保存（例如下載分享圖）。帳號 email 會另外保留，用途和刪除方式詳見隱私權政策。你無法在網站上自行刪除日曆；如需刪除，請寄信到 privacy@digi-xmas.com。",
         "startIndex": 1365,
         "endIndex": 1539,
         "tabId": "t.0",
@@ -1010,14 +994,6 @@ export const legalDocuments = {
         "isListItem": false
       },
       {
-        "text": "Status: draft for Jolene's review, not published.",
-        "startIndex": 1983,
-        "endIndex": 2032,
-        "tabId": "t.0",
-        "namedStyleType": "NORMAL_TEXT",
-        "isListItem": false
-      },
-      {
         "text": "Effective date: December 1, 2026 Last updated: November 30, 2026",
         "startIndex": 2034,
         "endIndex": 2098,
@@ -1058,7 +1034,7 @@ export const legalDocuments = {
         "isListItem": false
       },
       {
-        "text": "DigiXmas lets a sender sign in with Google, make a digital Christmas countdown calendar with 3, 7 or 12 gifts (letters, photos, voice recordings and interactive gifts), and share the recipient link with a friend. The recipient opens the link, signs in with Google and taps \"Claim gift\", then opens one gift a day in their own time zone and hangs each ornament on their tree.",
+        "text": "DigiXmas lets a sender sign in with Google, make a digital Christmas countdown calendar with 7 gifts (letters, photos, voice recordings and interactive gifts), and share the recipient link with a friend. The recipient opens the link, signs in with Google and taps \"Claim gift\", then opens one gift a day in their own time zone and hangs each ornament on their tree.",
         "startIndex": 2451,
         "endIndex": 2825,
         "tabId": "t.0",
@@ -1274,7 +1250,7 @@ export const legalDocuments = {
         "isListItem": false
       },
       {
-        "text": "All calendars and gift content, including letter text, photos, captions, voice recordings, recipient names and opening progress, along with display names, will be deleted on February 1, 2027 and cannot be recovered. Please keep your own copies of anything important (for example, by downloading the share image). Account email addresses are kept separately; see the Privacy Policy for how they are used and how to ask us to delete them. You cannot delete a calendar yourself on the site; to request earlier deletion, email privacy@digi-xmas.com.",
+        "text": "Please keep your own copies of anything important (for example, by downloading the share image). Account email addresses are kept separately; see the Privacy Policy for how they are used and how to ask us to delete them. You cannot delete a calendar yourself on the site; to request deletion, email privacy@digi-xmas.com.",
         "startIndex": 5911,
         "endIndex": 6456,
         "tabId": "t.0",
@@ -1348,4 +1324,3 @@ export const legalDocuments = {
     ]
   }
 } as const;
-
