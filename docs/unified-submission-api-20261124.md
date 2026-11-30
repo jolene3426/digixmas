@@ -9,7 +9,7 @@
 
 送出成功會先提交日曆與確認信佇列，再於正式寄信條件完整且啟用時嘗試寄出確認信；寄信結果不改變已提交的送出結果。供應商呼叫逾時上限 15 秒，回應遺失時仍以同一代碼／內容重試或查詢狀態；Preview 不寄真信。此功能僅本機假供應商測試，排程與實際寄送尚未驗證。
 
-`GET /api/cron/reminders/scheduled` 是新增的受保護排程介面，需 `Authorization: Bearer <CRON_SECRET>`；未授權 401，資料庫未設定或寄信未就緒 503，執行錯誤 503。成功回 `{status:"complete"|"continuation-required"|"busy",processed,sent?,unknown?}`。此介面以 018 保存掃描進度，無需外部持有 cursor；`continuation-required` 需要排程之後再觸發，`busy` 表示已有其他執行中。原 `/api/cron/reminders?cursor=...` 保留。尚未設定觸發器或部署；此介面本身不保證準時送達。
+`GET /api/cron/reminders/scheduled` 是新增的受保護排程介面，需 `Authorization: Bearer <REMINDER_SCHEDULE_SECRET>`；此密鑰與其他維護端點使用的 `CRON_SECRET` 分開。未授權 401，資料庫未設定或寄信未就緒 503，執行錯誤 503。成功回 `{status:"complete"|"continuation-required"|"busy",processed,sent?,unknown?}`。此介面以 018 保存掃描進度，無需外部持有 cursor；`continuation-required` 需要排程之後再觸發，`busy` 表示已有其他執行中。原 `/api/cron/reminders?cursor=...` 保留。尚未設定觸發器或部署；此介面本身不保證準時送達。
 
 此文件描述本分支已實作的介面，供前後端對齊，不代表可以上線或已通過真實登入／雲端驗收。資料庫採用 `db/migrations/` 的 `digixmas` schema；`004`–`016` 僅在本機假資料測試。前端已在獨立工作樹接線並通過部分本機假資料測試，真雲端與整合部署尚未完成。
 
