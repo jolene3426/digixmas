@@ -49,7 +49,7 @@ export async function submitAttempt(attempt: Attempt, uploadFile: typeof upload 
     const gifts: Submission["gifts"] = [];
     for (const [index, gift] of attempt.gifts.entries()) {
       let content: Record<string, unknown> = { kind: gift.type };
-      if (gift.type === "letter") content = { kind: "letter", note: gift.text, signature: gift.signature };
+      if (gift.type === "letter") content = { kind: "letter", note: gift.text, signature: gift.signature, paper: gift.paper ?? 0 };
       if (gift.type === "photo") content = { kind: "photo", image: await mediaFor(attempt, index, gift.photo, "photo", uploadFile), caption: gift.caption ?? "", frame: gift.frame ?? 0 };
       if (gift.type === "bear") content = { kind: "bear", audio: await mediaFor(attempt, index, gift.audio, "audio", uploadFile) };
       if (gift.type === "ginger") content = { kind: "ginger", dough: gift.dough === "巧克力豆" ? "巧克力豆" : "原味" };

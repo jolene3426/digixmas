@@ -37,7 +37,7 @@ export default function SentProgress({ code, onBack }: { code: string; onBack: (
   const kind = day?.type;
   const gift: Gift | null = allowed && (kind === "letter" || kind === "photo" || kind === "bear" || kind === "snow" || kind === "ginger") ? {
     type: kind, text: day?.text ?? "", signature: typeof details.signature === "string" ? details.signature : "",
-    caption: typeof details.caption === "string" ? details.caption : "", frame: typeof details.frame === "number" ? details.frame : 0,
+    caption: typeof details.caption === "string" ? details.caption : "", frame: typeof details.frame === "number" ? details.frame : 0, paper: typeof details.paper === "number" ? details.paper : 0,
     dough: details.dough === "巧克力豆" ? "巧克力豆" : "原味", photo: kind === "photo" ? media : undefined, audio: kind === "bear" ? media : undefined,
   } : null;
   return <div className="prototype-screen"><header className="proto-header"><h1>{w("開禮進度", "Gift progress")}</h1><p>{data && w(`給 ${data.recipientName} 的禮物`, `Gift for ${data.recipientName}`)}</p></header><div className="proto-content">

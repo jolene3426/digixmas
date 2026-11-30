@@ -24,7 +24,7 @@ export function recipientCalendar(id: string, result: UnifiedRecipient, timezone
       const kind = day.unlocked && day.type && kinds.has(day.type) ? day.type as GiftContent["kind"] : "";
       const content: GiftContent | null = kind ? {
         kind, title: typeof details.legacyTitle === "string" ? details.legacyTitle : "", note: day.text ?? "", signature: typeof details.signature === "string" ? details.signature : "",
-        caption: typeof details.caption === "string" ? details.caption : "", frame: typeof details.frame === "number" ? details.frame : 0,
+        caption: typeof details.caption === "string" ? details.caption : "", frame: typeof details.frame === "number" ? details.frame : 0, paper: typeof details.paper === "number" ? details.paper : 0,
         dough: details.dough === "巧克力豆" ? "巧克力豆" : "原味", theme: "",
         image: kind === "photo" && day.mediaAvailable ? "available" : "", audio: kind === "bear" && day.mediaAvailable ? "available" : "",
       } : null;

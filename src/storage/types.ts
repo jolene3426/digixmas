@@ -17,6 +17,7 @@ export type GiftContent = {
   signature: string;
   caption: string;
   frame: number;
+  paper?: number;
   dough: "原味" | "巧克力豆";
   /** Public asset path or a gated media id. Gated media is never a plain URL. */
   image: string;
