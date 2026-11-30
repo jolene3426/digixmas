@@ -16,18 +16,18 @@ async page => {
  });
  await page.goto('http://127.0.0.1:4491/studio');
  await page.getByRole('button',{name:'新增日曆'}).click();
- await page.getByRole('button',{name:'＋ add a photo'}).click();
+ await page.getByRole('button',{name:'＋ 照片'}).click();
  await page.locator('input[type=file]').setInputFiles({name:'fake.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEUlEQVR4nGP8z4AATEhsPBwAM9EBBzDn4UwAAAAASUVORK5CYII=','base64')});
  await page.getByRole('heading',{name:'裁切照片（3:4）'}).waitFor();
  await page.getByRole('button',{name:'完成',exact:true}).click();
  await page.getByRole('button',{name:'完成',exact:true}).click();
- await page.getByRole('button',{name:'＋ add a gift'}).click();
+ await page.getByRole('button',{name:'＋ 小東西'}).click(); await page.getByRole('button',{name:'泰迪熊',exact:true}).click();
  await page.getByRole('button',{name:'REC'}).click();
  await page.getByRole('button',{name:'播放錄音'}).waitFor({timeout:15000});
  await page.getByRole('button',{name:'完成',exact:true}).click();
- for(let i=0;i<5;i++){await page.getByRole('button',{name:'＋ add a letter'}).click();await page.getByLabel('信件內容（最多 250 字元）').fill(`假信件 ${i+1}`);await page.getByRole('button',{name:'預覽信件'}).click();await page.getByRole('button',{name:'完成',exact:true}).click();}
+ for(let i=0;i<5;i++){await page.getByRole('button',{name:'＋ 信件'}).click();await page.getByLabel('信件內容（最多 250 字元）').fill(`假信件 ${i+1}`);await page.getByRole('button',{name:'預覽信件'}).click();await page.getByRole('button',{name:'完成',exact:true}).click();}
  await page.getByText('7 / 7').waitFor();
- await page.getByRole('button',{name:'下一步安排順序'}).click();await page.getByRole('button',{name:'預覽日曆與聖誕樹'}).click();await page.getByLabel('收件人名字（必填）').fill('Bob 假資料');
+ await page.getByRole('button',{name:'下一步：調整送禮順序'}).click();await page.getByRole('button',{name:'預覽日曆與聖誕樹'}).click();await page.getByLabel('收件人名字（必填）').fill('Bob 假資料');
  page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'確認送出'}).click();
  await page.getByText('送出結果尚未確認。請重試，或在工作台查看送出狀態。').waitFor();
  await page.getByRole('button',{name:'重試這次送出'}).click();

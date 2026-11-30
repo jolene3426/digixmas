@@ -12,7 +12,7 @@ async page => {
  await page.request.post('http://127.0.0.1:4495/api/profile',{data:{name:'Timing Test'}});
  await page.goto('http://127.0.0.1:4495/studio');
  await page.getByRole('button',{name:'新增日曆'}).click();
- await page.getByRole('button',{name:'＋ add a gift'}).click();
+ await page.getByRole('button',{name:'＋ 小東西'}).click(); await page.getByRole('button',{name:'泰迪熊',exact:true}).click();
  const results=[];
  for(let i=0;i<3;i++){
   await page.getByRole('button',{name:i===0?'REC':'重新錄音'}).click();

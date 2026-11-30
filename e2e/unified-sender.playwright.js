@@ -20,8 +20,8 @@ async page => {
  const name=page.getByLabel('你的名字');
  if(await name.isVisible()){await name.fill('Alice 測試');await page.getByRole('button',{name:'儲存名字'}).click();}
  await page.getByRole('button',{name:'新增日曆'}).click();
- for(let i=0;i<7;i++){await page.getByRole('button',{name:'＋ add a letter'}).click();await page.getByLabel('信件內容（最多 250 字元）').fill(`假信件 ${i+1}`);await page.getByRole('button',{name:'預覽信件'}).click();await page.getByRole('button',{name:'完成',exact:true}).click();}
- await page.getByRole('button',{name:'下一步安排順序'}).click();
+ for(let i=0;i<7;i++){await page.getByRole('button',{name:'＋ 信件'}).click();await page.getByLabel('信件內容（最多 250 字元）').fill(`假信件 ${i+1}`);await page.getByRole('button',{name:'預覽信件'}).click();await page.getByRole('button',{name:'完成',exact:true}).click();}
+ await page.getByRole('button',{name:'下一步：調整送禮順序'}).click();
  await page.getByRole('button',{name:'預覽日曆與聖誕樹'}).click();
  await page.getByLabel('收件人名字（必填）').fill(bobName);
  page.once('dialog',dialog=>dialog.accept());
