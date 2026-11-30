@@ -25,7 +25,7 @@ const fakeUpload = async (_path, blob, options) => {
 };
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEUlEQVR4nGP8z4AATEhsPBwAM9EBBzDn4UwAAAAASUVORK5CYII=';
 const wav = Buffer.alloc(8044);wav.write('RIFF',0);wav.writeUInt32LE(8036,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(8000,24);wav.writeUInt32LE(8000,28);wav.writeUInt16LE(1,32);wav.writeUInt16LE(8,34);wav.write('data',36);wav.writeUInt32LE(8000,40);
-const gifts=[{type:'photo',text:'',signature:'',photo:`data:image/png;base64,${png}`},{type:'bear',text:'',signature:'',audio:`data:audio/wav;base64,${wav.toString('base64')}`},...Array.from({length:5},()=>({type:'letter',text:'假信件',signature:''}))];
+const gifts=[{type:'photo',text:'',signature:'',frame:3,photo:`data:image/png;base64,${png}`},{type:'bear',text:'',signature:'',audio:`data:audio/wav;base64,${wav.toString('base64')}`},...Array.from({length:5},()=>({type:'letter',text:'假信件',signature:'',paper:2}))];
 const attempt=newAttempt(gifts,'假收件者');
 await assert.rejects(submitAttempt(attempt,fakeUpload),/simulated lost upload response/);
 const firstMediaId=attempt.media.get(0).id;
@@ -37,6 +37,8 @@ const url=await submitAttempt(attempt,fakeUpload);
 assert.equal(new URL(url).pathname,`/gift/${attempt.code}`);
 assert.equal(finalPosts,2,'retry must use the same frozen payload');
 assert.equal(submitted[0],submitted[1],'retry payload must be identical');
+assert.equal(JSON.parse(submitted[0]).gifts[0].content.frame,3);
+assert.equal(JSON.parse(submitted[0]).gifts[2].content.paper,2);
 const dashboard=await (await globalThis.fetch('/api/dashboard?timezone=Asia%2FTaipei')).json();
 assert.equal(dashboard.sent.filter(item=>item.id===attempt.code).length,1);
 const already=await closeAttempt(attempt);assert.equal(already,'succeeded');

@@ -47,7 +47,7 @@ async page => {
  await page.getByRole('button',{name:'2026-12-19 可開啟'}).click();
  await page.waitForFunction(()=>{const e=document.querySelector('img.photo-image');return e&&e.complete&&e.naturalWidth>0});
  await page.getByRole('button',{name:'前往聖誕樹'}).click();await page.getByRole('button',{name:'將禮物掛到對應日期'}).click();
- await page.getByText('這份禮物已掛上聖誕樹。').waitFor();await page.reload();await page.getByRole('button',{name:'2026-12-19 已掛上'}).waitFor();
+ await page.getByText('這份禮物已掛上聖誕樹。').waitFor();await page.reload();await page.getByRole('button',{name:'進入禮物日曆'}).click();await page.getByRole('button',{name:'2026-12-19 已掛上'}).waitFor();
  await page.getByRole('button',{name:'2026-12-20 可開啟'}).click();await page.waitForFunction(()=>{const a=document.querySelector('audio');return a&&a.readyState>=2&&a.loop});
  await page.evaluate(()=>{document.body.dataset.dxTestResult='passed';});
  return 'PASS fake microphone, photo, seven gifts, lost response retry, sharing, recipient photo/audio, hang and reload';
