@@ -14,6 +14,7 @@ async page => {
  await page.getByText('We cannot confirm the account status right now. Please try again later.').waitFor();
  if(calls)throw Error('preview, blocked or unknown action called recipient');
  mode='enter';await page.goto('http://127.0.0.1:4520/gift/abcdefghijk2');
+ await page.getByRole('button',{name:'Open gift calendar'}).click();
  await page.getByText('Email reminders',{exact:true}).waitFor();await page.getByRole('button',{name:'切換語言 / Change language'}).click();await page.getByText('電子郵件提醒',{exact:true}).waitFor();await page.getByRole('button',{name:'切換語言 / Change language'}).click();
  await page.getByRole('checkbox',{name:'Email reminders'}).click();
  await page.getByRole('heading',{name:'Email reminders'}).waitFor();

@@ -19,7 +19,7 @@ async page => {
  await page.getByRole('button',{name:'2026-12-19 Opened'}).click();
  await page.getByRole('heading',{name:'Gift for 2026-12-19'}).waitFor();
  await page.getByRole('button',{name:'Share',exact:true}).click();
- await page.getByText('Download the image to share it. It does not include the gift contents.').waitFor();
+ await page.getByText('The image shows the gift or tree above. Review it before sharing.').waitFor();
  await page.getByRole('button',{name:'Close',exact:true}).click();
  await page.getByRole('button',{name:'Go to the tree'}).click();
  await page.getByRole('heading',{name:'Hang your gift on the tree'}).waitFor();
