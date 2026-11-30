@@ -35,3 +35,7 @@ Google OAuth 使用正式 NextAuth Google provider；需隔離預覽站實際網
 ## 照片與錄音保存提示
 
 本機隔離服務埠 4530 啟動後，以 Playwright CLI 執行 `e2e/media-retention-notice.playwright.js`。測試以假登入與模擬 API 檢查照片、錄音編輯頁的中英文刪除日期提示，以及信件頁不出現該提示；不驗證後端排程、儲存服務或備份的實際刪除。
+
+## 郵件連結開格標記
+
+固定版本的本機隔離服務啟動於 4531 後，用 Playwright CLI 執行 `e2e/email-open-marker.playwright.js`。此測試使用模擬 API 和模擬 Google 回呼，檢查 `from=email` 在開格時送出 `fromEmail: true`、其他標記及工作台路徑不帶該欄位、掛樹不帶標記，以及登入／切換帳號的回呼保留查詢字串。真實 Google、寄信、帳號權限和實際資料庫紀錄另需獨立驗證；標記不表示使用者因郵件而開禮。

@@ -164,7 +164,7 @@ function GiftReceiverContent({ token, calendarId, environment }: Props) {
     if (action === "opened") setMediaUrl("");
     setBusy(true);
     try {
-      const response = await fetch("/api/gift/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: calendar.id, day: id, action: action === "hanging" ? "hang" : "open", timezone: zone() }) });
+      const response = await fetch("/api/gift/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: calendar.id, day: id, action: action === "hanging" ? "hang" : "open", timezone: zone(), ...(action === "opened" && token && new URLSearchParams(window.location.search).get("from") === "email" ? { fromEmail: true } : {}) }) });
       const result = await response.json();
       if (!response.ok || !result.ok) throw new Error("無法儲存進度，請再試一次。");
       const refreshed = await fetch("/api/gift/recipient", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: calendar.id, timezone: zone() }) });
