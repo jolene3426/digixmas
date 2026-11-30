@@ -43,3 +43,7 @@ Google OAuth 使用正式 NextAuth Google provider；需隔離預覽站實際網
 ## 直式分享圖與 QR
 
 以隔離測試服務 4540 執行 `e2e/share-qr-portrait.playwright.js`，模擬已開啟禮物，檢查禮物及樹的分享預覽與下載，輸出為 1080×1920。執行 `node --experimental-strip-types --test tests/qr-encode.test.mjs` 驗證 QR 內容及編碼。實際輸出圖另以 OpenCV QRCodeDetector 解碼為 `https://digi-xmas.com`；這不是手機相機或社群平台分享測試。QR 不含私人禮物識別碼；分享圖本身直接顯示使用者選取的已開禮物或樹，畫面提供預覽。
+
+## 寄件人查看開禮進度
+
+以本機隔離服務 4550 執行 `e2e/sender-progress.playwright.js`，模擬工作台與 sent API，檢查已開啟禮物可查看、未開與未解鎖內容不可進入、只為選中的已授權媒體請求短效連結，以及英文和錯誤畫面。此 UI 測試以模擬 API 回應，後端的帳號、日期及媒體授權仍須獨立驗證；真 Google、真私人媒體、過期及真機未涵蓋。
