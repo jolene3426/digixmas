@@ -123,6 +123,14 @@ test('one registered submission commits seven gifts once and rejects other owner
   assert.ok(attempts.every(result => result.status === 201 && result.giftCode === code));
   assert.equal((await finalizeSubmission(client, 'bob@example.test', payload, 'local-key')).status, 404);
   assert.equal((await finalizeSubmission(client, 'alice@example.test', { ...payload, recipientName: 'Changed' }, 'local-key')).status, 409);
+  const styledCode = 'abcdefghijk9';
+  await registerSubmission(client, 'alice@example.test', styledCode);
+  const styled = structuredClone(payload); styled.idempotencyKey = styledCode; styled.gifts[0].content.paper = 3;
+  assert.equal((await finalizeSubmission(client, 'alice@example.test', styled, 'local-key')).status, 201);
+  assert.equal((await finalizeSubmission(client, 'alice@example.test', styled, 'local-key')).status, 201);
+  assert.equal((await db.query('SELECT details FROM digixmas.gift_content WHERE gift_code=$1 AND day=1',[styledCode])).rows[0].details.paper, 3);
+  styled.gifts[0].content.paper = 2;
+  assert.equal((await finalizeSubmission(client, 'alice@example.test', styled, 'local-key')).status, 409);
   assert.equal((await readSubmission(client, 'alice@example.test', code)).status, 'succeeded');
   assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.gifts WHERE gift_code=$1', [code])).rows[0].n, 1);
   assert.equal((await db.query("SELECT count(*)::int AS n FROM digixmas.reminder_outbox WHERE gift_code=$1 AND kind='sender_done'", [code])).rows[0].n, 1);

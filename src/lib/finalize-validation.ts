@@ -1,6 +1,6 @@
 import { isValidTimeZone } from "./progress";
 
-export type GiftContent = { kind: "" | "letter" | "photo" | "bear" | "snow" | "ginger"; title: string; note: string; signature: string; caption: string; frame: number; dough: "原味" | "巧克力豆"; image: string; audio: string; theme: string };
+export type GiftContent = { kind: "" | "letter" | "photo" | "bear" | "snow" | "ginger"; title: string; note: string; signature: string; caption: string; frame: number; paper?: number; dough: "原味" | "巧克力豆"; image: string; audio: string; theme: string };
 
 export type FinalizeIssue = { giftId: number | null; field: string; code: string };
 export type FinalizeGift = { id: number; date: string; content: GiftContent };
@@ -46,7 +46,7 @@ export function validateFinalize(input: unknown): FinalizeValidation {
     const c = raw.content;
     const kind = typeof c.kind === "string" ? c.kind : "";
     const allowed: Record<string, string[]> = {
-      letter: ["kind", "note", "signature", "theme"],
+      letter: ["kind", "note", "signature", "paper", "theme"],
       photo: ["kind", "image", "caption", "frame", "theme"],
       bear: ["kind", "audio", "theme"],
       snow: ["kind", "theme"],
@@ -71,8 +71,10 @@ export function validateFinalize(input: unknown): FinalizeValidation {
     if (kind === "bear" && audio && !MEDIA_ID.test(audio)) issue(id, "audio", "invalid");
     const frame = kind === "photo" ? (c.frame === undefined ? 0 : c.frame) : 0;
     if (!Number.isInteger(frame) || (frame as number) < 0 || (frame as number) > 3) issue(id, "frame", "invalid");
+    const paper = kind === "letter" ? c.paper : undefined;
+    if (paper !== undefined && (!Number.isInteger(paper) || (paper as number) < 0 || (paper as number) > 3)) issue(id, "paper", "invalid");
     if (kind === "ginger" && c.dough !== "原味" && c.dough !== "巧克力豆") issue(id, "dough", "invalid");
-    gifts.push({ id, date, content: { kind: kind as GiftContent["kind"], title: "", note, signature, caption, frame: typeof frame === "number" ? frame : 0, dough: c.dough === "巧克力豆" ? "巧克力豆" : "原味", image, audio, theme } });
+    gifts.push({ id, date, content: { kind: kind as GiftContent["kind"], title: "", note, signature, caption, frame: typeof frame === "number" ? frame : 0, dough: c.dough === "巧克力豆" ? "巧克力豆" : "原味", image, audio, theme, ...(typeof paper === "number" ? { paper } : {}) } });
   }
   if (issues.length) return { ok: false, issues };
   return { ok: true, value: { idempotencyKey: key.toLowerCase(), timezone, recipientName, gifts: gifts.sort((a, b) => a.id - b.id) } };

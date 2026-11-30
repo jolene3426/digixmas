@@ -47,8 +47,10 @@
 
 `POST /api/gift/finalize` 傳 `{idempotencyKey,timezone,recipientName,gifts}`。`timezone` 必須是有效 IANA 時區；`gifts` 恰好七格，`id` 為 1–7、日期依序為 `2026-12-19` 至 `2026-12-25`。每格 `{id,date,content}`：
 
-- 信：`{kind:"letter",note,signature?,theme?}`，note 必填、最多 250 字元。
-- 照片：`{kind:"photo",image,caption?,frame?,theme?}`；錄音熊：`{kind:"bear",audio,theme?}`。媒體識別碼為 16–128 個英數、底線或連字號；同一筆送出的媒體必須先標為 ready，否則回 503 `media-not-ready`。此路徑僅完成本機測試，不能接入真實內容。
+- 信：`{kind:"letter",note,signature?,paper?,theme?}`，note 必填、最多 250 字元；`paper` 可省略或為整數 0–3，省略時畫面使用 0。已儲存的舊資料可能沒有 `details.paper`，讀取時亦應使用 0。
+- 照片：`{kind:"photo",image,caption?,frame?,theme?}`，`frame` 可省略或為整數 0–3，省略或舊資料沒有欄位時畫面使用 0；錄音熊：`{kind:"bear",audio,theme?}`。媒體識別碼為 16–128 個英數、底線或連字號；同一筆送出的媒體必須先標為 ready，否則回 503 `media-not-ready`。此路徑僅完成本機測試，不能接入真實內容。
+
+信紙 `paper` 與照片 `frame` 儲存於禮物的 `details`，依既有權限與日期規則由 recipient／sent 回傳。送出重試須使用相同欄位及值：省略 `paper` 與明確傳 `paper:0` 在重試識別上屬不同請求，避免改變既有已提交請求的指紋。
 - 雪花：`{kind:"snow",theme?}`；薑餅：`{kind:"ginger",dough,theme?}`，dough 為 `原味` 或 `巧克力豆`。
 
 成功回 201 `{calendarId,publicKey,shareUrl}`；同一代碼及相同正規化內容重試仍回 201，不重複建立。已成功後內容不同回 409 `idempotency-conflict`；未登記或非本人回 404；確定過期回 422 `submission-expired`，本人已封閉的登記回 422 `submission-closed`。格式錯誤回 400 `invalid-body` 與 `issues: [{giftId,field,code}]`，**此回應不封閉代碼，不能單憑它認定之前在途的請求不會成功**。未知結果時保留原代碼，先查詢、或在同一頁以相同內容重試；只有確認 failed 終態才能另行建立代碼。伺服器錯誤和斷線均是結果未知。
