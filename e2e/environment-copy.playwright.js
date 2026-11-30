@@ -4,6 +4,8 @@ async page => {
  await page.setViewportSize({width:390,height:844});
  await page.request.post('http://127.0.0.1:4510/api/test/login',{data:{user:'alice'}});
  await page.route('**/api/profile',r=>r.fulfill({json:{name:'假帳號'}}));
+ // The recipient page resolves the link through /api/invites before loading the calendar.
+ await page.route('**/api/invites',r=>r.fulfill({json:{action:'enter',calendarId:'abcdefghijk2',timezone:'Asia/Taipei'}}));
  await page.route('**/api/dashboard?**',r=>r.fulfill({json:{sent:[{id:'abcdefghijk2',status:'shared',recipientName:'假收件人',shareKey:'abcdefghijk2'}],received:[]}}));
  await page.route('**/api/gift/submissions?**',r=>r.fulfill({json:{submissions:[],nextCursor:null}}));
  await page.route('**/api/invites',r=>r.fulfill({json:{action:'enter',calendarId:'abcdefghijk2'}}));
@@ -19,8 +21,10 @@ async page => {
  await page.getByRole('button',{name:'切換語言 / Change language'}).click();
  await page.getByText(mode==='production'?'Share this link with the recipient.':mode==='preview'?'This link belongs to the isolated test site; submitted data is stored in the test cloud. Do not use personal data.':'This is a test environment link; submitted data is stored in the current test environment. Do not use personal data.',{exact:true}).waitFor();
  await page.goto('http://127.0.0.1:4510/received/abcdefghijk2');
- await page.getByRole('heading',{name:'給 假收件人 的禮物'}).waitFor();
- const testBanner=await page.getByText(mode==='preview'?'隔離測試站 · 請僅使用假資料':'本機測試 · 請僅使用假資料').count();
+ // English was chosen on the dashboard; the choice persists across navigation.
+ await page.getByRole('heading',{name:'A gift for 假收件人'}).waitFor();
+ const testBanner=await page.getByText(mode==='preview'?'Isolated preview · Use sample data only':'Local test · Use sample data only').count();
+ if(mode==='production' && await page.getByText(/test|sample data|測試|假資料/i).count()) throw Error('Production recipient has test wording');
  if((mode==='production' && testBanner)||(mode!=='production' && !testBanner)) throw Error('Incorrect recipient environment banner');
  return `PASS ${mode}: dashboard, share, language, recipient`;
 }

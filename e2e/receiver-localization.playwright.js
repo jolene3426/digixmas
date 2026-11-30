@@ -29,8 +29,10 @@ async page => {
  await page.getByText('這個連結無法使用。').waitFor();await page.getByRole('button',{name:'切換語言 / Change language'}).click();
  await page.getByText('This link cannot be used.').waitFor();
  scenario='login';await page.goto('http://127.0.0.1:4520/gift/abcdefghijk2');
- await page.getByText('請先使用 Google 登入。按下領取禮物後才會永久綁定帳號。').waitFor();
- await page.getByRole('button',{name:'切換語言 / Change language'}).click();
+ // English chosen on the previous page persists across navigation.
  await page.getByText('Sign in with Google. Your account is permanently linked only when you claim the gift.').waitFor();
- return 'PASS local: claim gating, zh/en switching, locked day, share, tree, invalid link and sign-in';
+ await page.reload();await page.getByText('Sign in with Google. Your account is permanently linked only when you claim the gift.').waitFor();
+ await page.getByRole('button',{name:'切換語言 / Change language'}).click();
+ await page.getByText('請先使用 Google 登入。按下領取禮物後才會永久綁定帳號。').waitFor();
+ return 'PASS local: claim gating, zh/en switching, persisted language, locked day, share, tree, invalid link and sign-in';
 }
