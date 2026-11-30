@@ -15,10 +15,10 @@ export function recipientReminder({ now, timeZone, consent, openedDays, startSen
   if (!consent || !/^2026-12-(19|2[0-5])$/.test(date)) return null;
   const day = Number(date.slice(-2));
   const opened = new Set(openedDays);
-  if (day === 19) return minute >= 1110 && !startSent && !opened.has(19) ? 'start' : null;
-  if (day === 25 && !opened.has(25)) return minute >= 1110 && !finalSent ? 'final' : null;
+  if (day === 19) return minute >= 1050 && !startSent && !opened.has(19) ? 'start' : null;
+  if (day === 25 && !opened.has(25)) return minute >= 1050 && !finalSent ? 'final' : null;
   if (day === 25 && finalSent) return null;
-  return minute >= 1110 && catchupCount < 2 && !opened.has(day - 1) ? 'catchup' : null;
+  return minute >= 1050 && catchupCount < 2 && !opened.has(day - 1) ? 'catchup' : null;
 }
 
 /** One sender reminder when the calendar is still unbound on Dec 21. */

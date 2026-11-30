@@ -5,24 +5,24 @@ import { recipientReminder, senderReminderDue } from '../src/lib/reminder-rules.
 const state = { timeZone: 'Asia/Shanghai', consent: true, openedDays: [], startSent: false, finalSent: false, catchupCount: 0, catchupMinute: null };
 const at = time => new Date(`2026-12-${time}+08:00`);
 
-test('start reminder needs consent, unopened day 19 and local 18:30', () => {
-  assert.equal(recipientReminder({...state, now: at('19T18:29:00')}), null);
-  assert.equal(recipientReminder({...state, now: at('19T18:30:00')}), 'start');
+test('start reminder needs consent, unopened day 19 and local 17:30', () => {
+  assert.equal(recipientReminder({...state, now: at('19T17:29:00')}), null);
+  assert.equal(recipientReminder({...state, now: at('19T17:30:00')}), 'start');
   assert.equal(recipientReminder({...state, now: at('19T19:00:00'), openedDays: [19]}), null);
   assert.equal(recipientReminder({...state, now: at('19T19:00:00'), consent: false}), null);
   assert.equal(recipientReminder({...state, now: at('19T19:00:00'), startSent: true}), null);
 });
 
-test('general reminders are at local 18:30 and limited to two', () => {
-  assert.equal(recipientReminder({...state, now: at('22T18:29:00')}), null);
-  assert.equal(recipientReminder({...state, now: at('22T18:30:00')}), 'catchup');
+test('general reminders are at local 17:30 and limited to two', () => {
+  assert.equal(recipientReminder({...state, now: at('22T17:29:00')}), null);
+  assert.equal(recipientReminder({...state, now: at('22T17:30:00')}), 'catchup');
   assert.equal(recipientReminder({...state, now: at('22T19:00:00'), catchupCount: 2}), null);
   assert.equal(recipientReminder({...state, now: at('22T19:00:00'), openedDays: [21]}), null);
 });
 
 test('final reminder has the reserved slot and prevents duplicate same-day reminders', () => {
-  assert.equal(recipientReminder({...state, now: at('25T18:29:00'), catchupMinute: 600}), null);
-  assert.equal(recipientReminder({...state, now: at('25T18:30:00'), catchupMinute: 600, catchupCount: 2}), 'final');
+  assert.equal(recipientReminder({...state, now: at('25T17:29:00'), catchupMinute: 600}), null);
+  assert.equal(recipientReminder({...state, now: at('25T17:30:00'), catchupMinute: 600, catchupCount: 2}), 'final');
   assert.equal(recipientReminder({...state, now: at('25T19:00:00'), catchupMinute: 600, finalSent: true}), null);
   assert.equal(recipientReminder({...state, now: at('25T19:00:00'), catchupMinute: 600, openedDays: [25]}), 'catchup');
 });

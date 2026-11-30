@@ -17,10 +17,14 @@ test('dispatch rechecks consent and opening, prevents duplicates and keeps uncer
   const calls = [];
   const provider = async reminder => { calls.push(reminder); };
   assert.equal(await queueDueReminders(client, code, now('19')), 1);
+  assert.equal(await dispatchReminder(client, code, 'start', 1, new Date('2026-12-19T09:29:00Z'), provider), 'missing');
   await db.query('UPDATE digixmas.recipient_settings SET email_consent=false WHERE gift_code=$1', [code]);
   assert.equal(await dispatchReminder(client, code, 'start', 1, now('19'), provider), 'cancelled');
   assert.equal(calls.length, 0);
   await db.query('UPDATE digixmas.recipient_settings SET email_consent=true WHERE gift_code=$1', [code]);
+  await db.query("UPDATE digixmas.reminder_outbox SET status='queued' WHERE gift_code=$1 AND kind='start'", [code]);
+  assert.equal(await dispatchReminder(client, code, 'start', 1, new Date('2026-12-19T09:30:00Z'), provider), 'sent');
+  calls.length = 0;
   assert.equal(await queueDueReminders(client, code, now('20')), 1);
   await db.query('INSERT INTO digixmas.opens (gift_code,day,opened_date) VALUES ($1,1,current_date)', [code]);
   assert.equal(await dispatchReminder(client, code, 'catchup', 2, now('20'), provider), 'cancelled');
@@ -35,6 +39,11 @@ test('dispatch rechecks consent and opening, prevents duplicates and keeps uncer
   assert.equal(await dispatchReminder(client, code, 'final', 7, now('25'), async () => { throw new Error('simulated timeout'); }), 'unknown');
   assert.equal(await dispatchReminder(client, code, 'final', 7, now('25'), provider), 'missing');
   assert.equal((await db.query("SELECT status FROM digixmas.reminder_outbox WHERE gift_code=$1 AND kind='final'", [code])).rows[0].status, 'unknown');
+  const senderCode = 'abcdefghijk3';
+  await db.query("INSERT INTO digixmas.gifts (gift_code,sender_email,completed_at,sender_timezone,sender_reminders_enabled) VALUES ($1,'sender@example.test',now(),'Asia/Taipei',true)", [senderCode]);
+  await db.query("INSERT INTO digixmas.reminder_outbox (gift_code,kind,day,status) VALUES ($1,'sender_unbound',0,'queued')", [senderCode]);
+  assert.equal(await dispatchReminder(client, senderCode, 'sender_unbound', 0, new Date('2026-12-21T10:29:00Z'), provider), 'missing');
+  assert.equal(await dispatchReminder(client, senderCode, 'sender_unbound', 0, new Date('2026-12-21T10:30:00Z'), provider), 'sent');
 });
 
 test('mail adapter passes a stable idempotency key to a fake provider only', async () => {
