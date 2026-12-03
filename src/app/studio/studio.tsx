@@ -1,23 +1,31 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Controls, useWords } from "./controls";
 import type { DisplayEnvironment } from "@/lib/display-environment";
+import WorkshopDashboard, { type DashboardData } from "./workshop-dashboard";
 import { DragHandle } from "./drag-handle";
 import { closeAttempt, newAttempt, submitAttempt, type Attempt } from "./unified-submission";
 import { GiftArt, GiftEditor, labels, emptyGift, type Gift, type Kind } from "./gifts";
 function shuffle<T>(items: T[]): T[] { const next = [...items]; for (let i = next.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [next[i], next[j]] = [next[j], next[i]]; } return next; }
 
-export default function Studio({ account, signedIn, environment }: { account: ReactNode; signedIn: boolean; environment: DisplayEnvironment }) { return <Controls><StudioContent account={account} signedIn={signedIn} environment={environment}/></Controls>; }
+type StudioProps = {
+  accountEmail?: string | null;
+  signOutControl?: ReactNode;
+  signedIn: boolean;
+  environment: DisplayEnvironment;
+};
 
-function StudioContent({ account, signedIn, environment }: { account: ReactNode; signedIn: boolean; environment: DisplayEnvironment }) {
+export default function Studio(props: StudioProps) {
+  return <Controls workshopIcons><StudioContent {...props} /></Controls>;
+}
+
+function StudioContent({ accountEmail, signOutControl, signedIn, environment }: StudioProps) {
   const { w, lang } = useWords();
   const names = lang === "zh" ? labels : { letter:"Letter", photo:"Photo", bear:"Teddy bear", snow:"Snow globe", ginger:"Gingerbread" };
-  const [step, setStep] = useState<"home" | "dashboard" | "edit" | "order" | "preview" | "share">(signedIn ? "dashboard" : "home");
+  const [step, setStep] = useState<"dashboard" | "edit" | "order" | "preview" | "share">("dashboard");
   const [gifts, setGifts] = useState<(Gift | null)[]>(Array(7).fill(null));
-  const [loginOpen, setLoginOpen] = useState(false);
-  const [doorOpen, setDoorOpen] = useState(false);
   const [inviteInput, setInviteInput] = useState("");
   const [inviteError, setInviteError] = useState("");
   const [trinketOpen, setTrinketOpen] = useState(false);
@@ -29,7 +37,7 @@ function StudioContent({ account, signedIn, environment }: { account: ReactNode;
   const [recipient, setRecipient] = useState("");
   const [view, setView] = useState<"calendar" | "tree">("calendar");
   const [url, setUrl] = useState(""); const [error, setError] = useState("");
-  const [dashboard, setDashboard] = useState<{ sent: Array<{ id: string; status: string; recipientName: string; shareKey: string }>; received: Array<{ id: string; recipientName: string; todayUnopened: boolean }> } | null>(null);
+  const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [dashboardError, setDashboardError] = useState("");
   const [submissions, setSubmissions] = useState<Array<{ idempotencyKey: string; status: string; createdAt: string }>>([]);
   const [submissionsError, setSubmissionsError] = useState("");
@@ -144,9 +152,52 @@ function StudioContent({ account, signedIn, environment }: { account: ReactNode;
     } catch { setError(w("送出狀態尚未確認，請稍後再試。", "The result is not confirmed. Please try again.")); }
     finally { sendLock.current = false; setSending(false); }
   }
-  return <main className="studio v14-sender" data-lang={lang}><div className="studio-inner">{environment !== "production" && <p className="demo-label">{environment === "preview" ? w("隔離測試站 · 請僅使用假資料", "Isolated preview · Use sample data only") : w("本機測試 · 請僅使用假資料", "Local test · Use sample data only")}</p>}
-    {step === "home" && <div className="prototype-screen home-screen"><header className="proto-header"><h1>DigiXmas</h1><p>{w("用 7 份數位小禮物，給你愛的人做聖誕倒數日曆！", "Make a Christmas countdown calendar with seven little digital gifts!")}</p></header><div className="proto-content"><button className="home-hero" onClick={()=>{setDoorOpen(true);window.setTimeout(()=>{setDoorOpen(false);if(signedIn)setStep("dashboard");else setLoginOpen(true)},650)}} aria-label={w("開始製作", "Start creating")}><img src={doorOpen ? "/v14/house-door-open.png" : "/v14/house-closed.png"} alt=""/><span>{w("敲一下門！", "Tap to knock!")}</span></button><div className="home-small">{[w("做禮物", "Make"),w("送出去", "Send"),w("拆開、掛到樹上", "Open and decorate")].map((label,i)=><div key={label}><div className="small-placeholder">Step {i+1} artwork</div><span>{label}</span></div>)}</div></div>{loginOpen && <div className="overlay"><section className="dialog login-dialog" role="dialog" aria-modal="true" aria-labelledby="login-title"><button className="modal-close" onClick={()=>setLoginOpen(false)} aria-label={w("關閉", "Close")}>×</button><h2 id="login-title">Who&apos;s there?</h2>{account}</section></div>}</div>}
-    {step === "dashboard" && <div className="prototype-screen dashboard-screen"><button className="back-circle" onClick={()=>setStep("home")} aria-label={w("返回起始頁", "Back to start")}><span aria-hidden="true">←</span><span>{w("返回", "Back")}</span></button><header className="proto-header"><h1>{profileName ? w(`${profileName}的聖誕工作坊`, `${profileName}’s Christmas workshop`) : w("聖誕工作坊", "Christmas workshop")}</h1></header><div className="proto-content">{signedIn && <details className="account-settings"><summary>{w("帳號", "Account")}</summary>{account}</details>}{signedIn && profileLoaded && !profileName && <div><label htmlFor="profile-name">{w("你的名字", "Your name")}</label><input id="profile-name" maxLength={80} value={nameInput} onChange={event=>setNameInput(event.target.value)}/><button onClick={()=>void saveProfile()}>{w("儲存名字", "Save name")}</button></div>}{profileError && <p role="alert">{profileError}</p>}{submissionsError && <p role="alert">{submissionsError}</p>}{submissions.map(item=><p key={item.idempotencyKey} role="status">{new Date(item.createdAt).toLocaleString()} · {item.idempotencyKey} · {item.status === "succeeded" ? w("送出成功，請在下方查看禮物", "Sent. Find your gift below.") : item.status === "failed" ? w("這次送出未完成", "This attempt did not complete.") : w("送出狀態尚未確認", "Sending status is not confirmed.")}</p>)}<h2>{w("我做的日曆", "Calendars I made")}</h2><button className="work-add" disabled={signedIn && !profileName} onClick={openEditor} aria-label={w("新增日曆", "New calendar")}><span>＋</span><small>{w("做一個新日曆", "Create a calendar")}</small></button>{dashboardError && <p role="status">{dashboardError}</p>}{dashboard?.sent.filter(item=>item.status === "shared").map(item=><div key={item.id} className="dashboard-gift"><span>{item.recipientName || w("未完成的日曆", "Unfinished calendar")}</span>{item.status === "shared" && item.shareKey && <button className="secondary" onClick={()=>{setUrl(new URL(`/gift/${encodeURIComponent(item.shareKey)}`, window.location.origin).toString());setStep("share")}}>{w("查看分享連結", "View share link")}</button>}</div>)}<h2>{w("我收到的日曆", "Calendars I received")}</h2>{dashboard?.received.length === 0 && <p className="dashboard-empty">{w("還沒有收到日曆", "No calendars received yet")}</p>}{dashboard?.received.map(item=><a key={item.id} className={`dashboard-received${item.todayUnopened ? " is-glowing" : ""}`} href={`/received/${encodeURIComponent(item.id)}`}>{w("給", "For")} {item.recipientName} {item.todayUnopened && <span>{w("今天有禮物可以打開", "A gift is ready today")}</span>}</a>)}<form className="invite-entry" onSubmit={event=>{event.preventDefault();try { const value=inviteInput.trim(); const link=new URL(value,window.location.origin); if(link.origin!==window.location.origin || !/^\/gift\/[^/]+$/.test(link.pathname)) throw new Error("invalid"); window.location.assign(link.pathname+link.search); } catch {setInviteError(w("請輸入本站的禮物連結。", "Enter a gift link from this site."));}}}><label htmlFor="invite-link">{w("已經收到一個日曆了？貼上連結以領取。", "Received a calendar? Paste its link to claim it.")}</label><input id="invite-link" value={inviteInput} onChange={event=>{setInviteInput(event.target.value);setInviteError("")}} placeholder={w("貼上禮物連結", "Paste your gift link")}/><button type="submit" className="secondary">{w("領取", "Open")}</button>{inviteError&&<p role="alert">{inviteError}</p>}</form><p className="note">{environment === "preview" ? w("隔離測試站：已送出的資料會儲存在測試雲端。", "Isolated test site: submitted data is stored in the test cloud.") : environment === "local" ? w("已送出的資料會儲存在目前的測試環境。", "Submitted data is stored in the current test environment.") : w("已送出的禮物可在這裡查看。", "Find your sent gifts here.")}</p></div></div>}
+  function openInvite(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      const link = new URL(inviteInput.trim(), window.location.origin);
+      if (link.origin !== window.location.origin || !/^\/gift\/[^/]+$/.test(link.pathname)) throw new Error("invalid");
+      window.location.assign(link.pathname + link.search);
+    } catch {
+      setInviteError(w("請輸入本站的禮物連結。", "Enter a gift link from this site."));
+    }
+  }
+
+  return <main className="studio v14-sender" data-lang={lang}><div className="studio-inner">{step !== "dashboard" && environment !== "production" && <p className="demo-label">{environment === "preview" ? w("隔離測試站 · 請僅使用假資料", "Isolated preview · Use sample data only") : w("本機測試 · 請僅使用假資料", "Local test · Use sample data only")}</p>}
+    {step === "dashboard" && (
+      <WorkshopDashboard name={profileName} dashboard={dashboard} dashboardError={dashboardError}
+        canCreate={!signedIn || Boolean(profileName)}
+        accountEmail={accountEmail}
+        signOutControl={signOutControl}
+        profileSetup={<>
+          {signedIn && profileLoaded && !profileName && <div>
+            <label htmlFor="profile-name">{w("你的名字", "Your name")}</label>
+            <input id="profile-name" maxLength={80} value={nameInput} onChange={event => setNameInput(event.target.value)} />
+            <button type="button" onClick={() => void saveProfile()}>{w("儲存名字", "Save name")}</button>
+          </div>}
+          {profileError && <p role="alert">{profileError}</p>}
+        </>}
+        notices={<>
+          {submissionsError && <p role="alert">{submissionsError}</p>}
+          {submissions.map(item => (
+            <p key={item.idempotencyKey} role="status">
+              {new Date(item.createdAt).toLocaleString()} · {item.idempotencyKey} · {item.status === "succeeded"
+                ? w("送出成功，請在下方查看禮物", "Sent. Find your gift below.")
+                : item.status === "failed"
+                  ? w("這次送出未完成", "This attempt did not complete.")
+                  : w("送出狀態尚未確認", "Sending status is not confirmed.")}
+            </p>
+          ))}
+        </>}
+        onCreate={openEditor}
+        onShare={key => {
+          setUrl(new URL(`/gift/${encodeURIComponent(key)}`, window.location.origin).toString());
+          setStep("share");
+        }}
+        inviteInput={inviteInput} inviteError={inviteError} onClaim={openInvite}
+        onInviteChange={value => { setInviteInput(value); setInviteError(""); }}
+      />
+    )}
     {step === "edit" && <div className="prototype-screen edit-screen">{editing===null&&<button className="back-circle" onClick={leaveEditor} aria-label={w("返回工作台", "Back to workshop")}><span aria-hidden="true">←</span><span className="zh-only">返回</span><span className="en-only">Back</span></button>}<header className="proto-header"><h1>{w("選7個禮物", "Choose 7 gifts")}</h1><p>{w("為倒數的每一天\n準備一份小驚喜", "A little surprise for\nevery day of the countdown.")}</p></header><div className="proto-content edit-content"><div className="slot-wrap"><div className="slots">{gifts.map((g,i)=><div key={i} className="slot-item"><button className="slot" onClick={()=>g ? startEdit(i) : setHintIndex(i)} aria-label={lang === "zh" ? `第 ${i+1} 份禮物 ${g ? names[g.type] : "未選擇"}` : `Gift ${i+1} ${g ? names[g.type] : "empty"}`}>{g ? <GiftArt gift={g} hideAudio/> : ""}<small>{g?names[g.type]:""}</small></button>{g&&<DragHandle label={w(`拖曳第 ${i+1} 份禮物至垃圾桶`, `Drag gift ${i+1} to delete`)} onDrop={target=>{if(target==="trash")updateGifts(gifts.map((item,j)=>i===j?null:item))}}/>}</div>)}</div></div><div className="trash-row"><div className="trash-drop" data-drop-target="trash">🗑 <small>{w("拖曳禮物刪除", "Drag here to delete")}</small></div></div>{hintIndex!==null&&<div className="gift-hint" role="status">{w("請從下方選擇照片、信件或禮物", "Choose a photo, letter, or gift below")}<span aria-hidden="true">↘</span></div>}<div className="gift-actions"><button onClick={()=>addGift("photo")}>＋ {w("照片", "Photo")}</button><button onClick={()=>addGift("letter")}>＋ {w("信件", "Letter")}</button><button onClick={()=>setTrinketOpen(true)}>＋ {w("小東西", "Trinket")}</button></div><p className="slot-count">{gifts.filter(Boolean).length} / 7</p><p className="note">{w("未送出的內容僅保留在目前頁面，離開後不會保存。", "Unsent content stays on this page and will not be saved if you leave.")}</p>{error&&<p role="alert">{error}</p>}</div><div className="proto-bottom"><button onClick={()=>{if(!ready){setError(w("請完成七份禮物。","Please complete all seven gifts."));return;}setError("");setStep("order");}}>{w("下一步：調整送禮順序", "Next: arrange gifts")}</button></div></div>}
     {step === "order" && <div className="prototype-screen"><header className="proto-header"><h1>Arrange</h1><p>{w("安排禮物順序", "Arrange your gifts")}</p></header><div className="proto-content"><button className="back-link" onClick={()=>setStep("edit")}>{w("← 返回", "← Back")}</button><h3 className="month-title">December 2026</h3><p className="calendar-hint">{w("點一下預覽禮物，拖曳把手交換順序", "Select a gift to preview; drag its handle to swap")}</p><div className="calendar-grid">{(lang==="zh"?["日","一","二","三","四","五","六"]:["S","M","T","W","T","F","S"]).map((day,i)=><div className="weekday" key={i}>{day}</div>)}<div/><div/>{Array.from({length:31},(_,i)=>{const date=i+1, index=date-19, g=gifts[index];return <div className={`datecell ${g?"enabled":""}`} key={date} data-drop-target={g?`order-${index}`:undefined}><span>{date}</span>{g&&<><button className="calendar-gift" onClick={()=>setInspecting(index)}>{names[g.type]}</button><DragHandle label={w(`拖曳 12 月 ${date} 日禮物交換位置`, `Drag December ${date} gift to swap`)} onDrop={target=>{if(target.startsWith("order-"))swap(index,Number(target.slice(6)))}}/></>}</div>})}</div><div className="shuffle-row"><button className="pill" onClick={()=>updateGifts(shuffle(gifts))}>Shuffle</button></div><details className="manual-order"><summary>{w("用按鈕調整順序", "Adjust order with buttons")}</summary><ol className="order-list">{gifts.map((g,i)=><li key={i}><span>12/{19+i} · {g&&names[g.type]}</span><div><button className="small" disabled={i===0} onClick={()=>move(i,-1)} aria-label={w(`將 12 月 ${19+i} 日禮物往前移`,`Move December ${19+i} earlier`)}>↑</button><button className="small" disabled={i===6} onClick={()=>move(i,1)} aria-label={w(`將 12 月 ${19+i} 日禮物往後移`,`Move December ${19+i} later`)}>↓</button></div></li>)}</ol></details></div><div className="proto-bottom"><button onClick={()=>setStep("preview")}>{w("預覽日曆與聖誕樹", "Preview calendar and tree")}</button></div></div>}
     {step === "preview" && <div className="prototype-screen"><div className="preview-banner">{w("這只是預覽", "This is only a preview")} / This is only a preview</div><header className="proto-header"><h1>Preview</h1><p>{w("預覽日曆與聖誕樹", "Preview calendar and tree")}</p></header><div className="proto-content"><button className="back-link" disabled={attemptActive || sending} onClick={()=>setStep("order")}>{w("← 返回排序", "← Back to arrangement")}</button><label htmlFor="recipient">{w("收件人名字（必填）", "Recipient name (required)")}</label><input id="recipient" disabled={attemptActive || sending} value={recipient} maxLength={80} onChange={e=>setRecipient(e.target.value)} /><div className="preview-switch"><button className="pill" aria-pressed={view==="calendar"} onClick={()=>setView("calendar")}>{w("日曆", "Calendar")}</button><button className="pill" aria-pressed={view==="tree"} onClick={()=>setView("tree")}>{w("聖誕樹", "Tree")}</button></div>{view === "tree" ? <div className="tree-placeholder">{w("聖誕樹占位圖", "Tree placeholder")}</div> : <div className="grid-preview">{gifts.map((g,i)=><button key={i} onClick={()=>setInspecting(i)}>12/{19+i}<br/>{g&&names[g.type]}</button>)}</div>}<p className="notice">{environment === "production" ? w("未送出的內容離開頁面後不會保存；確認成功後才會產生分享連結。", "Unsent content is lost when you leave; a share link appears only after success.") : w("請使用假資料。未送出的內容離開頁面後不會保存；確認成功後才會產生分享連結。", "Use sample data. Unsent content is lost when you leave; a share link appears only after success.")}</p>{error&&<p role="alert">{error}</p>}</div><div className="proto-bottom"><button disabled={sending} onClick={()=>void sendGifts()}>{sending ? w("處理中…", "Sending…") : attemptActive ? w("重試這次送出", "Retry this attempt") : w("確認送出", "Send gifts")}</button>{attemptActive && <button className="secondary" disabled={sending} onClick={()=>void returnToEditing()}>{w("結束這次送出並返回修改", "Close this attempt and edit")}</button>}{attemptActive && <button className="secondary" disabled={sending} onClick={checkSubmissionStatus}>{w("返回工作台查看狀態", "Check status in workshop")}</button>}</div></div>}

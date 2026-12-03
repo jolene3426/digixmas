@@ -1,0 +1,352 @@
+@font-face {
+  font-family: Workshop Manrope;
+  src: url("/fonts/Manrope.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Workshop Huninn;
+  src: url("/fonts/Huninn.woff2") format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Workshop Marker;
+  src: url("/fonts/LXGWMarkerGothic.woff2") format("woff2");
+  font-display: swap;
+}
+
+html:has(.workshop), body:has(.workshop) {
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #f6eed3;
+}
+
+[class~="studio"]:has(.workshop) { padding: 0; background: #f6eed3; }
+[class~="studio-inner"]:has(> .workshop) { width: 100%; max-width: none; margin: 0; padding: 0; }
+body:has([class~="v14-sender"]):not(:has(.workshop)) [class~="studio-controls"] {
+  top: max(8px, env(safe-area-inset-top, 0px));
+}
+
+body:has(.workshop) [class~="studio-controls"] {
+  top: max(26px, calc(env(safe-area-inset-top, 0px) + 4px));
+  right: max(26px, calc(env(safe-area-inset-right, 0px) + 4px));
+  left: auto;
+  gap: 4px;
+}
+
+body:has(.workshop) [class~="studio-controls"] button {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #63391f;
+  font-family: Workshop Manrope, Workshop Huninn, sans-serif;
+  font-weight: 700;
+}
+
+body:has(.workshop) [class~="studio-controls"] button::before {
+  position: absolute;
+  z-index: -1;
+  inset: 2px;
+  content: "";
+  border: 1.2px solid #63391f;
+  border-radius: 50%;
+  background: #f8f6f1;
+  box-shadow: 3px 4px 6px rgb(99 57 31 / 25%);
+}
+
+body:has(.workshop) [class~="studio-controls"] button[aria-pressed="true"],
+body:has(.workshop h1[lang="en"]) [class~="studio-controls"] button:first-child { color: #f8f6f1; }
+
+body:has(.workshop) [class~="studio-controls"] button[aria-pressed="true"]::before,
+body:has(.workshop h1[lang="en"]) [class~="studio-controls"] button:first-child::before { background: #63391f; }
+
+body:has(.workshop) [class~="studio-controls"] [class~="standard-control-icon"] { display: none; }
+body:has(.workshop) [class~="studio-controls"] [class~="workshop-control-icon"] { display: block; }
+body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; fill: currentColor; }
+
+.workshop {
+  --edge: clamp(10px, min(calc(18 * 100vw / 393), calc(18 * 100dvh / 852)), 18px);
+  --gutter: clamp(24px, 9.67vw, 38px);
+  --left-gutter: max(var(--gutter), calc(env(safe-area-inset-left, 0px) + var(--edge)));
+  --right-gutter: max(var(--gutter), calc(env(safe-area-inset-right, 0px) + var(--edge)));
+  --ink: #63391f;
+  --ivory: #f8f6f1;
+  position: relative;
+  isolation: isolate;
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  width: 100%;
+  min-width: 0;
+  padding-top: max(84px, calc(env(safe-area-inset-top, 0px) + 58px));
+  overflow: hidden;
+  background: var(--ivory);
+  color: var(--ink);
+  font: 14px / 1.45 Workshop Manrope, Workshop Huninn, system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.workshop::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  background: url("/v14/sender-landing/wallpaper.png") center top / 100% auto repeat-y;
+  opacity: .04;
+  pointer-events: none;
+}
+
+.frame, .decor { position: absolute; inset: 0; pointer-events: none; }
+.frame { z-index: 1; }
+.frame i { position: absolute; }
+.frame i:nth-child(-n+2) {
+  inset-block: 0;
+  width: var(--edge);
+  background: url("/v14/sender-landing/frame.png") center top / 100% auto repeat-y;
+}
+.frame i:nth-child(1) { left: 0; }
+.frame i:nth-child(2) { right: 0; transform: scaleX(-1); }
+.frame i:nth-child(n+3) {
+  inset-inline: 0;
+  height: var(--edge);
+  background: url("/v14/sender-landing/frame-horizontal.png") left center / auto 100% repeat-x;
+}
+.frame i:nth-child(3) { top: 0; }
+.frame i:nth-child(4) { bottom: 0; transform: scaleY(-1); }
+
+.decor {
+  --art-unit: min(1px, calc(100cqw / 393), calc(100cqh / 852));
+  /* The approved artwork crosses card fills, below their foreground text and controls. */
+  z-index: 4;
+  overflow: hidden;
+}
+.decor > div { position: absolute; }
+.decor img { object-fit: contain; }
+
+.account {
+  position: relative;
+  z-index: 5;
+  margin: 24px 0 0;
+  color: #63391f;
+  font: 12px / 1.45 Workshop Manrope, sans-serif;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.account:lang(zh) { font-family: Workshop Huninn, Workshop Manrope, sans-serif; }
+
+.workshop .account form > button {
+  display: inline-flex;
+  min-width: 44px;
+  width: auto;
+  min-height: 44px;
+  align-items: flex-start;
+  justify-content: center;
+  margin: 0;
+  padding: 3px 4px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+}
+
+.workshop > h1[lang] {
+  position: relative;
+  z-index: 5;
+  flex: none;
+  width: min(calc(100% - var(--left-gutter) - var(--right-gutter)), 317px);
+  margin: 0 auto;
+  font-size: var(--title-size, 29px);
+  line-height: 1.08;
+  text-align: center;
+  white-space: pre-wrap;
+}
+
+.workshop > h1[lang="en"] {
+  font-family: var(--font-english-title), Workshop Manrope, Workshop Huninn, sans-serif;
+  font-weight: 400;
+}
+
+.workshop > h1[lang="zh-Hant"] {
+  font-family: Workshop Marker, Workshop Manrope, Workshop Huninn, sans-serif;
+  font-weight: 600;
+}
+
+.content {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: calc(317px + var(--left-gutter) + var(--right-gutter));
+  margin-inline: auto;
+  margin-bottom: max(var(--edge), env(safe-area-inset-bottom, 0px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--right-gutter) 10px var(--left-gutter);
+  scrollbar-width: thin;
+}
+
+.workshop h2 {
+  position: relative;
+  z-index: 5;
+  margin: 26px 0 10px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.rail {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: min(153px, calc((100% - 12px) / 2));
+  gap: 12px;
+  overflow-x: auto;
+  padding: 3px 0;
+  margin: 0;
+  list-style: none;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.rail li { min-width: 0; scroll-snap-align: start; }
+
+.workshop button.newCard,
+.workshop button.madeCard,
+.workshop a.receivedCard,
+.emptyCard {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 124px;
+  margin: 0;
+  padding: 0;
+  border: 1.2px solid var(--ink);
+  border-radius: 20px;
+  background: #f1e0d1;
+  color: var(--ink);
+  font-size: 12px;
+  text-align: center;
+  text-decoration: none;
+  white-space: pre-wrap;
+}
+
+.workshop button.newCard, .emptyCard { border-color: transparent; background: var(--ivory); }
+.emptyCard { display: grid; place-items: center; color: #957e61; padding: 10px; }
+.emptyCard span { position: relative; z-index: 5; }
+
+.stitch {
+  position: absolute;
+  inset: 1px;
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.newCard .plus, .cardIcon {
+  position: absolute;
+  left: 50%;
+  z-index: 5;
+  transform: translate(-50%, -50%);
+}
+
+.newCard .plus { top: 43%; font-size: 34px; line-height: 1; }
+.cardIcon { top: 33%; display: grid; width: 48px; height: 48px; place-items: center; }
+.cardIcon img { position: relative; object-fit: contain; }
+
+.workshop a.receivedCard { background: #e7d7d2; }
+.receivedCard .cardIcon { top: 36%; }
+.receivedCard .cardIcon::before {
+  position: absolute;
+  width: 94px;
+  height: 94px;
+  content: "";
+  border-radius: 50%;
+  background: radial-gradient(white 0%, rgb(255 255 255 / 92%) 45%, transparent 72%);
+  opacity: .425;
+}
+
+.caption {
+  position: absolute;
+  z-index: 5;
+  inset: 66% 10px 6px;
+  overflow: auto;
+  scrollbar-width: none;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: pre-wrap;
+}
+
+.caption small { display: block; }
+
+.claim {
+  margin-top: 25px;
+  padding: 12px;
+  border: 1.2px solid var(--ink);
+  border-radius: 17px;
+  background: var(--ivory);
+}
+
+.workshop .claim label {
+  position: relative;
+  z-index: 5;
+  margin: 0 0 9px;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: pre-line;
+}
+
+.claimRow { position: relative; z-index: 5; display: flex; gap: 9px; }
+.workshop .claimRow input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1.2px solid var(--ink);
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.workshop .claimRow button {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--ivory);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+  box-shadow: 3px 4px 6px rgb(99 57 31 / 25%);
+}
+
+.claimRow button .stitch { inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); }
+.workshop .claimRow button:active { transform: translate(1px, 2px); box-shadow: 1px 2px 3px rgb(99 57 31 / 18%); }
+.workshop :is(a, button, input):focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }

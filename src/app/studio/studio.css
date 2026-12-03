@@ -68,3 +68,5 @@
 /* Checkbox and its text on one left-aligned row. */
 .studio label.check-row{display:flex;align-items:center;justify-content:flex-start;gap:8px;text-align:left}
 .studio label.check-row input[type=checkbox]{flex:none;width:18px;height:18px;min-height:0;margin:0;padding:0}
+
+.studio-controls .workshop-control-icon{display:none}
