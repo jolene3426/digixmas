@@ -12,11 +12,13 @@
 }
 
 .shell {
-  display: grid;
-  justify-items: center;
-  min-height: 100dvh;
-  background: #e8e5df;
-  --sender-width: 393px;
+  --sender-reference-width: 393;
+  --sender-reference-height: 852;
+  --sender-safe-top: env(safe-area-inset-top, 0px);
+  --sender-safe-right: env(safe-area-inset-right, 0px);
+  --sender-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --sender-safe-left: env(safe-area-inset-left, 0px);
+  --sender-modal-width: 343px;
   --ivory: #f8f6f1;
   --ink: #63391f;
   --red: #a12f2b;
@@ -28,12 +30,12 @@
 }
 
 .stage {
-  container-type: inline-size;
+  container-type: size;
   position: relative;
   isolation: isolate;
-  width: min(100%, var(--sender-width));
-  min-height: 100svh;
-  aspect-ratio: 393 / 852;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   background: #f8f6f1;
   text-align: center;
 }
@@ -47,8 +49,25 @@
   pointer-events: none;
 }
 
+.sceneViewport {
+  position: absolute;
+  inset: var(--sender-safe-top) var(--sender-safe-right)
+    var(--sender-safe-bottom) var(--sender-safe-left);
+}
+
+.scene {
+  position: relative;
+  height: 100%;
+  container-type: size;
+}
+
 .frame {
-  --thickness: calc(18 * 100cqw / 393);
+  --safe-width: calc(100cqw - var(--sender-safe-left) - var(--sender-safe-right));
+  --safe-height: calc(100cqh - var(--sender-safe-top) - var(--sender-safe-bottom));
+  --thickness: max(10px, min(
+    calc(18 * var(--safe-width) / var(--sender-reference-width)),
+    calc(18 * var(--safe-height) / var(--sender-reference-height))
+  ));
   position: absolute;
   inset: 0;
   z-index: 4;
@@ -78,8 +97,8 @@
 .controls {
   position: absolute;
   z-index: 5;
-  top: 20px;
-  right: 20px;
+  top: max(20px, calc(var(--sender-safe-top) + 4px));
+  right: max(20px, calc(var(--sender-safe-right) + 4px));
   display: flex;
   gap: 4px;
 }
@@ -126,7 +145,9 @@
 }
 
 .title, .subtitle, .pedestal, .house, .steps li {
-  --unit: calc(100cqw / 393);
+  /* Fit art with one scale; distribute spare height across the approved anchors. */
+  --unit: min(calc(100cqw / var(--sender-reference-width)), calc(100cqh / var(--sender-reference-height)));
+  --vertical-unit: calc(100cqh / var(--sender-reference-height));
   position: absolute;
 }
 
@@ -136,30 +157,41 @@
   transform: translateX(-50%);
 }
 
-.title { top: calc(66 * var(--unit)); width: calc(261 * var(--unit)); }
+.title {
+  top: calc(66 * var(--vertical-unit));
+  width: calc(261 * var(--unit));
+}
+
+@container (max-width: 480px) {
+  .title {
+    /* On short phones, keep both the controls and the subtitle clear. */
+    --title-top: max(calc(66 * var(--vertical-unit)), calc(64px - var(--sender-safe-top)), 48px);
+    top: var(--title-top);
+    width: min(calc(261 * var(--unit)), calc((151 * var(--vertical-unit) - var(--title-top) - 4 * var(--unit)) * 626 / 191));
+  }
+}
 .title img, .house img, .steps img { width: 100%; height: auto; }
 
 .subtitle {
-  top: calc(151 * var(--unit));
+  top: calc(151 * var(--vertical-unit));
   width: calc(310 * var(--unit));
-  font-size: calc(14 * var(--unit));
+  font-size: max(11px, calc(14 * var(--unit)));
   line-height: 1.45;
   white-space: pre-line;
 }
 
-.pedestal { top: calc(516 * var(--unit)); width: calc(301 * var(--unit)); }
+.pedestal { top: calc(516 * var(--vertical-unit)); width: calc(301 * var(--unit)); }
 
 .house {
   /* V12 scales the visible artwork width to the 1800 px image canvas. */
   --house-width: calc(235 * 1800 / 1358 * var(--unit));
-  --house-top: calc((208 - 235 * 148 / 1358) * var(--unit));
-  --house-left: calc(196.5 * var(--unit) - var(--house-width) / 2);
+  --house-reference-top: calc(208 - 235 * 148 / 1358);
   --door-left: calc(156 / 360 * 100%);
   --door-top: calc(309 / 450 * 100%);
   --door-width: calc(48 / 360 * 100%);
   --door-height: calc(97 / 450 * 100%);
-  left: var(--house-left);
-  top: var(--house-top);
+  left: calc(50% - var(--house-width) / 2);
+  top: calc(var(--house-reference-top) * var(--vertical-unit));
   width: var(--house-width);
   aspect-ratio: 4 / 5;
   transform: none;
@@ -169,12 +201,12 @@
 .hint, .door, .marks { position: absolute; }
 
 .hint {
-  top: calc(407 * var(--unit) - var(--house-top));
-  left: calc(26 * var(--unit) - var(--house-left));
+  top: calc((407 - var(--house-reference-top)) * var(--unit));
+  left: calc((26 - 196.5) * var(--unit) + var(--house-width) / 2);
   width: calc(82 * var(--unit));
   margin: 0;
   color: var(--ink);
-  font-size: calc(12 * var(--unit));
+  font-size: max(10px, calc(12 * var(--unit)));
   line-height: 1.15;
   text-align: center;
   white-space: pre-line;
@@ -202,6 +234,13 @@
   box-shadow: none;
   pointer-events: auto;
   cursor: pointer;
+}
+
+.door:enabled::before {
+  content: "";
+  position: absolute;
+  inset-inline: min(0px, calc((100% - 44px) / 2));
+  inset-block: min(0px, calc((100% - 44px) / 2));
 }
 
 .door:disabled { pointer-events: none; }
@@ -232,33 +271,56 @@
 .steps li {
   width: calc(106 * var(--unit));
   transform: translateX(-50%);
-  font-size: calc(13 * var(--unit));
+  font-size: max(11px, calc(13 * var(--unit)));
   line-height: 1.35;
   white-space: pre-line;
 }
 
-.steps li:nth-child(1) { top: calc(671 * var(--unit)); left: calc(81 * var(--unit)); }
-.steps li:nth-child(2) { top: calc(690 * var(--unit)); left: 50%; }
-.steps li:nth-child(3) { top: calc(646.09 * var(--unit)); left: calc(311 * var(--unit)); }
+.steps li:nth-child(1) {
+  top: calc(671 * var(--vertical-unit));
+  left: calc(50% + (81 - 196.5) * var(--unit));
+  --step-ratio: .805;
+}
+
+.steps li:nth-child(2) {
+  top: calc(690 * var(--vertical-unit));
+  left: 50%;
+  --step-ratio: .70;
+}
+
+.steps li:nth-child(3) {
+  top: calc(646.09 * var(--vertical-unit));
+  left: calc(50% + (311 - 196.5) * var(--unit));
+  --step-ratio: 1.04;
+}
+
+.steps img {
+  height: calc(106 * var(--unit) * var(--step-ratio));
+  object-fit: contain;
+}
+
 .steps span { display: block; margin-top: calc(8 * var(--unit)); }
+
+@media (max-height: 500px) {
+  /* Landscape and high zoom can scroll the scene without moving the frame. */
+  .sceneViewport { overflow: auto; overscroll-behavior: contain; }
+  .scene { min-height: 520px; }
+}
 
 .login, .login *, .controls button::before { box-sizing: border-box; }
 
-/* Preserve the desktop gutter when locking scroll behind the sender dialogs. */
-html:has(.shell) { scrollbar-gutter: stable; }
-
-html:has(.login[open]), body:has(.login[open]) {
+html:has(.shell), body:has(.shell) {
   overflow: hidden;
   overscroll-behavior: none;
 }
 
 .login, .legal {
   position: fixed;
-  inset: 0;
-  margin: auto;
-  width: min(100%, var(--sender-width));
+  inset: var(--sender-visible-top, 0px) 0 auto;
+  margin: 0;
+  width: 100%;
   height: 100vh;
-  height: 100dvh;
+  height: var(--sender-visible-height, 100dvh);
   max-width: none;
   max-height: none;
   padding: max(25px, env(safe-area-inset-top, 0px))
@@ -280,7 +342,7 @@ html:has(.login[open]), body:has(.login[open]) {
 .login::backdrop, .legal::backdrop { background: transparent; }
 
 .loginPanel, .legalPanel {
-  width: 100%;
+  width: min(100%, var(--sender-modal-width));
   min-width: 0;
   padding: 26px 23px;
   border-radius: 18px;
@@ -424,6 +486,12 @@ html:has(.login[open]), body:has(.login[open]) {
 .legalContent h2 { margin: 0 0 12px; font-size: 22px; font-weight: 700; }
 .legalContent h3 { margin-top: 12px; font-weight: 700; }
 .legalContent p { margin-top: 8px; }
+
+@media (max-height: 400px) {
+  .login, .legal {
+    padding-block: max(8px, var(--sender-safe-top)) max(8px, var(--sender-safe-bottom));
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .hint { animation-duration: 1ms; }

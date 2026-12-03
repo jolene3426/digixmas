@@ -55,6 +55,7 @@ export default function SenderLanding() {
   const gestureSeen = useRef(false);
   const knocking = useRef(false);
   const timers = useRef(new Set<number>());
+  const stage = useRef<HTMLDivElement>(null);
   const hint = useRef<HTMLParagraphElement>(null);
   const door = useRef<HTMLButtonElement>(null);
   const login = useRef<HTMLDialogElement>(null);
@@ -92,6 +93,29 @@ export default function SenderLanding() {
 
   useEffect(() => {
     if (phase === "login") login.current?.showModal();
+  }, [phase]);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const element = stage.current;
+    if (phase !== "login" || !viewport || !element) return;
+
+    function syncViewport() {
+      if (!viewport || !element) return;
+      const keyboardResizesViewport = viewport.scale === 1 && viewport.height < element.clientHeight;
+      element.style.setProperty("--sender-visible-top", keyboardResizesViewport ? `${viewport.offsetTop}px` : "");
+      element.style.setProperty("--sender-visible-height", keyboardResizesViewport ? `${viewport.height}px` : "");
+    }
+
+    syncViewport();
+    viewport.addEventListener("resize", syncViewport);
+    viewport.addEventListener("scroll", syncViewport);
+    return () => {
+      viewport.removeEventListener("resize", syncViewport);
+      viewport.removeEventListener("scroll", syncViewport);
+      element.style.removeProperty("--sender-visible-top");
+      element.style.removeProperty("--sender-visible-height");
+    };
   }, [phase]);
 
   function after(delay: number, action: () => void) {
@@ -175,7 +199,7 @@ export default function SenderLanding() {
     <Language.Provider value={lang}>
       <main className={styles.shell} lang={lang === "zh" ? "zh-Hant" : "en"}
         onClickCapture={unlockAudio} onKeyDownCapture={unlockAudio}>
-        <div className={styles.stage}>
+        <div className={styles.stage} ref={stage}>
           <div className={styles.frame} aria-hidden="true">
             <i /><i /><i /><i />
           </div>
@@ -192,28 +216,32 @@ export default function SenderLanding() {
               </svg>
             </button>
           </div>
-          <h1 className={styles.title}>
-            <Image src={`${artwork}/title.png`} alt="DigiXmas" width={626} height={191} sizes="261px" preload />
-          </h1>
-          <p className={styles.subtitle}>{words.subtitle}</p>
-          <Image className={styles.pedestal} src={`${artwork}/pedestal.png`} alt="" width={1424} height={667} sizes="301px" />
-          <div className={styles.house}>
-            <Image src={`${artwork}/house-closed.png`} alt="" width={1800} height={2250} sizes="312px" preload hidden={open} />
-            <Image src={`${artwork}/house-door-open.png`} alt="" width={1800} height={2250} sizes="312px" loading="eager" hidden={!open} />
-            <p className={styles.hint} ref={hint}>{words.hint}</p>
-            <button className={styles.door} ref={door} type="button" disabled={phase !== "ready"}
-              aria-label={words.hint.replace("\n", " ")} onClick={knockOnDoor} />
-            {showMarks && <Image className={styles.marks} src={`${artwork}/knock-marks.png`} alt="" width={60} height={65} sizes="25px" />}
+          <div className={styles.sceneViewport}>
+            <div className={styles.scene}>
+              <h1 className={styles.title}>
+                <Image src={`${artwork}/title.png`} alt="DigiXmas" width={626} height={191} sizes="261px" preload />
+              </h1>
+              <p className={styles.subtitle}>{words.subtitle}</p>
+              <Image className={styles.pedestal} src={`${artwork}/pedestal.png`} alt="" width={1424} height={667} sizes="301px" />
+              <div className={styles.house}>
+                <Image src={`${artwork}/house-closed.png`} alt="" width={1800} height={2250} sizes="312px" preload hidden={open} />
+                <Image src={`${artwork}/house-door-open.png`} alt="" width={1800} height={2250} sizes="312px" loading="eager" hidden={!open} />
+                <p className={styles.hint} ref={hint}>{words.hint}</p>
+                <button className={styles.door} ref={door} type="button" disabled={phase !== "ready"}
+                  aria-label={words.hint.replace("\n", " ")} onClick={knockOnDoor} />
+                {showMarks && <Image className={styles.marks} src={`${artwork}/knock-marks.png`} alt="" width={60} height={65} sizes="25px" />}
+              </div>
+              <ol className={styles.steps}>
+                {[words.step1, words.step2, words.step3].map((caption, index) => (
+                  <li key={index}>
+                    <Image src={`${artwork}/landing-instructions${index + 1}.png`} alt=""
+                      width={steps[index][0]} height={steps[index][1]} sizes="106px" />
+                    <span>{caption}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
           </div>
-          <ol className={styles.steps}>
-            {[words.step1, words.step2, words.step3].map((caption, index) => (
-              <li key={index}>
-                <Image src={`${artwork}/landing-instructions${index + 1}.png`} alt=""
-                  width={steps[index][0]} height={steps[index][1]} sizes="106px" />
-                <span>{caption}</span>
-              </li>
-            ))}
-          </ol>
           {/* The tracks convey atmosphere and interaction feedback. The artwork conveys the same state. */}
           <audio ref={bgm} src="/audio/bgm-main.mp3" loop preload="none" />
           <audio ref={knock} src="/audio/sfx-door-knock.mp3" preload="auto" />
