@@ -1,0 +1,8 @@
+Comic CAT by Vitaly Lazarenko
+Creator's project: https://www.behance.net/gallery/119157709/Comic-CAT-Free-Font-Cyrillic-and-Latin
+
+The creator describes Comic CAT as free for personal and commercial use.
+The original package's license note is retained verbatim in Comic_CAT-license.txt.
+Neither the supplied note nor the commercial-use confirmation explicitly
+addresses webfont embedding or redistribution. The DigiXmas Creative Director
+and Technical Director approved inclusion for use as the English title font.

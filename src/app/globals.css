@@ -1,6 +1,14 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: Comic CAT;
+  src: url("/fonts/Comic_CAT.otf") format("opentype");
+  font-weight: 400;
+  font-display: swap;
+}
+
 :root {
+  --font-english-title: "Comic CAT";
   --background: #ffffff;
   --foreground: #171717;
 }
