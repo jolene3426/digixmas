@@ -7,6 +7,7 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
   const { w } = useWords();
   const [recording, setRecording] = useState(false);
   const [requesting, setRequesting] = useState(false);
+  const [preparation, setPreparation] = useState(0);
   const [error, setError] = useState("");
   const [seconds, setSeconds] = useState(5);
   const player = useRef<HTMLAudioElement | null>(null);
@@ -53,8 +54,14 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
       onBusyChange(true);
       const input = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (!mounted.current) { input.getTracks().forEach(track => track.stop()); return; }
-      setRequesting(false);
       stream.current = input;
+      for (let remaining = 3; remaining > 0; remaining--) {
+        setPreparation(remaining);
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        if (!mounted.current) return;
+      }
+      setPreparation(0);
+      setRequesting(false);
       const media = new MediaRecorder(input);
       recorder.current = media;
       const chunks: BlobPart[] = [];
@@ -103,5 +110,24 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
       if (mounted.current) setError(cause instanceof DOMException && cause.name === "NotAllowedError" ? w("麥克風權限遭拒絕，請在瀏覽器設定開啟後重試。", "Microphone access was denied. Enable it in browser settings and try again.") : w("無法啟動麥克風，請檢查裝置或改用其他瀏覽器。", "Could not start the microphone. Check your device or try another browser."));
     }
   }
-  return <><div className="voice-controls">{audio && !recording && !requesting ? <><button type="button" className="voice-main" aria-label={w("播放錄音", "Play recording")} onClick={()=>play(audio)}>▶</button><button type="button" className="voice-retry" aria-label={w("重新錄音", "Record again")} onClick={start}>↻</button></> : <button type="button" className="voice-main" disabled={requesting || recording} onClick={start}>{requesting ? w("等待麥克風…", "Waiting for microphone…") : recording ? `${seconds} s` : <><span className="voice-dot" aria-hidden="true"/> REC</>}</button>}</div><p className="note">{w("需要麥克風權限，錄製 5 秒。", "Microphone access is required. Recording lasts 5 seconds.")}</p>{error && <p role="alert">{error}</p>}</>;
+  return <div className="v15-recorder">
+    <div className="voice-controls">
+      {preparation > 0 ? <output aria-live="polite">{preparation}</output> : recording ? (
+        <div className="v15-recording">
+          <output aria-live="off">{w(`${seconds} 秒`, `${seconds}s`)}</output>
+          <div className="v15-record-track">
+            <progress className="sr-only" aria-label={w("錄音進度", "Recording progress")} value={5 - seconds} max={5} />
+          </div>
+        </div>
+      ) : <div className="voice-playback">
+        <button type="button" className="v15-record" disabled={requesting} onClick={start}>
+          {requesting ? w("等待麥克風…", "Waiting for microphone…") :
+            audio ? w("重新錄音", "Record again") : <><span aria-hidden="true">●</span> REC (5s)</>}
+        </button>
+        {audio && <button type="button" className="v15-play" aria-label={w("播放錄音", "Play recording")}
+          onClick={() => play(audio)}>▶</button>}
+      </div>}
+    </div>
+    {error && <p role="alert">{error}</p>}
+  </div>;
 }
