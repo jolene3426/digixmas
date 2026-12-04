@@ -14,6 +14,7 @@ export default function GiftDialog({ title, variant, onClose, children }: {
     const dialog = frame.current;
     if (!dialog) return;
     if (!dialog.open) dialog.showModal();
+    dialog.focus();
     const viewport = window.visualViewport;
     if (!viewport) return;
     function sync() {
@@ -35,7 +36,7 @@ export default function GiftDialog({ title, variant, onClose, children }: {
     };
   }, []);
 
-  return <dialog ref={frame} className={`v15-dialog v15-${variant}`} aria-labelledby={id}
+  return <dialog ref={frame} tabIndex={-1} className={`v15-dialog v15-${variant}`} aria-labelledby={id}
     onCancel={event => { event.preventDefault(); onClose(); }}>
     <div className="v15-dialog-top"><button className="v15-close" type="button" onClick={onClose}
       aria-label={w("關閉", "Close")}>×</button></div>

@@ -1,16 +1,16 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element */
-import { useEffect, useId, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useWords } from "./controls";
 import VoiceRecorder from "./voice-recorder";
 import GiftDialog from "./gift-dialog";
 import StitchedButton from "./stitched-button";
-import { centeredCrop, photoApertures, photoCropRect } from "./photo-apertures";
+import { photoApertures } from "./photo-apertures";
 import { pauseForRecording, playEditorEffect } from "./editor-audio";
 
 export type Kind = "letter" | "photo" | "bear" | "snow" | "ginger";
-export type Gift = { type: Kind; text: string; signature: string; photo?: string; photoSource?: string; caption?: string; frame?: number; paper?: number; dough?: string; recorded?: boolean; audio?: string; crop?: typeof centeredCrop };
+export type Gift = { type: Kind; text: string; signature: string; photo?: string; caption?: string; frame?: number; paper?: number; dough?: string; recorded?: boolean; audio?: string };
 export const labels: Record<Kind, string> = { letter: "信件", photo: "照片", bear: "泰迪熊", snow: "雪球", ginger: "薑餅人" };
 export const emptyGift = (type: Kind): Gift => ({ type, text: "", signature: "" });
 
@@ -23,13 +23,14 @@ function trinketPath(kind: Kind, dough?: string, stage = 4, popup = false) {
     kind === "snow" ? "snow-globe.png" : `cookie-${dough === "巧克力豆" ? "chocolate" : "gingerbread"}-0${stage}.png`}`;
 }
 
-function Polaroid({ gift }: { gift: Gift }) {
+function Polaroid({ gift, showCaption = false }: { gift: Gift; showCaption?: boolean }) {
   const frame = gift.frame ?? 0;
   const [left, top, width, height] = photoApertures[frame] ?? photoApertures[0];
   return <span className="v15-polaroid">
     {gift.photo && <img className="v15-photo-window" src={gift.photo} alt=""
       style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }} />}
     <img className="v15-photo-frame" src={`${assetPath}/polaroid-0${frame + 1}.png`} alt="" />
+    {showCaption && gift.caption && <span className="v15-photo-caption">{gift.caption}</span>}
   </span>;
 }
 
@@ -50,65 +51,6 @@ export function GiftArt({ gift, hideAudio = false, thumbnail = false }: {
   }{gift.type === "bear" && !hideAudio && (gift.audio ?
     <audio controls loop src={gift.audio} aria-label={w("播放熊熊錄音", "Play teddy bear recording")} /> :
     <span>{w("尚未錄音", "No recording")}</span>)}</div>;
-}
-
-function drawCrop(canvas: HTMLCanvasElement, image: HTMLImageElement, frame: number, crop: typeof centeredCrop) {
-  const { sx, sy, sw, sh, ratio } = photoCropRect(image.naturalWidth, image.naturalHeight, frame, crop);
-  canvas.width = 480;
-  canvas.height = Math.round(480 / ratio);
-  const context = canvas.getContext("2d");
-  if (!context) return false;
-  context.drawImage(image, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-  return true;
-}
-
-function PhotoCrop({ source, frame, initial, onDone }: {
-  source: string; frame: number; initial?: typeof centeredCrop;
-  onDone: (photo: string, crop: typeof centeredCrop) => void;
-}) {
-  const { w } = useWords();
-  const [crop, setCrop] = useState(initial ?? centeredCrop);
-  const [loaded, setLoaded] = useState(false);
-  const image = useRef<HTMLImageElement>(null);
-  const preview = useRef<HTMLCanvasElement>(null);
-  const drag = useRef<{ x:number;y:number;crop:typeof centeredCrop } | null>(null);
-  useEffect(() => {
-    if (loaded && image.current && preview.current) drawCrop(preview.current, image.current, frame, crop);
-  }, [crop, frame, loaded]);
-  function dragStart(event: PointerEvent<HTMLCanvasElement>) {
-    event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { x:event.clientX, y:event.clientY, crop };
-  }
-  function dragMove(event: PointerEvent<HTMLCanvasElement>) {
-    const img = image.current;
-    const start = drag.current;
-    if (!img?.naturalWidth || !start) return;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const { sw, sh } = photoCropRect(img.naturalWidth, img.naturalHeight, frame, start.crop);
-    const clamp = (value: number) => Math.min(100, Math.max(0, value));
-    setCrop({
-      zoom:start.crop.zoom,
-      x:img.naturalWidth > sw ? clamp(start.crop.x - (event.clientX-start.x)*sw/bounds.width*100/(img.naturalWidth-sw)) : start.crop.x,
-      y:img.naturalHeight > sh ? clamp(start.crop.y - (event.clientY-start.y)*sh/bounds.height*100/(img.naturalHeight-sh)) : start.crop.y,
-    });
-  }
-  return <div className="v15-crop">
-    <img ref={image} src={source} alt="" hidden onLoad={() => setLoaded(true)} />
-    <canvas ref={preview} aria-label={w("照片裁切預覽", "Photo crop preview")} onPointerDown={dragStart}
-      onPointerMove={dragMove} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} />
-    {(["zoom", "x", "y"] as const).map(key => (
-      <label key={key}>
-        {key === "zoom" ? w("縮放", "Zoom") : key === "x" ? w("左右位置", "Horizontal position") : w("上下位置", "Vertical position")}
-        <input type="range" min={key === "zoom" ? 1 : 0} max={key === "zoom" ? 3 : 100}
-          step={key === "zoom" ? .05 : 1} value={crop[key]} onChange={event => setCrop({...crop,[key]:Number(event.target.value)})} />
-      </label>
-    ))}
-    <StitchedButton disabled={!loaded} onClick={() => {
-      if (image.current && preview.current && drawCrop(preview.current, image.current, frame, crop)) {
-        onDone(preview.current.toDataURL("image/jpeg", .85), crop);
-      }
-    }}>{w("完成", "Done")}</StitchedButton>
-  </div>;
 }
 
 function Carousel({ type, value, onChange, children }: {
@@ -155,8 +97,7 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
 }) {
   const { w } = useWords();
   const [draft, setDraft] = useState(initial);
-  const [stage, setStage] = useState<"edit" | "letter-preview" | "crop">("edit");
-  const [source, setSource] = useState(initial.photoSource ?? initial.photo ?? "");
+  const [stage, setStage] = useState<"edit" | "letter-preview">("edit");
   const [error, setError] = useState("");
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [flakes, setFlakes] = useState<Flake[]>([]);
@@ -166,6 +107,8 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
   const imageRequest = useRef(0);
   const frame = draft.frame ?? 0;
   const paper = draft.paper ?? 0;
+  const captionLimit = /\p{Script=Han}/u.test(draft.caption ?? "") ? 20 : 45;
+  const captionTooLong = count(draft.caption ?? "") > captionLimit;
 
   useEffect(() => () => { imageRequest.current++; pauseForRecording(false); }, []);
 
@@ -197,9 +140,13 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
       image.onload = () => {
         if (request !== imageRequest.current) return;
         const canvas = document.createElement("canvas");
-        if (!drawCrop(canvas, image, frame, centeredCrop)) { unreadable(); return; }
-        setSource(value);
-        setDraft(current => ({...current, photo:canvas.toDataURL("image/jpeg", .85), photoSource:value, crop:centeredCrop}));
+        const scale = Math.min(1, 2048 / Math.max(image.naturalWidth, image.naturalHeight));
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const context = canvas.getContext("2d");
+        if (!context) { unreadable(); return; }
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        setDraft(current => ({...current, photo:canvas.toDataURL("image/jpeg", .85)}));
         setError("");
       };
       image.src = value;
@@ -225,22 +172,16 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
     photo:w("照片", "Frame a memory"), letter:w("寫點什麼", "Pen a letter"), bear:w("泰迪熊", "Teddy Bear"),
     snow:w("雪花球", "Snow Globe"), ginger:w("薑餅人", "Gingerbread"),
   };
-  const title = stage === "crop" ? w("調整照片", "Adjust photo") :
-    stage === "letter-preview" ? w("信件預覽", "Letter preview") : titles[draft.type];
+  const title = stage === "letter-preview" ? w("信件預覽", "Letter preview") : titles[draft.type];
   const done = w("完成", draft.type === "photo" ? "Done" : "Done!");
   const alreadySaved = Boolean(initial.photo || initial.text || initial.audio || initial.type === "snow" || initial.dough);
   return <GiftDialog title={title} variant={stage === "edit" ? draft.type : stage} onClose={close}>
-    {stage === "crop" ? (
-      <PhotoCrop source={source} frame={frame} initial={draft.crop} onDone={(photo, crop) => {
-        setDraft({...draft,photo,photoSource:source,crop}); setStage("edit");
-      }} />
-    ) : stage === "letter-preview" ? <>
+    {stage === "letter-preview" ? <>
       <GiftArt gift={draft} />
       <StitchedButton onClick={() => onSave(draft)}>{done}</StitchedButton>
     </> : draft.type === "photo" ? <>
       <Carousel type="photo" value={frame} onChange={i => setDraft({...draft,frame:i})}>
-        {draft.photo ? <button type="button" className="v15-adjust" onClick={() => setStage("crop")}
-          aria-label={w("調整照片", "Adjust photo")}><Polaroid gift={draft} /></button> : <Polaroid gift={draft} />}
+        <Polaroid gift={draft} showCaption />
       </Carousel>
       <input ref={upload} type="file" accept="image/*" hidden
         onChange={event => { choose(event.target.files?.[0]); event.target.value = ""; }} />
@@ -250,8 +191,9 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
       <input className="v15-caption-input" aria-label={w("照片留言（選填）", "Photo caption (optional)")}
         placeholder={w("留個言吧～", "Write a little note")} value={draft.caption ?? ""}
         onChange={e => setDraft({...draft,caption:limit(e.target.value,45)})} />
-      <p className="v15-count">{count(draft.caption ?? "")}/45</p>
-      <StitchedButton disabled={!draft.photo} onClick={() => onSave(draft)}>{done}</StitchedButton>
+      <p className="v15-count">{count(draft.caption ?? "")}/{captionLimit}</p>
+      {captionTooLong && <p role="alert">{w("照片留言超過字數限制。", "Photo caption exceeds the character limit.")}</p>}
+      <StitchedButton disabled={!draft.photo || captionTooLong} onClick={() => onSave(draft)}>{done}</StitchedButton>
     </> : draft.type === "letter" ? <>
       <Carousel type="letter" value={paper} onChange={i => setDraft({...draft,paper:i})}>
         <img src={`${assetPath}/letter-0${paper+1}.png`} alt={w("信紙預覽", "Stationery preview")} />
@@ -260,7 +202,7 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
       <textarea id="letter" value={draft.text} onChange={e => setDraft({...draft,text:limit(e.target.value,250)})} />
       <p className="v15-count">{count(draft.text)}/250</p>
       <label htmlFor="signature">{w("給個簽名吧！", "Sign it")}</label>
-      <input id="signature" maxLength={100} value={draft.signature} onChange={e => setDraft({...draft,signature:e.target.value})} />
+      <input id="signature" value={draft.signature} onChange={e => setDraft({...draft,signature:limit(e.target.value,10)})} />
       <StitchedButton disabled={!draft.text.trim()} onClick={() => setStage("letter-preview")}>
         {w("預覽信件", "Preview letter")}
       </StitchedButton>

@@ -10,7 +10,9 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
   const [preparation, setPreparation] = useState(0);
   const [error, setError] = useState("");
   const [seconds, setSeconds] = useState(5);
+  const [playbackProgress, setPlaybackProgress] = useState(0);
   const player = useRef<HTMLAudioElement | null>(null);
+  const playbackFrame = useRef<number | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -20,6 +22,7 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
     return () => {
       mounted.current = false;
       player.current?.pause();
+      if (playbackFrame.current !== null) cancelAnimationFrame(playbackFrame.current);
       if (timer.current) clearTimeout(timer.current);
       if (recorder.current?.state === "recording") recorder.current.stop();
       stream.current?.getTracks().forEach(track => track.stop());
@@ -35,8 +38,20 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
 
   const play = (source: string) => {
     player.current?.pause();
-    player.current = new Audio(source);
-    player.current.play().catch(() => { if (mounted.current) setError(w("請點播放鍵聆聽錄音。", "Tap play to listen to your recording.")); });
+    if (playbackFrame.current !== null) cancelAnimationFrame(playbackFrame.current);
+    setPlaybackProgress(0);
+    const audioPlayer = new Audio(source);
+    player.current = audioPlayer;
+    const update = () => {
+      if (!mounted.current || player.current !== audioPlayer) return;
+      const duration = Number.isFinite(audioPlayer.duration) && audioPlayer.duration > 0 ? audioPlayer.duration : 5;
+      setPlaybackProgress(Math.min(1, audioPlayer.currentTime / duration));
+      if (!audioPlayer.paused && !audioPlayer.ended) playbackFrame.current = requestAnimationFrame(update);
+    };
+    audioPlayer.onended = () => { if (mounted.current && player.current === audioPlayer) setPlaybackProgress(0); };
+    audioPlayer.play().then(() => { playbackFrame.current = requestAnimationFrame(update); }).catch(() => {
+      if (mounted.current) setError(w("請點播放鍵聆聽錄音。", "Tap play to listen to your recording."));
+    });
   };
   const stop = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -44,6 +59,8 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
   };
   async function start() {
     player.current?.pause();
+    if (playbackFrame.current !== null) cancelAnimationFrame(playbackFrame.current);
+    setPlaybackProgress(0);
     setError("");
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       setError(w("這個瀏覽器不支援錄音，請改用 Safari 或 Chrome。", "Recording is unavailable. Try Safari or Chrome."));
@@ -125,7 +142,9 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
             audio ? w("重新錄音", "Record again") : <><span aria-hidden="true">●</span> REC (5s)</>}
         </button>
         {audio && <button type="button" className="v15-play" aria-label={w("播放錄音", "Play recording")}
-          onClick={() => play(audio)}>▶</button>}
+          onClick={() => play(audio)}>▶<svg className="v15-play-progress" viewBox="0 0 48 48" aria-hidden="true">
+            <circle cx="24" cy="24" r="21" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - playbackProgress} />
+          </svg></button>}
       </div>}
     </div>
     {error && <p role="alert">{error}</p>}

@@ -19,6 +19,7 @@
   font-family: "Workshop Manrope", "Workshop Huninn", sans-serif;
 }
 .studio .v15-dialog::backdrop { background: rgb(57 32 20 / 45%); }
+.studio dialog.v15-dialog:focus { outline: none; }
 .v15-dialog-top { display: flex; justify-content: flex-end; margin: 0 -6px 6px; }
 .studio .v15-dialog button.v15-close {
   width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0;
@@ -28,7 +29,7 @@
 .studio[data-lang=en] .v15-dialog h2 { font-family: var(--font-english-title), "Workshop Manrope", sans-serif; font-weight: 400; }
 .studio .v15-dialog :is(input:not([type="range"]),textarea) {
   min-height: 44px; border: 1px solid #63391f; border-radius: 10px;
-  padding: 10px 12px; background: #fffdf9; color: #63391f; font-size: 14px;
+  padding: 10px 12px; background: #fffdf9; color: #63391f; font-size: 16px;
 }
 .studio .v15-dialog label { text-align: left; font-size: 14px; font-weight: 650; margin: 10px 0 3px; }
 .studio .v15-dialog textarea { height: 68px; min-height: 44px; resize: vertical; }
@@ -70,20 +71,17 @@
   position: relative; display: block; aspect-ratio: 4/5; width: 100%; margin: auto;
 }
 .v15-carousel .v15-polaroid { width: min(190px, 25dvh, 100%); }
-.v15-photo-frame, .v15-photo-window { position: absolute; object-fit: cover; }
+.v15-photo-frame, .v15-photo-window { position: absolute; }
+.v15-photo-window { object-fit: contain; }
 .v15-photo-frame { inset: 0; width: 100%; height: 100%; }
+.v15-photo-caption { position: absolute; left: 19%; right: 19%; top: 79%; height: 10%; display: grid; place-items: center; overflow: hidden; color: #63391f; font-size: clamp(7px, 2vw, 10px); line-height: 1.15; overflow-wrap: anywhere; }
 .v15-photo-gift { width: min(230px, 100%); margin: auto; text-align: center; }
-.studio .v15-dialog button.v15-adjust {
-  display: grid; width: 100%; height: 100%; place-items: center; padding: 0; margin: 0; border: 0; background: transparent; color: #63391f;
-}
 .studio .v15-dialog button.v15-upload, .studio .v15-dialog button.v15-record {
   display: inline-flex; justify-content: center; align-items: center; gap: 8px;
   width: auto; min-height: 44px; margin: 0 auto; padding: 7px 14px;
   border: 1px solid #a12f2b; border-radius: 999px; background: transparent; color: #a12f2b;
 }
 .studio .v15-caption-input { margin-top: 10px; }
-.v15-crop canvas { display: block; width: min(100%, 220px); margin: auto; touch-action: none; }
-.v15-crop input { width: 100%; }
 .studio .v15-dialog .v15-trinket-stage {
   position: relative; display: block; width: auto; height: min(187px, 26dvh); aspect-ratio: 4/5;
   margin: 0 auto; padding: 0; border: 0; background: transparent; color: #63391f;
@@ -109,6 +107,7 @@
 }
 .studio .v15-dialog .voice-playback .v15-record { margin: 0; }
 .studio .v15-dialog button.v15-play {
+  position: relative;
   display: grid;
   place-items: center;
   flex: 0 0 44px;
@@ -125,6 +124,8 @@
   font-size: 16px;
   line-height: 1;
 }
+.v15-play-progress { position: absolute; inset: -2px; width: calc(100% + 4px); height: calc(100% + 4px); pointer-events: none; transform: rotate(-90deg); }
+.v15-play-progress circle { fill: none; stroke: #a12f2b; stroke-width: 4; stroke-linecap: round; }
 .v15-recording { width: 100%; }
 .v15-recording output { display: block; }
 .v15-record-track {
