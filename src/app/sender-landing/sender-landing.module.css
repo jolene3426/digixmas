@@ -36,17 +36,8 @@
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
-  background: #f8f6f1;
+  background: #f8f6f1 url("/v14/sender-landing/wallpaper-combined.webp") center top / cover;
   text-align: center;
-}
-
-.stage::before {
-  position: absolute;
-  inset: 0;
-  content: "";
-  background: url("/v14/sender-landing/wallpaper.png") center top / cover;
-  opacity: 0.04;
-  pointer-events: none;
 }
 
 .sceneViewport {
