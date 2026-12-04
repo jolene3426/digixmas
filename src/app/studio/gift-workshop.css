@@ -40,7 +40,7 @@ html:has(.gift-workshop), body:has(.gift-workshop) { overflow: hidden; backgroun
 }
 .v15-frame i:nth-child(3) { top: 0; }
 .v15-frame i:nth-child(4) { bottom: 0; transform: scaleY(-1); }
-.v15-decor { --v15-unit: min(1px, calc(100cqw / 393), calc(100cqh / 852)); z-index: 2; overflow: hidden; }
+.v15-decor { --v15-unit: min(1px, calc(100cqw / 393), calc(100cqh / 852)); z-index: 0; overflow: hidden; }
 .v15-decor img { position: absolute; height: auto; }
 .v15-scroll {
   position: absolute;
@@ -107,11 +107,14 @@ html:has(.gift-workshop), body:has(.gift-workshop) { overflow: hidden; backgroun
   background: transparent;
 }
 .v15-slot > img { width: 100%; height: 100%; object-fit: contain; }
+.studio .gift-workshop button.v15-slot.drag-active { z-index: 10; }
+.v15-drag-art { position: absolute; inset: 0; pointer-events: none; }
 .v15-thumbnail { position: absolute; inset: 6%; display: grid; place-items: center; pointer-events: none; }
 .v15-thumbnail > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 /* The 520 × 650 artwork is centered in the square used to measure the hull. */
 .v15-thumbnail .v15-polaroid { position: absolute; inset: 0 10%; width: auto; height: auto; margin: 0; }
-.v15-thumbnail :is(.v15-photo-frame, .v15-photo-window) { position: absolute; object-fit: cover; }
+.v15-thumbnail :is(.v15-photo-frame, .v15-photo-window) { position: absolute; }
+.v15-thumbnail .v15-photo-window { object-fit: contain; }
 .v15-thumbnail .v15-photo-frame { inset: 0; width: 100%; height: 100%; }
 .v15-tools { margin-top: clamp(23px, 5.5dvh, 47px); }
 .v15-trash {
