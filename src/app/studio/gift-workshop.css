@@ -171,5 +171,5 @@ html:has(.gift-workshop), body:has(.gift-workshop) { overflow: hidden; backgroun
 body:has(.gift-workshop) .studio-controls { right: max(12px, env(safe-area-inset-right, 0px)); }
 body:has(.gift-workshop) .studio-controls .standard-control-icon { display: none; }
 body:has(.gift-workshop) .studio-controls .workshop-control-icon { display: block; }
-body:has(.gift-workshop) .studio-controls .control { width: 48px; height: 48px; background: #63391f; color: #f8f6f1; box-shadow: 3px 4px 6px #63391f40; }
+body:has(.gift-workshop):not(:has(:is(.s05-arrange, .s06-preview, .sender-share))) .studio-controls .control:not(.language-toggle) { width: 48px; height: 48px; background: #63391f; color: #f8f6f1; box-shadow: 3px 4px 6px #63391f40; }
 body:has(.gift-workshop) .studio-controls svg { width: 20px; height: 20px; margin: auto; fill: currentColor; }

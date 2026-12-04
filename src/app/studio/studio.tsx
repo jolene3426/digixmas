@@ -7,7 +7,9 @@ import type { DisplayEnvironment } from "@/lib/display-environment";
 import GiftDialog from "./gift-dialog";
 import GiftWorkshop from "./gift-workshop";
 import WorkshopDashboard, { type DashboardData } from "./workshop-dashboard";
-import { DragHandle } from "./drag-handle";
+import ArrangeGifts from "./arrange-gifts";
+import SenderPreview from "./sender-preview";
+import { ShareCalendar, WrapConfirmation } from "./sender-share";
 import { closeAttempt, newAttempt, submitAttempt, type Attempt } from "./unified-submission";
 import { GiftArt, GiftEditor, emptyGift, type Gift, type Kind } from "./gifts";
 function shuffle<T>(items: T[]): T[] { const next = [...items]; for (let i = next.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [next[i], next[j]] = [next[j], next[i]]; } return next; }
@@ -35,7 +37,9 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   const [hintIndex, setHintIndex] = useState<number | null>(null);
   const [newKind, setNewKind] = useState<Kind>("letter");
   const [inspecting, setInspecting] = useState<number | null>(null);
-  const [comment, setComment] = useState(""); const [comments, setComments] = useState<string[]>([]);
+  const [wrapOpen, setWrapOpen] = useState(false);
+  const [wrapped, setWrapped] = useState(false);
+  const [wrapError, setWrapError] = useState<"incomplete" | "unconfirmed" | null>(null);
   const [recipient, setRecipient] = useState("");
   const [view, setView] = useState<"calendar" | "tree">("calendar");
   const [url, setUrl] = useState(""); const [error, setError] = useState("");
@@ -132,14 +136,25 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   async function sendGifts() {
     if (sendLock.current) return;
     if (!attempt.current) {
-      if (!recipient.trim()) { setError(w("請填寫收件人名字。", "Please enter the recipient’s name.")); return; }
-      if (!window.confirm(w("送出後無法修改，確定要送出嗎？", "You cannot edit after sending. Continue?"))) return;
+      if (!recipient.trim() || !ready) { setWrapError("incomplete"); return; }
       try { attempt.current = newAttempt(gifts, recipient); setAttemptActive(true); }
-      catch (cause) { setError(cause instanceof Error ? cause.message : "無法送出。"); return; }
+      catch { setWrapError("incomplete"); return; }
     }
-    sendLock.current = true; setSending(true); setError("");
-    try { const link = await submitAttempt(attempt.current); setUrl(link); attempt.current = null; setAttemptActive(false); setStep("share"); }
-    catch { setError(w("送出結果尚未確認。請重試，或在工作台查看送出狀態。", "The result is not confirmed. Retry or check your workshop.")); }
+    sendLock.current = true; setSending(true); setWrapError(null);
+    try {
+      const link = await submitAttempt(attempt.current);
+      setUrl(link);
+      attempt.current = null;
+      setAttemptActive(false);
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setWrapped(true);
+        await new Promise(resolve => window.setTimeout(resolve, 900));
+      }
+      setWrapped(false);
+      setWrapOpen(false);
+      setStep("share");
+    }
+    catch { setWrapError("unconfirmed"); }
     finally { sendLock.current = false; setSending(false); }
   }
   async function returnToEditing() {
@@ -165,7 +180,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
     }
   }
 
-  return <main className="studio v14-sender" data-lang={lang}><div className="studio-inner">{step !== "dashboard" && environment !== "production" && <p className="demo-label">{environment === "preview" ? w("隔離測試站 · 請僅使用假資料", "Isolated preview · Use sample data only") : w("本機測試 · 請僅使用假資料", "Local test · Use sample data only")}</p>}
+  return <main className="studio v14-sender" data-lang={lang}><div className="studio-inner">{step !== "dashboard" && step !== "order" && step !== "preview" && step !== "share" && environment !== "production" && <p className="demo-label">{environment === "preview" ? w("隔離測試站 · 請僅使用假資料", "Isolated preview · Use sample data only") : w("本機測試 · 請僅使用假資料", "Local test · Use sample data only")}</p>}
     {step === "dashboard" && (
       <WorkshopDashboard name={profileName} dashboard={dashboard} dashboardError={dashboardError}
         canCreate={!signedIn || Boolean(profileName)}
@@ -206,9 +221,24 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
       onPhoto={() => addGift("photo")} onLetter={() => addGift("letter")}
       onTrinket={() => setTrinketOpen(true)} onNext={() => { if (ready) { setError(""); setStep("order"); } }}
     />}
-    {step === "order" && <div className="prototype-screen"><header className="proto-header"><h1>Arrange</h1><p>{w("安排禮物順序", "Arrange your gifts")}</p></header><div className="proto-content"><button className="back-link" onClick={()=>setStep("edit")}>{w("← 返回", "← Back")}</button><h3 className="month-title">December 2026</h3><p className="calendar-hint">{w("點一下預覽禮物，拖曳把手交換順序", "Select a gift to preview; drag its handle to swap")}</p><div className="calendar-grid">{(lang==="zh"?["日","一","二","三","四","五","六"]:["S","M","T","W","T","F","S"]).map((day,i)=><div className="weekday" key={i}>{day}</div>)}<div/><div/>{Array.from({length:31},(_,i)=>{const date=i+1, index=date-19, g=gifts[index];return <div className={`datecell ${g?"enabled":""}`} key={date} data-drop-target={g?`order-${index}`:undefined}><span>{date}</span>{g&&<><button className="calendar-gift" onClick={()=>setInspecting(index)}>{names[g.type]}</button><DragHandle label={w(`拖曳 12 月 ${date} 日禮物交換位置`, `Drag December ${date} gift to swap`)} onDrop={target=>{if(target.startsWith("order-"))swap(index,Number(target.slice(6)))}}/></>}</div>})}</div><div className="shuffle-row"><button className="pill" onClick={()=>updateGifts(shuffle(gifts))}>Shuffle</button></div><details className="manual-order"><summary>{w("用按鈕調整順序", "Adjust order with buttons")}</summary><ol className="order-list">{gifts.map((g,i)=><li key={i}><span>12/{19+i} · {g&&names[g.type]}</span><div><button className="small" disabled={i===0} onClick={()=>move(i,-1)} aria-label={w(`將 12 月 ${19+i} 日禮物往前移`,`Move December ${19+i} earlier`)}>↑</button><button className="small" disabled={i===6} onClick={()=>move(i,1)} aria-label={w(`將 12 月 ${19+i} 日禮物往後移`,`Move December ${19+i} later`)}>↓</button></div></li>)}</ol></details></div><div className="proto-bottom"><button onClick={()=>setStep("preview")}>{w("預覽日曆與聖誕樹", "Preview calendar and tree")}</button></div></div>}
-    {step === "preview" && <div className="prototype-screen"><div className="preview-banner">{w("這只是預覽", "This is only a preview")} / This is only a preview</div><header className="proto-header"><h1>Preview</h1><p>{w("預覽日曆與聖誕樹", "Preview calendar and tree")}</p></header><div className="proto-content"><button className="back-link" disabled={attemptActive || sending} onClick={()=>setStep("order")}>{w("← 返回排序", "← Back to arrangement")}</button><label htmlFor="recipient">{w("收件人名字（必填）", "Recipient name (required)")}</label><input id="recipient" disabled={attemptActive || sending} value={recipient} maxLength={80} onChange={e=>setRecipient(e.target.value)} /><div className="preview-switch"><button className="pill" aria-pressed={view==="calendar"} onClick={()=>setView("calendar")}>{w("日曆", "Calendar")}</button><button className="pill" aria-pressed={view==="tree"} onClick={()=>setView("tree")}>{w("聖誕樹", "Tree")}</button></div>{view === "tree" ? <div className="tree-placeholder">{w("聖誕樹占位圖", "Tree placeholder")}</div> : <div className="grid-preview">{gifts.map((g,i)=><button key={i} onClick={()=>setInspecting(i)}>12/{19+i}<br/>{g&&names[g.type]}</button>)}</div>}<p className="notice">{environment === "production" ? w("未送出的內容離開頁面後不會保存；確認成功後才會產生分享連結。", "Unsent content is lost when you leave; a share link appears only after success.") : w("請使用假資料。未送出的內容離開頁面後不會保存；確認成功後才會產生分享連結。", "Use sample data. Unsent content is lost when you leave; a share link appears only after success.")}</p>{error&&<p role="alert">{error}</p>}</div><div className="proto-bottom"><button disabled={sending} onClick={()=>void sendGifts()}>{sending ? w("處理中…", "Sending…") : attemptActive ? w("重試這次送出", "Retry this attempt") : w("確認送出", "Send gifts")}</button>{attemptActive && <button className="secondary" disabled={sending} onClick={()=>void returnToEditing()}>{w("結束這次送出並返回修改", "Close this attempt and edit")}</button>}{attemptActive && <button className="secondary" disabled={sending} onClick={checkSubmissionStatus}>{w("返回工作台查看狀態", "Check status in workshop")}</button>}</div></div>}
-    {step === "share" && <div className="prototype-screen"><header className="proto-header"><h1>{w("你的驚喜準備好了", "Your surprise is ready")}</h1><p>{w("分享給你的朋友", "Share with your friend")}</p></header><div className="proto-content"><p>{environment === "production" ? w("分享連結", "Share link") : w("測試連結", "Test link")}</p><label className="sr-only" htmlFor="share-url">{environment === "production" ? w("分享連結", "Share link") : w("測試連結", "Test link")}</label><input id="share-url" readOnly value={url} onFocus={e=>e.target.select()} /><a href={url}>{environment === "production" ? w("開啟收件頁", "Open recipient page") : w("開啟收件人測試頁", "Open recipient test page")}</a><button onClick={()=>{if (!navigator.clipboard?.writeText) { setError(w("請長按上方連結並複製。", "Touch and hold the link above to copy it.")); return; } void navigator.clipboard.writeText(url).then(()=>setError(environment === "production" ? w("已複製連結", "Link copied") : w("已複製測試連結", "Test link copied"))).catch(()=>setError(w("請選取上方連結複製。","Select the link above to copy.")));}}>{environment === "production" ? w("複製連結", "Copy link") : w("複製測試連結", "Copy test link")}</button>{error&&<p role="status">{error}</p>}<button className="secondary" onClick={()=>setStep("dashboard")}>{w("返回工作台", "Back to workshop")}</button><p className="note">{environment === "preview" ? w("這是隔離測試站的連結，已送出的資料儲存在測試雲端。請勿使用私人資料。", "This link belongs to the isolated test site; submitted data is stored in the test cloud. Do not use personal data.") : environment === "local" ? w("這是測試環境的連結，已送出的資料儲存在目前的測試環境。請勿使用私人資料。", "This is a test environment link; submitted data is stored in the current test environment. Do not use personal data.") : w("將連結分享給收件人。", "Share this link with the recipient.")}</p>{environment !== "production" && <div className="feedback-area"><h3>{w("留言板（示範）", "Feedback (demo)")}</h3><p className="note">{w("留言只保留在此頁，未傳送給開發者。", "Feedback stays on this page and is not sent.")}</p><label htmlFor="feedback">{w("測試留言", "Sample feedback")}</label><textarea id="feedback" value={comment} onChange={e=>setComment(e.target.value)}/><button className="secondary" onClick={()=>{if(comment.trim()){setComments([...comments,comment]);setComment("");}}}>{w("加入測試留言", "Add sample feedback")}</button>{comments.map((c,i)=><p key={i}>{c}</p>)}</div>}</div></div>}
+    {step === "order" && <ArrangeGifts gifts={gifts} names={names}
+      onBack={() => setStep("edit")} onNext={() => setStep("preview")} onInspect={setInspecting}
+      onSwap={swap} onMove={move} onShuffle={() => updateGifts(shuffle(gifts))}
+    />}
+    {step === "preview" && <SenderPreview gifts={gifts} names={names} view={view} onView={setView}
+      recipient={recipient} onRecipient={setRecipient} error={error}
+      pending={sending && !wrapOpen} retry={attemptActive && !wrapOpen && !sending}
+      onBack={() => setStep("order")}
+      onWrap={() => { setError(""); setWrapError(null); setWrapOpen(true); }}
+      onCloseAttempt={() => void returnToEditing()} onCheckStatus={checkSubmissionStatus}
+    />}
+    {step === "share" && <ShareCalendar url={url} onBack={() => setStep("dashboard")} />}
+    {step === "preview" && wrapOpen && <WrapConfirmation
+      onCancel={() => { if (!sending) { setWrapOpen(false); setWrapError(null); } }}
+      onConfirm={() => void sendGifts()} sending={sending} wrapped={wrapped}
+      error={wrapError === "incomplete" ? w("請完成七份禮物並填寫收件人名字。", "Complete all seven gifts and enter the recipient’s name.")
+        : wrapError === "unconfirmed" ? w("送出結果尚未確認。請重試，或在工作台查看送出狀態。", "The result is not confirmed. Retry or check your workshop.") : ""}
+    />}
     {trinketOpen && <GiftDialog title={w("選個小東西", "Pick a trinket")} variant="trinket-menu"
       onClose={() => setTrinketOpen(false)}>
       <p className="v15-editor-line">{w("每個都可以互動，\n點開試試看吧！", "Each has a little trick.\nTap to discover it!")}</p>

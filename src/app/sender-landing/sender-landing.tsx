@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { Language, useLanguagePreference } from "../studio/controls";
+import { Language, LanguageToggle, useLanguagePreference } from "../studio/controls";
 import GoogleEntry, { type LegalDialogProps } from "../studio/google-entry";
 import { copy } from "./copy";
 import styles from "./sender-landing.module.css";
@@ -204,9 +204,7 @@ export default function SenderLanding() {
             <i /><i /><i /><i />
           </div>
           <div className={styles.controls}>
-            <button type="button" onClick={toggleLanguage} aria-pressed={lang === "en"} aria-label={lang === "zh" ? "切換至英文" : "Switch to Chinese"}>
-              {lang === "zh" ? "EN" : "CN"}
-            </button>
+            <LanguageToggle lang={lang} onToggle={toggleLanguage} />
             <button type="button" onClick={toggleMute} aria-pressed={!muted}
               aria-label={lang === "zh" ? "音效" : "Sound"}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
