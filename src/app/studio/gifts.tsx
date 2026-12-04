@@ -4,13 +4,30 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { useWords } from "./controls";
 import VoiceRecorder from "./voice-recorder";
 
+import { photoApertures } from "./photo-apertures";
+
 export type Kind = "letter" | "photo" | "bear" | "snow" | "ginger";
 export type Gift = { type: Kind; text: string; signature: string; photo?: string; photoSource?: string; caption?: string; frame?: number; paper?: number; dough?: string; recorded?: boolean; audio?: string; crop?: {zoom:number;x:number;y:number} };
 export const labels: Record<Kind, string> = { letter: "信件", photo: "照片", bear: "泰迪熊", snow: "雪球", ginger: "薑餅人" };
 export const emptyGift = (type: Kind): Gift => ({ type, text: "", signature: "" });
 
-export function GiftArt({ gift, hideAudio = false }: { gift: Gift; hideAudio?: boolean }) {
+export function GiftArt({ gift, hideAudio = false, thumbnail = false }: { gift: Gift; hideAudio?: boolean; thumbnail?: boolean }) {
   const {w,lang}=useWords(); const names=lang==="zh"?labels:{letter:"Letter",photo:"Photo",bear:"Teddy bear",snow:"Snow globe",ginger:"Gingerbread"};
+  if (thumbnail && gift.type === "letter") {
+    return <img src={`/v14/workshop/letter-0${(gift.paper ?? 0) + 1}.png`} alt="" />;
+  }
+  if (thumbnail && gift.type === "photo") {
+    const frame = gift.frame ?? 0;
+    const [left, top, width, height] = photoApertures[frame] ?? photoApertures[0];
+    return <span className="v15-polaroid">
+      {gift.photo && <img className="v15-photo-window" src={gift.photo} alt=""
+        style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }} />}
+      <img className="v15-photo-frame" src={`/v14/workshop/polaroid-0${frame + 1}.png`} alt="" />
+    </span>;
+  }
+  if (thumbnail) {
+    return <img src={`/v14/workshop/${gift.type === "bear" ? "teddybear.png" : gift.type === "snow" ? "snow-globe.png" : gift.dough === "巧克力豆" ? "cookie-chocolate-04.png" : "cookie-gingerbread-04.png"}`} alt="" />;
+  }
   if (gift.type === "letter") return <div className="letter-paper"><img src={`/v14/letter-0${(gift.paper ?? 0) + 1}.png`} alt={w("信紙", "Stationery")}/><div className="letter-words"><div>{gift.text}</div><span>{gift.signature}</span></div></div>;
   if (gift.type === "photo") return <div className="photo-art">{gift.photo ? <><img className="photo-image" src={gift.photo} alt="裁切後的照片"/><img className="photo-frame" src={`/v14/polaroid-0${(gift.frame ?? 0) + 1}.png`} alt={w("拍立得相框", "Photo frame")}/></> : <img className="photo-frame" src="/v14/polaroid-placeholder.png" alt="照片占位相框"/>}<span>{gift.caption || w("留個言吧～", "Add a message")}</span></div>;
   return <div className="v14-trinket"><img src={`/v14/${gift.type === "bear" ? "teddybear.png" : gift.type === "snow" ? "snow-globe.png" : gift.dough === "巧克力豆" ? "cookie-chocolate-04.png" : "cookie-gingerbread-04.png"}`} alt={names[gift.type]}/>{gift.type === "ginger" && <span>{w("口味", "Flavor")}：{gift.dough === "巧克力豆" ? w("巧克力豆", "Chocolate chip") : w("原味", "Original")}</span>}{gift.type === "bear" && !hideAudio && (gift.audio ? <audio controls loop src={gift.audio} aria-label={w("播放熊熊錄音", "Play teddy bear recording")}/> : <span>{w("尚未錄音", "No recording")}</span>)}</div>;
