@@ -1,0 +1,60 @@
+@font-face {
+  font-family: Receiver Marker;
+  src: url("/fonts/LXGWMarkerGothic.woff2") format("woff2");
+  font-display: swap;
+}
+.r01-claim:lang(zh) { font-family: Sender Huninn, sans-serif; }
+.r01-claim:lang(en) { font-family: Sender Manrope, sans-serif; }
+.r01-content.studio {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  min-height: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(6px, 1.7dvh, 12px);
+  padding: max(clamp(54px, 10.9dvh, 76px), calc(env(safe-area-inset-top, 0px) + 48px))
+    clamp(20px, 6.87vw, 27px) max(20px, calc(var(--v15-edge) + 4px), env(safe-area-inset-bottom, 0px));
+  text-align: center;
+}
+.r01-content header { flex: 0 0 auto; width: 100%; }
+.r01-title {
+  min-width: 0;
+  height: 64.4px;
+  overflow: hidden;
+  display: grid;
+  align-items: center;
+}
+.studio .r01-title h1 {
+  margin: 0;
+  color: #63391f;
+  font: 400 clamp(24px, 7.75vw, 28px)/1.15 var(--font-english-title), sans-serif;
+  overflow-wrap: anywhere;
+}
+.r01-title h1 span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r01-claim:lang(zh) .r01-title h1 { font-family: Receiver Marker, sans-serif; }
+.studio.r01-content header p {
+  min-height: 21px;
+  margin: 4px 0 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.r01-house { flex: 1 1 auto; min-height: 0; width: 100%; display: grid; place-items: center; container-type: size; margin-bottom: clamp(6px, 1.3dvh, 10px); }
+.r01-house canvas { display: block; width: min(100%, 286px, calc(100cqh * 834 / 1189)); height: auto; }
+.studio.r01-content button.v15-primary {
+  width: fit-content;
+  min-height: 48px;
+  flex: 0 0 48px;
+  padding: 9px 28px;
+  font: 700 16px/1.4 Sender Manrope, sans-serif;
+}
+.r01-claim:lang(zh) .r01-content button.v15-primary { font-family: Sender Huninn, sans-serif; }
+.r01-status { margin: 0; font-size: 13px; }
+body:has(.r01-claim) .studio-controls .control { border: 1px solid #63391f; }
+body:has(.r01-claim:lang(zh)) .studio-controls button:first-child,
+body:has(.r01-claim) .studio-controls button[aria-pressed=false] { background: #f8f6f1; color: #63391f; }
+body:has(.r01-claim) .studio-controls button:focus-visible { outline: 3px solid #ddb45b; outline-offset: 3px; }
