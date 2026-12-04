@@ -70,7 +70,7 @@ export default function GiftWorkshop({ gifts, selected, error, onBack, onSelect,
                 const i = rowIndex * 3 + columnIndex;
                 const label = w(`第 ${i + 1} 份禮物`, `Gift ${i + 1}`);
                 return gift
-                  ? <DragHandle key={i} className="v15-slot" label={`${label} · ${names[gift.type]}`}
+                  ? <DragHandle key={i} className="v15-slot" followPointer label={`${label} · ${names[gift.type]}`}
                       onActivate={() => onSelect(i)} onDrop={target => { if (target === "trash") onDelete(i); }}>
                       <span className="v15-thumbnail" aria-hidden="true" style={{ transform: thumbnailTransform(gift, i) }}>
                         <GiftArt gift={gift} hideAudio thumbnail />
@@ -85,7 +85,7 @@ export default function GiftWorkshop({ gifts, selected, error, onBack, onSelect,
           ))}
         </div>
         <div className="v15-tools">
-          <div className="v15-trash" data-drop-target="trash"><span aria-hidden="true">🗑</span> {w("拖曳禮物刪除", "Drag to delete")}</div>
+          <div className="v15-trash" data-drop-target="trash"><span aria-hidden="true">🗑</span> {w("拖拽到此刪除", "Drag here to delete")}</div>
           <div className="v15-add">
             <button type="button" onClick={onPhoto}>＋ {w("照片", "Photo")}</button>
             <button type="button" onClick={onLetter}>＋ {w("信件", "Letter")}</button>
