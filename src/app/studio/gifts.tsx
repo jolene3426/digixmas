@@ -1,56 +1,250 @@
 "use client";
+
 /* eslint-disable @next/next/no-img-element */
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useWords } from "./controls";
 import VoiceRecorder from "./voice-recorder";
-
+import GiftDialog from "./gift-dialog";
+import StitchedButton from "./stitched-button";
 import { photoApertures } from "./photo-apertures";
+import { pauseForRecording, playEditorEffect } from "./editor-audio";
 
 export type Kind = "letter" | "photo" | "bear" | "snow" | "ginger";
-export type Gift = { type: Kind; text: string; signature: string; photo?: string; photoSource?: string; caption?: string; frame?: number; paper?: number; dough?: string; recorded?: boolean; audio?: string; crop?: {zoom:number;x:number;y:number} };
+export type Gift = { type: Kind; text: string; signature: string; photo?: string; caption?: string; frame?: number; paper?: number; dough?: string; recorded?: boolean; audio?: string };
 export const labels: Record<Kind, string> = { letter: "信件", photo: "照片", bear: "泰迪熊", snow: "雪球", ginger: "薑餅人" };
 export const emptyGift = (type: Kind): Gift => ({ type, text: "", signature: "" });
 
-export function GiftArt({ gift, hideAudio = false, thumbnail = false }: { gift: Gift; hideAudio?: boolean; thumbnail?: boolean }) {
-  const {w,lang}=useWords(); const names=lang==="zh"?labels:{letter:"Letter",photo:"Photo",bear:"Teddy bear",snow:"Snow globe",ginger:"Gingerbread"};
-  if (thumbnail && gift.type === "letter") {
-    return <img src={`/v14/workshop/letter-0${(gift.paper ?? 0) + 1}.png`} alt="" />;
-  }
-  if (thumbnail && gift.type === "photo") {
-    const frame = gift.frame ?? 0;
-    const [left, top, width, height] = photoApertures[frame] ?? photoApertures[0];
-    return <span className="v15-polaroid">
-      {gift.photo && <img className="v15-photo-window" src={gift.photo} alt=""
-        style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }} />}
-      <img className="v15-photo-frame" src={`/v14/workshop/polaroid-0${frame + 1}.png`} alt="" />
-    </span>;
-  }
-  if (thumbnail) {
-    return <img src={`/v14/workshop/${gift.type === "bear" ? "teddybear.png" : gift.type === "snow" ? "snow-globe.png" : gift.dough === "巧克力豆" ? "cookie-chocolate-04.png" : "cookie-gingerbread-04.png"}`} alt="" />;
-  }
-  if (gift.type === "letter") return <div className="letter-paper"><img src={`/v14/letter-0${(gift.paper ?? 0) + 1}.png`} alt={w("信紙", "Stationery")}/><div className="letter-words"><div>{gift.text}</div><span>{gift.signature}</span></div></div>;
-  if (gift.type === "photo") return <div className="photo-art">{gift.photo ? <><img className="photo-image" src={gift.photo} alt="裁切後的照片"/><img className="photo-frame" src={`/v14/polaroid-0${(gift.frame ?? 0) + 1}.png`} alt={w("拍立得相框", "Photo frame")}/></> : <img className="photo-frame" src="/v14/polaroid-placeholder.png" alt="照片占位相框"/>}<span>{gift.caption || w("留個言吧～", "Add a message")}</span></div>;
-  return <div className="v14-trinket"><img src={`/v14/${gift.type === "bear" ? "teddybear.png" : gift.type === "snow" ? "snow-globe.png" : gift.dough === "巧克力豆" ? "cookie-chocolate-04.png" : "cookie-gingerbread-04.png"}`} alt={names[gift.type]}/>{gift.type === "ginger" && <span>{w("口味", "Flavor")}：{gift.dough === "巧克力豆" ? w("巧克力豆", "Chocolate chip") : w("原味", "Original")}</span>}{gift.type === "bear" && !hideAudio && (gift.audio ? <audio controls loop src={gift.audio} aria-label={w("播放熊熊錄音", "Play teddy bear recording")}/> : <span>{w("尚未錄音", "No recording")}</span>)}</div>;
+const assetPath = "/v14/workshop";
+const choices = [0, 1, 2, 3];
+const count = (text: string) => Array.from(text).length;
+const limit = (text: string, size: number) => Array.from(text).slice(0, size).join("");
+function trinketPath(kind: Kind, dough?: string, stage = 4, popup = false) {
+  return `${assetPath}/${kind === "bear" ? (popup ? "teddybear-popup.png" : "teddybear.png") :
+    kind === "snow" ? "snow-globe.png" : `cookie-${dough === "巧克力豆" ? "chocolate" : "gingerbread"}-0${stage}.png`}`;
 }
 
-function PhotoCrop({ source, initial, onCancel, onDone }: {source: string; initial?: Gift["crop"]; onCancel:()=>void; onDone:(value:string,crop:NonNullable<Gift["crop"]>)=>void}) {
-  const { w }=useWords();
-  const [zoom,setZoom]=useState(initial?.zoom ?? 1); const [x,setX]=useState(initial?.x ?? 50); const [y,setY]=useState(initial?.y ?? 50); const drag=useRef<{x:number;y:number;px:number;py:number}|null>(null); const [loaded,setLoaded]=useState(false); const image=useRef<HTMLImageElement>(null); const preview=useRef<HTMLCanvasElement>(null);
-  useEffect(()=>{const img=image.current, canvas=preview.current; if(!loaded||!img?.naturalWidth||!canvas)return;const sw=Math.min(img.naturalWidth,img.naturalHeight*3/4)/zoom,sh=sw*4/3;canvas.getContext("2d")?.drawImage(img,(img.naturalWidth-sw)*x/100,(img.naturalHeight-sh)*y/100,sw,sh,0,0,canvas.width,canvas.height)},[loaded,zoom,x,y]);
-  const finish=()=>{const img=image.current;if(!img?.naturalWidth)return; const ratio=3/4; const sw=Math.min(img.naturalWidth,img.naturalHeight*ratio)/zoom; const sh=sw/ratio; const sx=(img.naturalWidth-sw)*x/100; const sy=(img.naturalHeight-sh)*y/100; const canvas=document.createElement("canvas");canvas.width=360;canvas.height=480;const ctx=canvas.getContext("2d");if(!ctx)return;ctx.drawImage(img,sx,sy,sw,sh,0,0,360,480);onDone(canvas.toDataURL("image/jpeg",.8),{zoom,x,y});};
-  function dragStart(e:PointerEvent<HTMLDivElement>){e.currentTarget.setPointerCapture(e.pointerId);drag.current={x:e.clientX,y:e.clientY,px:x,py:y};}
-  function dragMove(e:PointerEvent<HTMLDivElement>){const img=image.current,d=drag.current;if(!img?.naturalWidth||!d)return;const sw=Math.min(img.naturalWidth,img.naturalHeight*3/4)/zoom,sh=sw*4/3,box=e.currentTarget.getBoundingClientRect();const rx=img.naturalWidth-sw,ry=img.naturalHeight-sh; if(rx>0)setX(Math.max(0,Math.min(100,d.px-(e.clientX-d.x)*sw/box.width/rx*100)));if(ry>0)setY(Math.max(0,Math.min(100,d.py-(e.clientY-d.y)*sh/box.height/ry*100)));}
-  return <><h3>{w("裁切照片（3:4）", "Crop photo (3:4)")}</h3><p className="note">{w("拖曳照片調整位置，也可使用下方滑桿。", "Drag the photo or use the sliders to adjust its position.")}</p><div className="crop-frame" onPointerDown={dragStart} onPointerMove={dragMove} onPointerUp={()=>{drag.current=null}} onPointerCancel={()=>{drag.current=null}}><img ref={image} src={source} alt="" className="file-input" onLoad={()=>setLoaded(true)}/><canvas ref={preview} width={360} height={480} role="img" aria-label="照片裁切預覽" /></div><label htmlFor="zoom">{w("縮放", "Zoom")}</label><input id="zoom" type="range" min="1" max="3" step="0.05" value={zoom} onChange={e=>setZoom(Number(e.target.value))}/><label htmlFor="crop-x">{w("左右位置", "Horizontal position")}</label><input id="crop-x" type="range" min="0" max="100" value={x} onChange={e=>setX(Number(e.target.value))}/><label htmlFor="crop-y">{w("上下位置", "Vertical position")}</label><input id="crop-y" type="range" min="0" max="100" value={y} onChange={e=>setY(Number(e.target.value))}/><button type="button" onClick={finish}>{w("完成", "Done")}</button><button type="button" className="secondary" onClick={onCancel}>{w("取消裁切", "Cancel crop")}</button></>;
+function Polaroid({ gift, showCaption = false }: { gift: Gift; showCaption?: boolean }) {
+  const frame = gift.frame ?? 0;
+  const [left, top, width, height] = photoApertures[frame] ?? photoApertures[0];
+  return <span className="v15-polaroid">
+    {gift.photo && <img className="v15-photo-window" src={gift.photo} alt=""
+      style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }} />}
+    <img className="v15-photo-frame" src={`${assetPath}/polaroid-0${frame + 1}.png`} alt="" />
+    {showCaption && gift.caption && <span className="v15-photo-caption">{gift.caption}</span>}
+  </span>;
 }
 
-export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {testMode:boolean;index:number;initial:Gift;onCancel:()=>void;onSave:(gift:Gift)=>void;onDelete:()=>void}) {
-  const { w,lang }=useWords(); const names=lang==="zh"?labels:{letter:"Letter",photo:"Photo",bear:"Teddy bear",snow:"Snow globe",ginger:"Gingerbread"};
-  const [draft,setDraft]=useState(initial); const [snowfall,setSnowfall]=useState(0); const [doughStep,setDoughStep]=useState(0); const [voiceBusy,setVoiceBusy]=useState(false); const [stage,setStage]=useState<"edit"|"letter-preview"|"crop">("edit"); const [source,setSource]=useState(initial.photoSource || "");const [error,setError]=useState("");const fileRef=useRef<HTMLInputElement>(null);
-  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==="Escape")onCancel();};window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key);},[onCancel]);
-  const choose=(file?:File)=>{if(!file)return;if(!file.type.startsWith("image/")){setError(w("請選擇圖片檔案。","Please choose an image."));return}if(file.size>10*1024*1024){setError(w("照片超過 10 MB，請選擇較小的圖片。","Photo exceeds 10 MB. Choose a smaller image."));return}const reader=new FileReader();reader.onload=()=>{if(typeof reader.result!=="string")return;const img=new Image();img.onload=()=>{setSource(reader.result as string);setError("");setStage("crop")};img.onerror=()=>setError(w("無法讀取圖片，請選擇其他圖片。","Cannot read the image. Choose another."));img.src=reader.result};reader.onerror=()=>setError(w("無法讀取圖片，請重新選擇。","Cannot read the image. Choose it again."));reader.readAsDataURL(file)};
-  const save=()=>{if(voiceBusy){setError(w("請等待錄音完成。","Please wait for the recording."));return}if(draft.type==="letter"&&!draft.text.trim()){setError(w("請填寫信件內容。","Please write your letter."));return}if(draft.type==="photo"&&!draft.photo){setError(w("請先上傳並裁切照片。","Please upload and crop a photo."));return}if(draft.type==="bear"&&!draft.audio){setError(w("請先錄製語音。","Please record your voice first."));return}onSave(draft)};
-  return <div className="overlay"><section className="dialog" role="dialog" aria-modal="true" aria-labelledby="edit-title"><button className="modal-close" onClick={onCancel} aria-label={w("關閉", "Close")}>×</button><h2 id="edit-title">{lang === "zh" ? draft.type === "letter" ? "寫點什麼" : draft.type === "photo" ? "新增照片" : names[draft.type] : draft.type === "letter" ? "Write something" : draft.type === "photo" ? "Add a photo" : names[draft.type]}</h2>{stage === "crop" ? <PhotoCrop source={source} initial={draft.crop} onCancel={()=>setStage("edit")} onDone={(photo,crop)=>{setDraft({...draft,photo,photoSource:source,crop});setStage("edit")}}/> : stage === "letter-preview" ? <><h3>{w("信件預覽", "Letter preview")}</h3><p className="note">{w("內容較長時，可在信紙內捲動閱讀。", "Scroll inside the letter to read longer text.")}</p><GiftArt gift={draft}/><button className="secondary" onClick={()=>setStage("edit")}>{w("返回編輯", "Back to editing")}</button><button onClick={save}>{w("完成", "Done")}</button></> : <>
-  {draft.type === "letter" ? <><div className="paper-stage"><button type="button" className="paper-nav" onClick={()=>setDraft({...draft,paper:((draft.paper??0)+3)%4})} aria-label={w("上一款信紙", "Previous paper")}>‹</button><img src={`/v14/letter-0${(draft.paper??0)+1}.png`} alt={w("信紙預覽", "Paper preview")}/><button type="button" className="paper-nav" onClick={()=>setDraft({...draft,paper:((draft.paper??0)+1)%4})} aria-label={w("下一款信紙", "Next paper")}>›</button></div><div className="paper-dots">{[0,1,2,3].map(i=><button type="button" key={i} className="paper-dot" aria-label={w(`信紙 ${i+1}`, `Paper ${i+1}`)} aria-pressed={(draft.paper??0)===i} onClick={()=>setDraft({...draft,paper:i})}/>)}</div><p className="paper-label">{w("選個信紙", "Choose paper")}</p><label htmlFor="letter">{w("信件內容（最多 250 字元）", "Letter (up to 250 characters)")}</label><textarea id="letter" value={draft.text} onChange={e=>setDraft({...draft,text:Array.from(e.target.value).slice(0,250).join("")})}/><span>{Array.from(draft.text).length} / 250</span><label htmlFor="signature">{w("給個簽名吧！", "Add your signature")}</label><input id="signature" maxLength={100} value={draft.signature} onChange={e=>setDraft({...draft,signature:e.target.value})}/><button onClick={()=>{if(!draft.text.trim()){setError(w("請填寫信件內容。","Please write your letter."));return}setError("");setStage("letter-preview")}}>{w("預覽信件", "Preview letter")}</button></> : draft.type === "photo" ? <><GiftArt gift={draft}/><input ref={fileRef} type="file" accept="image/*" className="file-input" onChange={e=>{choose(e.target.files?.[0]);e.target.value=""}}/><div className="photo-actions"><button className="secondary" onClick={()=>fileRef.current?.click()}>{w("＋ 上傳照片", "＋ Upload photo")}</button>{source && <button className="secondary" onClick={()=>setStage("crop")}>{w("調整裁切", "Adjust crop")}</button>}</div><p className="note">{testMode ? w("單張最多 10 MB。請使用假照片；確認送出時會上傳至測試環境。", "Maximum 10 MB. Use a sample photo; it is uploaded to the test environment when you confirm sending.") : w("單張最多 10 MB。", "Maximum 10 MB per photo.")}</p><label htmlFor="caption">{w("留個言吧～（選填）", "Add a message (optional)")}</label><input id="caption" maxLength={100} value={draft.caption||""} onChange={e=>setDraft({...draft,caption:e.target.value})}/><fieldset><legend>{w("選個相框", "Choose a frame")}</legend><div className="frame-options">{[0,1,2,3].map(i=><button key={i} type="button" className={draft.frame===i?"frame active":"frame"} aria-pressed={(draft.frame??0)===i} onClick={()=>setDraft({...draft,frame:i})}><img src={`/v14/polaroid-0${i+1}.png`} alt=""/>{w("相框", "Frame")} {i+1}</button>)}</div></fieldset></> : <>{draft.type === "snow" ? <div className="editor-snow"><button className="trinket-art-button" onClick={()=>setSnowfall(value=>value+1)} aria-label={w("點一下看下雪", "Tap to make it snow")}><GiftArt gift={draft}/>{snowfall>0 && <span className="editor-snowflakes" key={snowfall} aria-hidden="true">❄ ❄ ❄ ❄ ❄</span>}</button><p>{w("按一下會下雪哦～", "Tap to make it snow!")}</p></div> : draft.type === "ginger" ? <button className="trinket-art-button" onClick={()=>setDoughStep(value=>Math.min(value+1,3))} aria-label={w("戳戳麵糰", "Poke the dough")}><img src={`/v14/cookie-${draft.dough === "巧克力豆" ? "chocolate" : "gingerbread"}-0${doughStep+1}.png`} alt={names.ginger}/></button> : <GiftArt gift={draft} hideAudio/>}{draft.type === "bear" && <VoiceRecorder audio={draft.audio} onChange={audio=>setDraft(current=>({...current,audio,recorded:!!audio}))} onBusyChange={setVoiceBusy}/>}{draft.type === "ginger" && <fieldset><legend>{w("選擇口味", "Choose a flavor")}</legend><div className="row">{["原味","巧克力豆"].map(x=><button key={x} className="secondary" aria-pressed={(draft.dough||"原味")===x} onClick={()=>{setDraft({...draft,dough:x});setDoughStep(0)}}>{x === "原味" ? w("原味","Original") : w("巧克力豆","Chocolate chip")}</button>)}</div></fieldset>}</>}
-  {(draft.type === "photo" || draft.type === "bear") && <p className="note">{w("照片與語音預計於 2027 年 2 月 1 日刪除（台灣時間）。", "Photos and recordings are scheduled for deletion on February 1, 2027 (Taiwan time).")}</p>}
-  {error&&<p role="alert">{error}</p>}{draft.type!=="letter"&&<button disabled={voiceBusy} onClick={save}>{w("完成", "Done")}</button>}<button className="secondary" onClick={onDelete}>{w("刪除這份禮物", "Delete gift")}</button><button className="secondary" onClick={onCancel}>{w("取消", "Cancel")}</button></>}</section></div>;
+export function GiftArt({ gift, hideAudio = false, thumbnail = false }: {
+  gift: Gift; hideAudio?: boolean; thumbnail?: boolean;
+}) {
+  const { w, lang } = useWords();
+  const names = lang === "zh" ? labels : { letter:"Letter", photo:"Photo", bear:"Teddy Bear", snow:"Snow Globe", ginger:"Gingerbread" };
+  if (gift.type === "letter") {
+    const art = <img src={`${assetPath}/letter-0${(gift.paper ?? 0) + 1}.png`} alt={thumbnail ? "" : w("信紙", "Stationery")} />;
+    return thumbnail ? art : <div className="letter-paper">{art}<div className="letter-words"><div>{gift.text}</div><span>{gift.signature}</span></div></div>;
+  }
+  if (gift.type === "photo") return thumbnail ? <Polaroid gift={gift} /> :
+    <div className="v15-photo-gift"><Polaroid gift={gift} />{gift.caption && <p>{gift.caption}</p>}</div>;
+  const image = <img src={trinketPath(gift.type, gift.dough)} alt={thumbnail ? "" : names[gift.type]} />;
+  return thumbnail ? image : <div className="v14-trinket">{image}{
+    gift.type === "ginger" && <span>{w("口味", "Flavor")}：{gift.dough === "巧克力豆" ? w("巧克力豆", "Chocolate chip") : w("原味", "Classic")}</span>
+  }{gift.type === "bear" && !hideAudio && (gift.audio ?
+    <audio controls loop src={gift.audio} aria-label={w("播放熊熊錄音", "Play teddy bear recording")} /> :
+    <span>{w("尚未錄音", "No recording")}</span>)}</div>;
+}
+
+function Carousel({ type, value, onChange, children }: {
+  type: "photo" | "letter"; value: number; onChange: (value: number) => void; children: ReactNode;
+}) {
+  const { w } = useWords();
+  const swipe = useRef<number | null>(null);
+  const label = type === "photo" ? w("相框", "Frame") : w("信紙", "Paper");
+  return <>
+    <div className={`v15-carousel v15-carousel-${type}`}>
+      <button type="button" className="v15-arrow" onClick={() => onChange((value + 3) % 4)}
+        aria-label={w(`上一款${label}`, `Previous ${label.toLowerCase()}`)}>‹</button>
+      <div className="v15-carousel-art" onTouchStart={e => { swipe.current = e.touches[0]?.clientX ?? null; }}
+        onTouchEnd={e => {
+          const delta = (e.changedTouches[0]?.clientX ?? 0) - (swipe.current ?? 0);
+          if (swipe.current !== null && Math.abs(delta) > 35) onChange((value + (delta < 0 ? 1 : 3)) % 4);
+          swipe.current = null;
+        }}>{children}</div>
+      <button type="button" className="v15-arrow" onClick={() => onChange((value + 1) % 4)}
+        aria-label={w(`下一款${label}`, `Next ${label.toLowerCase()}`)}>›</button>
+    </div>
+    <div className="v15-dots">{choices.map(i => <button type="button" key={i} aria-label={`${label} ${i + 1}`}
+      aria-pressed={value === i} onClick={() => onChange(i)} />)}</div>
+    <p className="v15-editor-line">{type === "photo" ? w("選個相框", "Choose a frame") : w("選個信紙", "Choose paper")}</p>
+  </>;
+}
+
+type Flake = { x: number; y: number; r: number; drift: number; duration: number };
+function Snow({ show, flakes }: { show: number; flakes: Flake[] }) {
+  const clip = useId();
+  return show > 0 ? <svg key={show} viewBox="0 0 520 650" className="v15-snow-layer" aria-hidden="true">
+    <defs><clipPath id={clip}><ellipse cx="262" cy="258" rx="173" ry="169" /></clipPath></defs>
+    <g clipPath={`url(#${clip})`}>{flakes.map(({x,y,r,drift,duration}, i) => (
+      <circle key={i} cx={x} cy={y} r={r} fill="white" ref={node => {
+        node?.animate?.([{ transform:"translate(0px,-24px)",opacity:0 }, { opacity:.95,offset:.12 },
+          { transform:`translate(${drift}px,110px)`,opacity:0 }], { duration,fill:"both" });
+      }} />
+    ))}</g>
+  </svg> : null;
+}
+
+export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
+  testMode: boolean; index: number; initial: Gift; onCancel: () => void; onSave: (gift: Gift) => void; onDelete: () => void;
+}) {
+  const { w } = useWords();
+  const [draft, setDraft] = useState(initial);
+  const [stage, setStage] = useState<"edit" | "letter-preview">("edit");
+  const [error, setError] = useState("");
+  const [voiceBusy, setVoiceBusy] = useState(false);
+  const [flakes, setFlakes] = useState<Flake[]>([]);
+  const [snowfall, setSnowfall] = useState(0);
+  const [doughStep, setDoughStep] = useState(1);
+  const upload = useRef<HTMLInputElement>(null);
+  const imageRequest = useRef(0);
+  const frame = draft.frame ?? 0;
+  const paper = draft.paper ?? 0;
+  const captionLimit = /\p{Script=Han}/u.test(draft.caption ?? "") ? 20 : 45;
+  const captionTooLong = count(draft.caption ?? "") > captionLimit;
+
+  useEffect(() => () => { imageRequest.current++; pauseForRecording(false); }, []);
+
+  function close() {
+    if (stage !== "edit") { setStage("edit"); return; }
+    if (voiceBusy && !window.confirm(w("停止錄音並關閉？", "Stop recording and close?"))) return;
+    if (draft !== initial && (draft.photo || draft.text || draft.signature || draft.audio) &&
+      !window.confirm(w("關閉後不會保留這份禮物的修改。確定關閉？", "Discard this gift’s unsaved changes?"))) return;
+    onCancel();
+  }
+
+  function choose(file?: File) {
+    if (!file) return;
+    const request = ++imageRequest.current;
+    if (!file.type.startsWith("image/") || file.size > 10 * 1024 * 1024) {
+      setError(w("請選擇 10 MB 以內的圖片。", "Choose an image up to 10 MB."));
+      return;
+    }
+    const unreadable = () => {
+      if (request === imageRequest.current) setError(w("無法讀取圖片。", "Could not read this image."));
+    };
+    const reader = new FileReader();
+    reader.onerror = unreadable;
+    reader.onload = () => {
+      const value = reader.result;
+      if (typeof value !== "string" || request !== imageRequest.current) return;
+      const image = new Image();
+      image.onerror = unreadable;
+      image.onload = () => {
+        if (request !== imageRequest.current) return;
+        const canvas = document.createElement("canvas");
+        const scale = Math.min(1, 2048 / Math.max(image.naturalWidth, image.naturalHeight));
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const context = canvas.getContext("2d");
+        if (!context) { unreadable(); return; }
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        setDraft(current => ({...current, photo:canvas.toDataURL("image/jpeg", .85)}));
+        setError("");
+      };
+      image.src = value;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function poke() {
+    const next = Math.min(4, doughStep + 1);
+    setDoughStep(next);
+    playEditorEffect(next === 4 ? "sfx-oven-ding" : `sfx-clay-${Math.max(1, next - 1)}`);
+  }
+
+  function makeSnow() {
+    setFlakes(Array.from({length:38}, () => ({
+      x:100+Math.random()*325, y:85+Math.random()*295, r:2+Math.random()*3, drift:(Math.random()-.5)*55, duration:1600+Math.random()*1600,
+    })));
+    setSnowfall(n => n+1);
+    playEditorEffect("sfx-snowglobe-shake");
+  }
+
+  const titles = {
+    photo:w("照片", "Frame a memory"), letter:w("寫點什麼", "Pen a letter"), bear:w("泰迪熊", "Teddy Bear"),
+    snow:w("雪花球", "Snow Globe"), ginger:w("薑餅人", "Gingerbread"),
+  };
+  const title = stage === "letter-preview" ? w("信件預覽", "Letter preview") : titles[draft.type];
+  const done = w("完成", draft.type === "photo" ? "Done" : "Done!");
+  const alreadySaved = Boolean(initial.photo || initial.text || initial.audio || initial.type === "snow" || initial.dough);
+  return <GiftDialog title={title} variant={stage === "edit" ? draft.type : stage} onClose={close}>
+    {stage === "letter-preview" ? <>
+      <GiftArt gift={draft} />
+      <StitchedButton onClick={() => onSave(draft)}>{done}</StitchedButton>
+    </> : draft.type === "photo" ? <>
+      <Carousel type="photo" value={frame} onChange={i => setDraft({...draft,frame:i})}>
+        <Polaroid gift={draft} showCaption />
+      </Carousel>
+      <input ref={upload} type="file" accept="image/*" hidden
+        onChange={event => { choose(event.target.files?.[0]); event.target.value = ""; }} />
+      <button type="button" className="v15-upload" onClick={() => upload.current?.click()}>{w("＋ 上傳照片", "+ Upload photo")}</button>
+      <p className="v15-limit">{w("單張最多 10 MB", "Max file size 10MB")}</p>
+      {testMode && <span className="sr-only">{w("僅使用測試照片", "Use sample photos in this environment.")}</span>}
+      <input className="v15-caption-input" aria-label={w("照片留言（選填）", "Photo caption (optional)")}
+        placeholder={w("留個言吧～", "Write a little note")} value={draft.caption ?? ""}
+        onChange={e => setDraft({...draft,caption:limit(e.target.value,45)})} />
+      <p className="v15-count">{count(draft.caption ?? "")}/{captionLimit}</p>
+      {captionTooLong && <p role="alert">{w("照片留言超過字數限制。", "Photo caption exceeds the character limit.")}</p>}
+      <StitchedButton disabled={!draft.photo || captionTooLong} onClick={() => onSave(draft)}>{done}</StitchedButton>
+    </> : draft.type === "letter" ? <>
+      <Carousel type="letter" value={paper} onChange={i => setDraft({...draft,paper:i})}>
+        <img src={`${assetPath}/letter-0${paper+1}.png`} alt={w("信紙預覽", "Stationery preview")} />
+      </Carousel>
+      <label htmlFor="letter">{w("信件內容", "Letter content")}</label>
+      <textarea id="letter" value={draft.text} onChange={e => setDraft({...draft,text:limit(e.target.value,250)})} />
+      <p className="v15-count">{count(draft.text)}/250</p>
+      <label htmlFor="signature">{w("給個簽名吧！", "Sign it")}</label>
+      <input id="signature" value={draft.signature} onChange={e => setDraft({...draft,signature:limit(e.target.value,10)})} />
+      <StitchedButton disabled={!draft.text.trim()} onClick={() => setStage("letter-preview")}>
+        {w("預覽信件", "Preview letter")}
+      </StitchedButton>
+    </> : <>
+      {draft.type === "bear" ? <>
+        <img className="v15-trinket-stage" src={trinketPath("bear",undefined,4,true)} alt="" />
+        <p className="v15-editor-line">{w("讓小熊開口說話！", "Let the bear speak!")}</p>
+        <VoiceRecorder audio={draft.audio} onChange={audio => setDraft(current => ({...current,audio,recorded:!!audio}))}
+          onBusyChange={busy => { pauseForRecording(busy); setVoiceBusy(busy); }} />
+      </> : draft.type === "snow" ? <>
+        <button type="button" className="v15-trinket-stage"
+          onClick={event => {
+            makeSnow();
+            if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+              event.currentTarget.animate?.([
+                {transform:"rotate(0)"},{transform:"rotate(-4deg)"},{transform:"rotate(4deg)"},{transform:"rotate(0)"},
+              ], {duration:500});
+            }
+          }} aria-label={w("點一下看下雪", "Tap to make it snow")}>
+          <img src={trinketPath("snow")} alt="" /><Snow show={snowfall} flakes={flakes} />
+        </button>
+        <p className="v15-editor-line">{w("按一下會下雪哦～", "Tap to make it snow!")}</p>
+      </> : <>
+        <button type="button" className="v15-trinket-stage" onClick={poke} aria-label={w("戳戳麵糰", "Poke the dough")}>
+          <img src={trinketPath("ginger",draft.dough,doughStep)} alt="" />
+        </button>
+        <p className="v15-editor-line">{doughStep === 4 ? w("收件人也會經歷一樣的捏麵團過程唷", "The recipient will\nshape the dough too!") :
+          w("選擇口味，\n戳一下麵糰！", "Pick a flavor and\ngive the dough a poke!")}</p>
+        <div className="v15-flavors">{["原味","巧克力豆"].map(flavor => (
+          <button type="button" key={flavor} aria-pressed={(draft.dough ?? "原味") === flavor}
+            onClick={() => { setDraft({...draft,dough:flavor}); setDoughStep(1); }}>
+            {flavor === "原味" ? w("原味", "Classic") : w("巧克力", "Chocolate")}
+          </button>
+        ))}</div>
+      </>}
+      <StitchedButton disabled={voiceBusy || (draft.type === "bear" && !draft.audio)}
+        onClick={() => onSave(draft.type === "ginger" && !draft.dough ? {...draft,dough:"原味"} : draft)}>
+        {done}
+      </StitchedButton>
+    </>}
+    {error && <p role="alert">{error}</p>}
+    {alreadySaved && stage === "edit" && !voiceBusy && <button type="button" className="v15-keyboard-delete"
+      onClick={onDelete}>{w("刪除這份禮物", "Delete gift")}</button>}
+  </GiftDialog>;
 }

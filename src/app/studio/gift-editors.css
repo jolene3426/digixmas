@@ -1,0 +1,160 @@
+.studio dialog.v15-dialog {
+  --visible-height: var(--v15-visible-height, 100dvh);
+  position: fixed;
+  inset: calc(var(--v15-visible-top, 0px) + var(--visible-height) / 2) 0 auto;
+  transform: translateY(-50%);
+  width: min(357px, calc(100vw - 36px));
+  max-height: calc(var(--visible-height) - 36px);
+  margin: 0 auto;
+  padding: 16px 20px 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border: 1px solid #63391f;
+  border-radius: 26px;
+  background: #f8f6f1;
+  color: #63391f;
+  box-shadow: 0 10px 30px #63391f20;
+  text-align: center;
+  font-family: "Workshop Manrope", "Workshop Huninn", sans-serif;
+}
+.studio .v15-dialog::backdrop { background: rgb(57 32 20 / 45%); }
+.studio dialog.v15-dialog:focus { outline: none; }
+.v15-dialog-top { display: flex; justify-content: flex-end; margin: 0 -6px 6px; }
+.studio .v15-dialog button.v15-close {
+  width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0;
+  background: transparent; color: #63391f; font-size: 32px; line-height: 1;
+}
+.studio .v15-dialog h2 { margin: 0 0 12px; font-size: 28px; line-height: 1.15; font-weight: 600; }
+.studio[data-lang=en] .v15-dialog h2 { font-family: var(--font-english-title), "Workshop Manrope", sans-serif; font-weight: 400; }
+.studio .v15-dialog :is(input:not([type="range"]),textarea) {
+  min-height: 44px; border: 1px solid #63391f; border-radius: 10px;
+  padding: 10px 12px; background: #fffdf9; color: #63391f; font-size: 16px;
+}
+.studio .v15-dialog label { text-align: left; font-size: 14px; font-weight: 650; margin: 10px 0 3px; }
+.studio .v15-dialog textarea { height: 68px; min-height: 44px; resize: vertical; }
+.studio .v15-dialog .v15-primary { margin: 16px 0 0; }
+.studio .v15-dialog p.v15-limit, .studio .v15-dialog p.v15-count { color:#795b46; font-size: 12px; margin: 4px 0; }
+.v15-count { text-align: right; }
+.studio .v15-dialog p.v15-editor-line { margin: 5px 0 11px; font-size: 15px; white-space: pre-line; }
+.v15-carousel { display: grid; grid-template-columns: 44px minmax(0,1fr) 44px; align-items: center; gap: 4px; }
+.v15-carousel-art { display: grid; min-width: 0; place-items: center; touch-action: pan-y; }
+.v15-carousel-photo .v15-carousel-art { height: min(237.5px, 31.25dvh); }
+.v15-carousel-letter .v15-carousel-art {
+  position: relative;
+  justify-self: center;
+  width: min(100%, 44vw, 160px);
+  height: min(174px, calc(0.22 * var(--visible-height)));
+  overflow: hidden;
+}
+.v15-carousel-letter .v15-carousel-art img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.studio .v15-dialog button.v15-arrow {
+  width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0;
+  border: 1px solid #63391f; border-radius: 50%; background: #f8f6f1; color: #63391f;
+  box-shadow: 2px 3px 4px #63391f20; font-size: 23px; line-height: 1;
+}
+.v15-dots { display: flex; justify-content: center; gap: 8px; margin: 3px 0; }
+.studio .v15-dialog .v15-dots button {
+  position: relative; width: 9px; height: 9px; min-height: 0; padding: 0; margin: 0;
+  border-radius: 50%; background: #d6c6aa; outline: none;
+}
+.studio .v15-dialog .v15-dots button[aria-pressed=true] { background: #63391f; }
+.studio .v15-dialog .v15-dots button:focus-visible { outline: 2px solid #63391f; outline-offset: 3px; }
+.v15-polaroid {
+  position: relative; display: block; aspect-ratio: 4/5; width: 100%; margin: auto;
+}
+.v15-carousel .v15-polaroid { width: min(190px, 25dvh, 100%); }
+.v15-photo-frame, .v15-photo-window { position: absolute; }
+.v15-photo-window { object-fit: contain; }
+.v15-photo-frame { inset: 0; width: 100%; height: 100%; }
+.v15-photo-caption { position: absolute; left: 19%; right: 19%; top: 79%; height: 10%; display: grid; place-items: center; overflow: hidden; color: #63391f; font-size: clamp(7px, 2vw, 10px); line-height: 1.15; overflow-wrap: anywhere; }
+.v15-photo-gift { width: min(230px, 100%); margin: auto; text-align: center; }
+.studio .v15-dialog button.v15-upload, .studio .v15-dialog button.v15-record {
+  display: inline-flex; justify-content: center; align-items: center; gap: 8px;
+  width: auto; min-height: 44px; margin: 0 auto; padding: 7px 14px;
+  border: 1px solid #a12f2b; border-radius: 999px; background: transparent; color: #a12f2b;
+}
+.studio .v15-caption-input { margin-top: 10px; }
+.studio .v15-dialog .v15-trinket-stage {
+  position: relative; display: block; width: auto; height: min(187px, 26dvh); aspect-ratio: 4/5;
+  margin: 0 auto; padding: 0; border: 0; background: transparent; color: #63391f;
+}
+.studio .v15-dialog :is(.v15-bear, .v15-trinket-stage) img,
+.v15-trinket-stage img { width: 100%; height: 100%; object-fit: contain; }
+.v15-snow-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.v15-flavors, .v15-recorder .voice-controls { display: flex; justify-content: center; align-items: center; gap: 8px; }
+.studio .v15-dialog .v15-flavors button {
+  width: auto; min-height: 44px; padding: 4px 14px; margin: 0;
+  border: 1px solid #986044; background: transparent; color: #63391f;
+}
+.studio .v15-dialog .v15-flavors button[aria-pressed=true] { background: #63391f; color: #f8f6f1; outline: none; }
+.v15-recorder .voice-controls output { font-size: 30px; min-height: 44px; color: #a12f2b; }
+.v15-recorder .voice-playback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: max-content;
+  max-width: 100%;
+  margin-inline: auto;
+}
+.studio .v15-dialog .voice-playback .v15-record { margin: 0; }
+.studio .v15-dialog button.v15-play {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #63391f;
+  border-radius: 50%;
+  background: transparent;
+  color: #63391f;
+  box-shadow: none;
+  font-size: 16px;
+  line-height: 1;
+}
+.v15-play-progress { position: absolute; inset: -2px; width: calc(100% + 4px); height: calc(100% + 4px); pointer-events: none; transform: rotate(-90deg); }
+.v15-play-progress circle { fill: none; stroke: #a12f2b; stroke-width: 4; stroke-linecap: round; }
+.v15-recording { width: 100%; }
+.v15-recording output { display: block; }
+.v15-record-track {
+  position: relative;
+  width: 65%;
+  height: 6px;
+  margin: 8px auto;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e7d7d2;
+}
+.v15-record-track::before {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: #a12f2b;
+  animation: v15-record-fill 5s linear both;
+}
+@keyframes v15-record-fill { from { width: 0; } to { width: 100%; } }
+.v15-trinket-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; margin: 18px 0 8px; }
+.studio .v15-dialog .v15-trinket-options button { background: transparent; color: #63391f; padding: 3px 0; margin: 0; font-size: 12px; }
+.v15-trinket-options img { width: 100%; height: min(105px, 18dvh); object-fit: contain; }
+.studio .v15-dialog .v15-keyboard-delete:not(:focus) {
+  position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.studio .v15-dialog :is(button,input,textarea):focus-visible {
+  outline: 2px solid #63391f;
+  outline-offset: 2px;
+}
