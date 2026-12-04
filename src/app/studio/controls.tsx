@@ -28,7 +28,7 @@ export function useLanguagePreference() {
   return { lang, toggleLanguage: () => saveLang(lang === "zh" ? "en" : "zh") };
 }
 
-export function Controls({ children }: { children: ReactNode }) {
+export function Controls({ children, workshopIcons = false }: { children: ReactNode; workshopIcons?: boolean }) {
   const { lang, toggleLanguage } = useLanguagePreference(); const [playing,setPlaying]=useState(false); const [audioError,setAudioError]=useState("");
   const context=useRef<AudioContext|null>(null); const timer=useRef<ReturnType<typeof setInterval>|null>(null);
   useEffect(()=>()=>{if(timer.current)clearInterval(timer.current);void context.current?.close()},[]);
@@ -36,5 +36,26 @@ export function Controls({ children }: { children: ReactNode }) {
     if(playing){if(timer.current)clearInterval(timer.current);timer.current=null;await context.current?.suspend();setPlaying(false);return;}
     try{ const ctx=context.current ?? new AudioContext();context.current=ctx;await ctx.resume();let i=0;const notes=[261.63,329.63,392,523.25,392,329.63,293.66,349.23,440,523.25,440,349.23];const note=()=>{const oscillator=ctx.createOscillator(),gain=ctx.createGain(),now=ctx.currentTime;oscillator.type="sine";oscillator.frequency.value=notes[i++%notes.length];gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.035,now+.03);gain.gain.exponentialRampToValueAtTime(.0001,now+.5);oscillator.connect(gain);gain.connect(ctx.destination);oscillator.start(now);oscillator.stop(now+.52);};note();timer.current=setInterval(note,600);setPlaying(true);setAudioError("");}catch{setAudioError(lang==="zh"?"無法播放背景音樂。":"Background music is unavailable.");}
   }
-  return <Language.Provider value={lang}><div className="studio-controls"><button type="button" className="control" aria-label="切換語言 / Change language" onClick={toggleLanguage}>{lang==="zh"?"EN":"中"}</button><button type="button" className="control" aria-label={playing?"關閉音樂 / Turn music off":"開啟音樂 / Turn music on"} aria-pressed={playing} onClick={toggleMusic}>{playing?"♫":"♪"}</button></div>{audioError&&<p role="alert">{audioError}</p>}{children}</Language.Provider>;
+  return (
+    <Language.Provider value={lang}>
+      <div className="studio-controls">
+        <button type="button" className="control" aria-label="切換語言 / Change language" onClick={toggleLanguage}>
+          <span className="standard-control-icon">{lang === "zh" ? "EN" : "中"}</span>
+          {workshopIcons && <span className="workshop-control-icon" aria-hidden="true">{lang === "zh" ? "EN" : "CN"}</span>}
+        </button>
+        <button type="button" className="control"
+          aria-label={playing ? "關閉音樂 / Turn music off" : "開啟音樂 / Turn music on"}
+          aria-pressed={playing} onClick={toggleMusic}>
+          <span className="standard-control-icon">{playing ? "♫" : "♪"}</span>
+          {workshopIcons && <svg className="workshop-control-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 9v6h4l5 4V5L8 9H4z" />
+            <path d={playing ? "M16 9c1.5 1.6 1.5 4.4 0 6M18.5 6.5c3 3 3 8 0 11" : "M16 9l5 6m0-6-5 6"}
+              fill="none" stroke="currentColor" strokeWidth={playing ? 1.8 : 2} strokeLinecap="round" />
+          </svg>}
+        </button>
+      </div>
+      {audioError && <p role="alert">{audioError}</p>}
+      {children}
+    </Language.Provider>
+  );
 }
