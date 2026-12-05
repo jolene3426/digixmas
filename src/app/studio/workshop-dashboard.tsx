@@ -7,7 +7,7 @@ import styles from "./workshop-dashboard.module.css";
 
 export type DashboardData = {
   sent: { id: string; status: string; recipientName: string; shareKey: string }[];
-  received: { id: string; recipientName: string; todayUnopened: boolean }[];
+  received: { id: string; recipientName: string; senderName?: string | null; todayUnopened: boolean }[];
 };
 
 type Props = {
@@ -167,7 +167,7 @@ export default function WorkshopDashboard({
                     <Image src="/v14/sender-workshop/received-present.png" alt="" width={48} height={48} />
                   </span>
                   <span className={styles.caption}>
-                    {item.recipientName ? w(`給 ${item.recipientName}\n的驚喜`, `A Surprise\nfor ${item.recipientName}`) : w("收到的日曆", "Received calendar")}
+                    {item.senderName ? w(`來自 ${item.senderName}`, `From ${item.senderName}`) : w("收到的日曆", "Received calendar")}
                     {item.todayUnopened && <small>{w("今天有禮物可以打開", "A gift is ready today")}</small>}
                   </span>
                 </a>
@@ -176,7 +176,7 @@ export default function WorkshopDashboard({
           </ul>
         </section>
         <form className={styles.claim} onSubmit={onClaim}>
-          <label htmlFor="invite-link">{w("已經收到一個日曆了？\n貼上連結以領取。", "Already received a calendar?\nPaste the link below to claim it.")}</label>
+          <label htmlFor="invite-link">{w("已經收到一個日曆了？\n貼上連結以領取。", "Already received a gift? Paste the link here.")}</label>
           <div className={styles.claimRow}>
             <input id="invite-link" value={inviteInput} onChange={event => onInviteChange(event.target.value)}
               placeholder={w("貼上連結", "Paste link")} autoCapitalize="none" inputMode="url" />

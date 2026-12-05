@@ -25,6 +25,8 @@ test('profiles and sent/received dashboards are scoped to the authenticated acco
   assert.equal(b.received.find(x=>x.id==='abcdefghijk2').todayUnopened,true);
   assert.equal(b.received.find(x=>x.id==='abcdefghijk3').todayUnopened,false);
   assert.equal((await dashboard(client,bob,'America/Los_Angeles',now)).received.every(x=>!x.todayUnopened),true);
-  assert.doesNotMatch(JSON.stringify(b),/sender|alice|other|email/);
+  assert.equal(b.received.find(x=>x.id==='abcdefghijk2').senderName,'Alice');
+  assert.equal(b.received.find(x=>x.id==='abcdefghijk3').senderName,null);
+  assert.doesNotMatch(JSON.stringify(b),/@example\.test|senderEmail|recipientEmail/i);
   await assert.rejects(()=>dashboard(client,bob,'Mars/Olympus',now),RangeError);
 });

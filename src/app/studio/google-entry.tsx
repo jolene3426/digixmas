@@ -15,8 +15,12 @@ export type LegalDialogProps = {
 export default function GoogleEntry({
   requireName = false,
   LegalDialog,
+  redirectTo = "/studio",
+  onStarting,
 }: {
   requireName?: boolean;
+  redirectTo?: string;
+  onStarting?: () => void;
   LegalDialog?: ComponentType<LegalDialogProps>;
 }) {
   const nameId = useId();
@@ -32,7 +36,8 @@ export default function GoogleEntry({
       if (name.trim()) sessionStorage.setItem("digixmas-pending-name", name.trim());
       else sessionStorage.removeItem("digixmas-pending-name");
     } catch { /* New users can enter their name after signing in. */ }
-    void signIn("google", { redirectTo: "/studio" });
+    onStarting?.();
+    void signIn("google", { redirectTo });
   }
 
   function openLegal(event: MouseEvent<HTMLButtonElement>, kind: "terms" | "privacy") {

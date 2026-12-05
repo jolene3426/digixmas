@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { Language, LanguageToggle, useLanguagePreference } from "../studio/controls";
-import GoogleEntry, { type LegalDialogProps } from "../studio/google-entry";
+import SenderLogin from "./sender-login";
 import { copy } from "./copy";
 import styles from "./sender-landing.module.css";
 
@@ -13,37 +13,6 @@ const knockDuration = 816;
 const steps = [[745, 597], [806, 570], [751, 771]] as const;
 
 type Phase = "hint" | "ready" | "knocking" | "open" | "login";
-
-function ModalClose({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <div className={styles.modalTop}>
-      <button type="button" className={styles.close} onClick={onClick} aria-label={label}>×</button>
-    </div>
-  );
-}
-
-function SenderLegalDialog({ title, closeLabel, onClose, children }: LegalDialogProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
-  }, []);
-
-  return (
-    <dialog className={styles.legal} ref={dialog} onClose={event => {
-      event.stopPropagation();
-      onClose();
-    }} aria-label={title}>
-      <div className={styles.legalPanel}>
-        <ModalClose label={closeLabel} onClick={() => dialog.current?.close()} />
-        <div className={styles.legalContent} tabIndex={0} role="region" aria-label={title}>
-          {children}
-        </div>
-      </div>
-    </dialog>
-  );
-}
 
 export default function SenderLanding() {
   const { lang, toggleLanguage } = useLanguagePreference();
@@ -243,14 +212,7 @@ export default function SenderLanding() {
           {/* The tracks convey atmosphere and interaction feedback. The artwork conveys the same state. */}
           <audio ref={bgm} src="/audio/bgm-main.mp3" loop preload="none" />
           <audio ref={knock} src="/audio/sfx-door-knock.mp3" preload="auto" />
-          <dialog className={styles.login} ref={login} onClose={closeLogin} aria-labelledby="sender-login-title">
-            <div className={styles.loginPanel}>
-              <ModalClose label={lang === "zh" ? "關閉登入視窗" : "Close login"}
-                onClick={() => login.current?.close()} />
-              <h2 id="sender-login-title">{words.login}</h2>
-              {phase === "login" && <GoogleEntry requireName LegalDialog={SenderLegalDialog} />}
-            </div>
-          </dialog>
+          <SenderLogin dialog={login} open={phase === "login"} onClose={closeLogin} />
         </div>
       </main>
     </Language.Provider>
