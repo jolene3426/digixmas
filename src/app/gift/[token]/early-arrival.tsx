@@ -1,0 +1,60 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { useWords } from "../../studio/controls";
+import { appleReminderIcs } from "@/lib/calendar-reminder";
+import "./early-arrival.css";
+
+export default function EarlyArrival({ days, emailConsent, onEmail, notice }: {
+  days: number; emailConsent: boolean; onEmail: (enabled: boolean) => Promise<void>; notice: string;
+}) {
+  const { w, lang } = useWords();
+  const [saving, setSaving] = useState(false);
+  const [exported, setExported] = useState(false);
+  const [exportError, setExportError] = useState(false);
+  const eventId = useRef<string | null>(null);
+  function exportCalendar() {
+    try {
+      eventId.current ??= crypto.randomUUID();
+      const event = appleReminderIcs(eventId.current, new Date());
+      const href = URL.createObjectURL(new Blob([event], { type: "text/calendar;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = href;
+      link.download = "digixmas-reminder.ics";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(href), 60000);
+      setExported(true);
+      setExportError(false);
+    } catch { setExportError(true); }
+  }
+  return <main className="gift-workshop r04-early" lang={lang === "zh" ? "zh-Hant" : "en"}>
+    <div className="v15-frame" aria-hidden="true"><i /><i /><i /><i /></div>
+    <header>
+      <h1>{lang === "zh" ? <>Oops 來早了<br />倒數日曆還不能開</> : "Ooh, you're early!"}</h1>
+      <p>{w(`你的禮物還有${days}天才能開啟`, `${days} ${days === 1 ? "day" : "days"} until you can open your first gift`)}</p>
+    </header>
+    <div className="r04-mail-stage">
+      <div className="r04-mail">
+        {/* The exported layers share a crop and must stay registered. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/v14/receiver-mailbox-0.webp" alt={w("薑餅郵筒", "Gingerbread mailbox")} />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/v14/receiver-mailbox-1.png" alt="" />
+      </div>
+    </div>
+    <section className="r04-reminders">
+      <h2>{w("怕忘記嗎？讓我們提醒你", "Need a reminder?")}</h2>
+      <div>
+        <button type="button" aria-pressed={emailConsent} disabled={saving} onClick={async () => {
+          setSaving(true);
+          try { await onEmail(!emailConsent); } finally { setSaving(false); }
+        }}><span aria-hidden="true">{emailConsent && "✓"}</span>{w("發郵件提醒我", "Email reminder")}</button>
+        <button type="button" aria-pressed={exported} onClick={exportCalendar}>
+          <span aria-hidden="true">{exported && "✓"}</span>{w("在行事曆上提醒我", "Add to calendar")}
+        </button>
+      </div>
+      {(notice || exportError) && <p role="alert">{notice || w("無法建立行事曆檔案。", "Could not create the calendar file.")}</p>}
+    </section>
+    <a href="/studio"><span aria-hidden="true">‹</span>{w("回到我的工作坊", "Back to my workshop")}</a>
+  </main>;
+}

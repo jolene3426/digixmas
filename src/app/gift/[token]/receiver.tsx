@@ -10,6 +10,8 @@ import type { Gift } from "../../studio/gifts";
 import { Controls, useWords } from "../../studio/controls";
 import CalendarReminder from "../../demo-gift/[id]/calendar-reminder";
 import { remainingReminderDays } from "@/lib/calendar-reminder";
+import EarlyArrival from "./early-arrival";
+import { daysUntilFirstGift } from "@/lib/early-arrival";
 import ClaimLanding from "./claim-landing";
 import ReceiverTree from "./receiver-tree";
 import InteractiveGift from "./interactive-gift";
@@ -270,6 +272,12 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   if ((token || calendarId) && !calendar && !needsName && !switchAccount && !senderPreview && (login || claimCalendarId)) {
     return <ClaimLanding sender={sender ?? null} token={(token ?? calendarId)!} accountEmail={claimCalendarId ? accountEmail : undefined} busy={busy}
       message={claimCalendarId && message ? text(message) : undefined} onClaim={() => void claimGift()} />;
+  }
+
+  const earlyDays = calendar ? daysUntilFirstGift(calendar.timezone, previewTestDate ? new Date(previewTestDate) : new Date()) : 0;
+  if (calendar && !slot && !tree && earlyDays > 0) {
+    return <EarlyArrival days={earlyDays} emailConsent={emailConsent === true}
+      onEmail={changeConsent} notice={message ? text(message) : ""} />;
   }
 
   return <main className="studio"><div className="studio-inner">{environment !== "production" && <p className="demo-label">{environment === "preview" ? w("隔離測試站 · 請僅使用假資料", "Isolated preview · Use sample data only") : w("本機測試 · 請僅使用假資料", "Local test · Use sample data only")}</p>}<div className="prototype-screen"><header className="proto-header"><h1>{calendar ? senderName ? w(`${senderName} 送給 ${calendar.recipientName} 的禮物`, `${senderName}'s gift for ${calendar.recipientName}`) : w(`給 ${calendar.recipientName} 的禮物`, `A gift for ${calendar.recipientName}`) : "DigiXmas"}</h1></header><div className="proto-content">
