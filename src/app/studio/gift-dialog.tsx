@@ -4,8 +4,8 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { useWords } from "./controls";
 import "./gift-editors.css";
 
-export default function GiftDialog({ title, variant, onClose, children }: {
-  title: string; variant: string; onClose: () => void; children: ReactNode;
+export default function GiftDialog({ title, variant, onClose, children, dismissOutside }: {
+  title: string; variant: string; onClose: () => void; children: ReactNode; dismissOutside?: boolean;
 }) {
   const { w } = useWords();
   const id = useId();
@@ -37,6 +37,11 @@ export default function GiftDialog({ title, variant, onClose, children }: {
   }, []);
 
   return <dialog ref={frame} tabIndex={-1} className={`v15-dialog v15-${variant}`} aria-labelledby={id}
+    onClick={event => {
+      if (!dismissOutside || event.target !== event.currentTarget) return;
+      const rect=event.currentTarget.getBoundingClientRect();
+      if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)onClose();
+    }}
     onCancel={event => { event.preventDefault(); onClose(); }}>
     <div className="v15-dialog-top"><button className="v15-close" type="button" onClick={onClose}
       aria-label={w("關閉", "Close")}>×</button></div>

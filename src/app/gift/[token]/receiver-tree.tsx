@@ -1,32 +1,150 @@
 "use client";
-import { useRef, type PointerEvent } from "react";
+
+/* eslint-disable @next/next/no-img-element */
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import type { ReceiverView } from "@/storage/types";
 import { useWords } from "../../studio/controls";
+import GiftDialog from "../../studio/gift-dialog";
+import { GiftArt, type Gift } from "../../studio/gifts";
+import artworkHulls from "../../studio/workshop-artwork.json";
+import StitchedButton from "../../studio/stitched-button";
+import GiftReveal from "./gift-reveal";
+import { createTreeKeepsake } from "./tree-keepsake";
+import { ornamentHeight, treeAsset, treeLights, treePositions, treeState } from "./tree-state";
+import "../../studio/gift-workshop.css";
+import "./receiver-tree.css";
 
-export default function ReceiverTree({ calendar, selected, onHang, onBack, onShare, busy }: { calendar: ReceiverView; selected: number | null; onHang: () => void; onBack: () => void; onShare: () => void; busy: boolean }) {
-  const { w } = useWords();
-  const pointer = useRef<{ x: number; y: number } | null>(null);
-  const dragged = useRef(false);
-  const target = useRef<HTMLButtonElement>(null);
-  const slots = [...calendar.slots].sort((a, b) => a.date.localeCompare(b.date));
-  const selectedSlot = slots.find(slot => slot.id === selected);
-  function start(event: PointerEvent<HTMLButtonElement>) {
-    pointer.current = { x: event.clientX, y: event.clientY };
-    dragged.current = false;
-    event.currentTarget.setPointerCapture(event.pointerId);
+type Slot = ReceiverView["slots"][number];
+type Media = Record<number, string>;
+function giftFrom(slot: Slot, media?: string): Gift | null {
+  const item = slot.content;
+  if (!item?.kind) return null;
+  return { type: item.kind, text: item.note, signature: item.signature, caption: item.caption,
+    frame: item.frame, paper: item.paper, dough: item.dough,
+    photo: item.image ? media : undefined, audio: item.audio ? media : undefined };
+}
+function artBounds(gift: Gift) {
+  const file = gift.type === "photo" ? `polaroid-0${(gift.frame ?? 0) + 1}.png`
+    : gift.type === "letter" ? `letter-0${(gift.paper ?? 0) + 1}.png` : gift.type === "bear" ? "teddybear.png"
+    : gift.type === "snow" ? "snow-globe.png" : `cookie-${gift.dough === "巧克力豆" ? "chocolate" : "gingerbread"}-04.png`;
+  const points = (artworkHulls as Record<string, number[][]>)[file];
+  const xs = points.map(([x]) => x), ys = points.map(([,y]) => y);
+  const left = Math.min(...xs), top = Math.min(...ys);
+  return { left, top, width: Math.max(...xs)-left, height: Math.max(...ys)-top };
+}
+function Ornament({ gift }: { gift: Gift }) {
+  const { left, top, width, height } = artBounds(gift);
+  return <span className="r07-visible" style={{ aspectRatio: width/height }}>
+    <span className="r07-art-box v15-thumbnail" style={{ width: `${100/width}%`, height: `${100/height}%`, left: `${-100*(left+.5)/width}%`, top: `${-100*(top+.5)/height}%` }}>
+      <GiftArt gift={gift} thumbnail hideAudio />
+    </span>
+  </span>;
+}
+function ornaments(gifts: (Gift | null)[], onOpen?: (index: number) => void, names?: Record<Gift["type"],string>, fresh?: number | null) {
+  return treePositions.map(([x,y],index)=>{
+    const gift=gifts[index];
+    if(!gift)return null;
+    const bounds=artBounds(gift);
+    const style={ left:`${x}%`, top:`${y}%`, width:`${100*ornamentHeight*bounds.width/bounds.height}%`, "--tilt":`${index%2?9:-9}deg` } as CSSProperties;
+    return onOpen
+      ? <button key={index} type="button" className={`r07-ornament${fresh===index?" fresh":""}`} style={style} onClick={()=>onOpen(index)} aria-label={names?.[gift.type]}><Ornament gift={gift}/></button>
+      : <span key={index} className="r07-ornament" style={style}><Ornament gift={gift}/></span>;
+  });
+}
+function TreeArt({ gifts, onOpen, fresh }: {gifts:(Gift|null)[];onOpen?:(index:number)=>void;fresh?:number|null}) {
+  const {w}=useWords();
+  const names={letter:w("打開信件","Open letter"),photo:w("打開照片","Open photo"),bear:w("打開泰迪熊","Open teddy bear"),snow:w("打開雪景球","Open snow globe"),ginger:w("打開薑餅人","Open gingerbread")};
+  return <>
+    <div className="r07-tree-crop"><img src={treeAsset} alt="" /></div>
+    {treeLights.map(([x,y],i)=><i aria-hidden="true" key={i} className={i===0?"r07-light r07-star":"r07-light"} style={{left:`${x}%`,top:`${y}%`,"--delay":`${-i*.47}s`} as CSSProperties}/>)}
+    {ornaments(gifts,onOpen,names,fresh)}
+  </>;
+}
+export default function ReceiverTree({ calendar, date, selected, onHang, onBack, busy, error }: {
+  calendar: ReceiverView; date: string; selected: number | null; onHang: () => void; onBack: () => void; busy: boolean; error: string;
+}) {
+  const { lang, w } = useWords();
+  const room = useRef<HTMLElement>(null), target = useRef<HTMLDivElement>(null), giftArt = useRef<HTMLDivElement>(null);
+  const drag = useRef<{id:number;x:number;y:number}|null>(null);
+  const [fresh,setFresh]=useState<number|null>(null);
+  const [active, setActive] = useState<number|null>(null);
+  const [media,setMedia]=useState<Media>({});
+  const [sharing,setSharing]=useState(false);
+  const [jpeg,setJpeg]=useState("");
+  const [notice,setNotice]=useState("");
+  const [shareLoading,setShareLoading]=useState(false);
+  const slots=[...calendar.slots].sort((a,b)=>a.date.localeCompare(b.date));
+  const selectedSlot=slots.find(slot=>slot.id===selected);
+  const pending=selectedSlot&&!selectedSlot.progress.hangingAt?giftFrom(selectedSlot,media[selectedSlot.id]):null;
+  const status=treeState(date,slots);
+  const night=!pending&&status.count>0;
+  const title=pending?w("把禮物掛到樹上！","Hang your gift!"):status.complete?w("聖誕快樂！","Merry Christmas!"):status.more?w("太好了！","Sweet!"):w("太好了！","Sweeet!");
+  const subtitle=pending?w("把禮物拖到聖誕樹上就會自動掛好囉！","Drag your gift onto the tree"):status.complete?w("一起繼續創造更多美好回憶","Cheers to making\nmore memories together"):status.more?w("還有禮物可以拆喔","Looks like there's more to unwrap"):w(`還有 ${status.remaining} 份禮物等你拆開`,`${status.remaining} more ${status.remaining===1?"gift":"gifts"} until Christmas Day`);
+  const mediaIds=slots.filter(slot=>(slot.progress.hangingAt || slot.id===selected) && (slot.content?.image || slot.content?.audio)).map(slot=>slot.id).join(",");
+  useEffect(()=>{
+    if(!mediaIds)return;
+    const controller=new AbortController();
+    for(const id of mediaIds.split(",")) {
+      void fetch(`/api/gift/media/access?code=${encodeURIComponent(calendar.id)}&day=${id}`,{signal:controller.signal})
+        .then(async response=>{if(!response.ok)throw Error(); const data=await response.json();if(!controller.signal.aborted&&typeof data.url==="string")setMedia(previous=>({...previous,[id]:data.url}));})
+        .catch(()=>{});
+    }
+    return ()=>controller.abort();
+  },[calendar.id,mediaIds]);
+  const gifts=slots.map(slot=>slot.progress.hangingAt?giftFrom(slot,media[slot.id]):null);
+  const activeGift=active===null?null:gifts[active];
+  function hang() {
+    if(busy || !selectedSlot || !pending)return;
+    setFresh(slots.findIndex(slot=>slot.id===selectedSlot.id));
+    onHang();
   }
-  function move(event: PointerEvent<HTMLButtonElement>) {
-    if (!pointer.current) return;
-    const dx = event.clientX - pointer.current.x, dy = event.clientY - pointer.current.y;
-    if (Math.hypot(dx, dy) > 10) dragged.current = true;
-    if (dragged.current) event.currentTarget.style.transform = `translate(${dx}px, ${dy}px)`;
+  function move(event:PointerEvent<HTMLButtonElement>){
+    if(drag.current?.id!==event.pointerId)return;
+    event.currentTarget.style.transform=`translate(${event.clientX-drag.current.x}px,${event.clientY-drag.current.y}px)`;
   }
-  function end(event: PointerEvent<HTMLButtonElement>) {
-    if (!pointer.current) return;
-    pointer.current = null;
-    event.currentTarget.style.transform = "";
-    const rect = target.current?.getBoundingClientRect();
-    if (dragged.current && rect && event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom) onHang();
+  function release(event:PointerEvent<HTMLButtonElement>,drop:boolean){
+    if(drag.current?.id!==event.pointerId)return;
+    drag.current=null;event.currentTarget.style.transform="";delete event.currentTarget.dataset.grabbed;
+    const rect=target.current?.getBoundingClientRect();
+    if(drop && rect && event.clientX>=rect.left&&event.clientX<=rect.right&&event.clientY>=rect.top&&event.clientY<=rect.bottom)hang();
   }
-  return <section className="recipient-tree-screen"><h2>{selected === null ? w("聖誕樹", "Christmas tree") : w("把禮物掛到樹上", "Hang your gift on the tree")}</h2>{selected !== null && <p>{w("拖曳禮物到發亮的日期，也可以直接點選該位置。", "Drag the gift to the highlighted date, or select that spot.")}</p>}<div className="recipient-tree" aria-label={w("聖誕樹", "Christmas tree")}>{slots.map((slot, index) => <button ref={slot.id === selected ? target : undefined} key={slot.id} className={`recipient-spot spot-${index}${slot.id === selected && !slot.progress.hangingAt ? " target" : ""}`} disabled={busy || slot.id !== selected || !!slot.progress.hangingAt} onClick={onHang} aria-label={`${slot.date} ${slot.progress.hangingAt ? w("已掛上", "On the tree") : w("掛上禮物", "Hang gift")}`}>{slot.progress.hangingAt ? "✦" : slot.date.slice(-2)}</button>)}</div>{selectedSlot && !selectedSlot.progress.hangingAt && <button className="recipient-pending" disabled={busy} onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={event => { pointer.current = null; event.currentTarget.style.transform = ""; }} onClick={() => { if (!dragged.current) onHang(); dragged.current = false; }} aria-label={w("將禮物掛到對應日期", "Hang the gift on its date")}>✦</button>}{selectedSlot?.progress.hangingAt && <p role="status">{w("這份禮物已掛上聖誕樹。", "This gift is on the tree.")}</p>}<button className="secondary" onClick={onShare}>{w("分享", "Share")}</button><button className="secondary" onClick={onBack}>{w("返回日曆", "Back to calendar")}</button></section>;
+  async function share(){
+    if(!room.current||!target.current||shareLoading)return;
+    setNotice("");setShareLoading(true);setJpeg("");setSharing(true);
+    try {
+      setJpeg(await createTreeKeepsake(room.current,target.current,date,lang,gifts));
+    } catch {setNotice(w("無法建立聖誕樹圖片，請再試一次。","Could not create the tree image. Please try again."));}
+    finally {setShareLoading(false);}
+  }
+  return <main ref={room} className={`studio gift-workshop r07-room${night?" night":""}${status.complete?" finale":""}`} lang={lang==="zh"?"zh-Hant":"en"} data-lang={lang}>
+    <div className="v15-frame" aria-hidden="true"><i/><i/><i/><i/></div>
+    {status.snow&&!pending&&<div className="r07-snow" aria-hidden="true">{Array.from({length:48},(_,i)=>{
+      const duration=18+(i*7)%17;return <i key={i} style={{"--x":`${(i*37+7)%100}%`,"--size":`${2+(i*7%13)/4}px`,"--duration":`${duration}s`,"--delay":`${-duration*((i*29)%48)/48}s`,"--drift":`${-18+i*13%37}px`,"--opacity":.24+(i*11%40)/100} as CSSProperties}/>;
+    })}</div>}
+    <button className="r07-back r07-top" type="button" onClick={onBack}>{w("‹ 返回","‹ Back")}</button>
+    <div className="r07-content">
+      <header><h1>{title}</h1><p>{subtitle}</p>{error&&<p role="alert">{error}</p>}</header>
+      <div className="r07-stage">
+        <div className="r07-tree" ref={target} aria-label={w("聖誕樹","Christmas tree")}>
+          <TreeArt gifts={gifts} onOpen={setActive} fresh={fresh}/>
+        </div>
+      </div>
+      <div className="r07-actions">
+        {pending ? <button type="button" className="r07-pending" disabled={busy} aria-label={w("拖動禮物到樹上，或按 Enter 掛上","Drag gift onto tree, or press Enter to hang")}
+          onPointerDown={event=>{if(event.button!==0)return;drag.current={id:event.pointerId,x:event.clientX,y:event.clientY};event.currentTarget.dataset.grabbed="true";event.currentTarget.setPointerCapture(event.pointerId);}}
+          onPointerMove={move} onPointerUp={event=>release(event,true)} onPointerCancel={event=>release(event,false)} onLostPointerCapture={event=>release(event,false)}
+          onClick={event=>{if(event.detail===0)hang();}}><Ornament gift={pending}/></button>
+          : <><StitchedButton onClick={()=>void share()} disabled={shareLoading}>{w("分享我的聖誕樹","Share my tree")}</StitchedButton><a className="r07-back" href="/studio">{w("‹ 回到我的工作坊","‹ Back to my workshop")}</a></>}
+      </div>
+    </div>
+    {activeGift&&<GiftReveal gift={activeGift} art={giftArt} onClose={()=>setActive(null)} onHang={()=>{}} hung onShare={()=>{}} sharing={false} shareBusy={false} image="" onDownload={()=>{}} onBack={()=>{}} notice="" treeGift />}
+    {sharing&&<GiftDialog title={w("分享我的聖誕樹","Share my tree")} variant="r07-share" onClose={()=>setSharing(false)} dismissOutside>
+      <div className="r07-tree r07-share-tree"><TreeArt gifts={gifts}/></div>
+      <div className="r07-actions">
+        <StitchedButton disabled={!jpeg&&shareLoading} onClick={()=>{if(!jpeg){void share();return;}const a=document.createElement("a");a.href=jpeg;a.download="digixmas-tree.jpg";document.body.append(a);a.click();a.remove();}}>{w("下載圖片","Download tree image")}</StitchedButton>
+        <button className="r07-share-site" type="button" onClick={async()=>{try{const url="https://digi-xmas.com";if(navigator.share)await navigator.share({title:"DigiXmas",url});else{await navigator.clipboard.writeText(url);setNotice(w("已複製！","Link copied!"));}}catch(error){if(!(error instanceof Error&&error.name==="AbortError"))setNotice(w("無法分享，請重試。","Could not share. Try again."));}}}>{w("分享 DigiXmas","Share DigiXmas")}</button>
+        {notice&&<p role="status">{notice}</p>}
+      </div>
+    </GiftDialog>}
+  </main>;
 }
