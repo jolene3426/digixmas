@@ -61,6 +61,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   const [previewTestDate, setPreviewTestDate] = useState<string | null>(null);
   const [emailConsent, setEmailConsent] = useState<boolean | null>(null);
   const [consentDialog, setConsentDialog] = useState(false);
+  const claimInFlight = useRef(false);
   const [mediaUrl, setMediaUrl] = useState("");
   const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -81,12 +82,9 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
           if (!id) throw new Error("這個連結無法使用。");
           if (found.action === "preview") { if (active) { setSenderPreview(true); setMessage("這是寄件者帳號。請切換到收件者的 Google 帳號，再領取禮物。"); } return; }
           if (found.action === "claim") {
-            let confirmed = false;
-            try { confirmed = !!token && sessionStorage.getItem("digixmas-pending-claim") === token; } catch {}
-            if (!confirmed) {
-              if (active) { setLogin(false); setClaimCalendarId(id); setMessage(""); }
-              return;
-            }
+            if (!found.accountEmail) throw new Error("無法讀取帳號資料，請稍後再試。");
+            if (active) { setLogin(false); setClaimCalendarId(id); setMessage(""); }
+            return;
           } else if (found.action !== "enter") {
             throw new Error("連結服務暫時無法確認帳號狀態，請稍後再試。");
           }
@@ -111,7 +109,6 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
         if (response.status === 403) { if (active) setSwitchAccount(true); throw new Error("Oh no！這份禮物已經綁定其他帳號，請使用原本的 Google 帳號登入。"); }
         if (!response.ok) throw new Error("無法開啟這份禮物。");
         const result: UnifiedRecipient = await response.json();
-        try { if (token && sessionStorage.getItem("digixmas-pending-claim") === token) sessionStorage.removeItem("digixmas-pending-claim"); } catch {}
         if (active) {
           if (result.action === "preview") { setSenderPreview(true); setMessage("寄件者開啟連結不會佔用收件者名額，請返回工作台查看日曆。"); }
           else { setCalendar(recipientCalendar(id, result, zone())); setSenderName(result.senderName ?? ""); setPreviewTestDate(result.previewTestDate ?? null); setEmailConsent(result.settings?.email_consent ?? false); setMessage(""); }
@@ -135,16 +132,17 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
     const response = await fetch("/api/profile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) }).catch(() => null);
     if (!response?.ok) { setMessage("無法儲存名字，請再試一次。"); return; }
     setNeedsName(false);
-    if (claimCalendarId) { setMessage("載入中…"); await claimGift(); return; }
+    if (claimCalendarId) { setMessage(""); return; }
     setMessage("載入中…"); setProfileAttempt(value => value + 1);
   }
 
   async function claimGift() {
-    if (!claimCalendarId || busy) return;
+    if (!claimCalendarId || !accountEmail || claimInFlight.current || busy) return;
+    claimInFlight.current = true;
     setBusy(true); setMessage("正在領取禮物…");
     try {
       const profileResponse = await fetch("/api/profile");
-      if (profileResponse.status === 401) { setLogin(true); setMessage("請先使用 Google 登入。"); return; }
+      if (profileResponse.status === 401) { setClaimCalendarId(null); setAccountEmail(""); setLogin(true); setMessage("請先使用 Google 登入。"); return; }
       if (!profileResponse.ok) throw new Error("無法讀取帳號資料，請稍後再試。");
       const profile = await profileResponse.json();
       if (!profile.name) {
@@ -157,7 +155,8 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
       }
       sessionStorage.removeItem("digixmas-pending-name");
       if (!profile.name) { setNeedsName(true); setMessage("請先填寫你的名字，再領取禮物。"); return; }
-      const response = await fetch("/api/gift/recipient", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: claimCalendarId, timezone: zone() }) });
+      const response = await fetch("/api/gift/recipient", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: claimCalendarId, timezone: zone(), expectedAccountEmail: accountEmail }) });
+      if (response.status === 409) { setClaimCalendarId(null); setProfileAttempt(value => value + 1); return; }
       if (response.status === 403) { setSwitchAccount(true); throw new Error("這份禮物已綁定其他帳號，請使用原本的 Google 帳號登入。"); }
       if (!response.ok) throw new Error("無法領取這份禮物，請稍後再試。");
       const result: UnifiedRecipient = await response.json();
@@ -165,7 +164,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
       setCalendar(recipientCalendar(claimCalendarId, result, zone())); setSenderName(result.senderName ?? ""); setPreviewTestDate(result.previewTestDate ?? null); setClaimCalendarId(null); setEmailConsent(result.settings?.email_consent ?? false);
       setClaimCalendarId(null); setMessage("");
     } catch (error) { setMessage(error instanceof Error && messages[error.message] ? error.message : "無法領取這份禮物。"); }
-    finally { setBusy(false); }
+    finally { claimInFlight.current = false; setBusy(false); }
   }
 
   async function progress(id: number, action: "opened" | "hanging") {
@@ -268,8 +267,8 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   }, [calendar?.id, selected, needsMedia]);
   const gift: Gift | null = content?.kind ? { type: content.kind, text: content.note, signature: content.signature, caption: content.caption, frame: content.frame, paper: content.paper, dough: content.dough, photo: content.image ? mediaUrl : undefined, audio: content.audio ? mediaUrl : undefined } : null;
 
-  if (token && !calendar && !needsName && !switchAccount && (login || claimCalendarId)) {
-    return <ClaimLanding sender={sender ?? null} token={token} signedIn={!login} busy={busy}
+  if ((token || calendarId) && !calendar && !needsName && !switchAccount && !senderPreview && (login || claimCalendarId)) {
+    return <ClaimLanding sender={sender ?? null} token={(token ?? calendarId)!} accountEmail={claimCalendarId ? accountEmail : undefined} busy={busy}
       message={claimCalendarId && message ? text(message) : undefined} onClaim={() => void claimGift()} />;
   }
 
@@ -283,7 +282,6 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
     {needsName && <div><label htmlFor="receiver-name">{w("你的名字", "Your name")}</label><input id="receiver-name" maxLength={80} value={nameInput} onChange={event=>setNameInput(event.target.value)}/><button onClick={() => void saveName()}>{w("儲存名字並繼續", "Save name and continue")}</button></div>}
     {switchAccount && <button onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換 Google 帳號", "Switch Google account")}</button>}
     {senderPreview && <><button onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換到收件者帳號領取", "Switch to recipient account")}</button><a href="/studio">{w("返回工作台", "Back to workshop")}</a></>}
-    {claimCalendarId && !needsName && <button disabled={busy} onClick={() => void claimGift()}>{w("領取禮物", "Claim gift")}</button>}
     {calendar && !slot && <><a href="/studio">{w("返回工作台", "Back to workshop")}</a><p>{w("點選已到日期的禮物。", "Select a gift that is ready to open.")}</p><div className="grid-preview">{calendar.slots.map(item => <button key={item.id} className={item.content ? "gift-available" : "gift-locked"} disabled={busy} onClick={() => selectDay(item)}><time dateTime={item.date} aria-label={item.date}>{item.date.slice(5).replace("-", "/")}</time><br/>{item.progress.hangingAt ? w("已掛上", "On the tree") : item.progress.openedAt ? w("已打開", "Opened") : item.content ? w("可開啟", "Ready to open") : w("尚未解鎖", "Locked")}</button>)}</div>{calendar.slots.every(item => !item.content) && <><label className="check-row"><input type="checkbox" checked={calendarOptions} onChange={event => setCalendarOptions(event.target.checked)}/>{w("顯示行事曆提醒選項", "Show calendar reminder options")}</label>{calendarOptions && <CalendarReminder calendarId={calendar.id}/>}</>}<label className="check-row"><input type="checkbox" checked={emailConsent === true} disabled={emailConsent === null} onChange={event => event.target.checked ? setConsentDialog(true) : void changeConsent(false)}/>{w("電子郵件提醒", "Email reminders")}</label><p>{w("目前只記錄選擇，提醒信尚未啟用；行事曆邀請需自行確認。", "Your choice is saved, but reminder emails are not enabled yet. Confirm calendar invitations yourself.")}</p>{consentDialog && <div className="overlay"><section className="dialog" role="dialog" aria-modal="true" aria-labelledby="consent-title"><button className="secondary" aria-label={w("關閉提醒說明", "Close reminder information")} onClick={() => setConsentDialog(false)}>✕</button><h2 id="consent-title">{w("電子郵件提醒", "Email reminders")}</h2><p>{w("我們會在可以開禮物的當天，以及忘記開禮物時的隔天用郵件提醒，寄到登入的 Google 信箱。你可以隨時取消。", "Reminders are planned for the day a gift opens and the next day if you miss it. They will be sent to your Google email address. You can unsubscribe anytime.")}</p><p>{w("目前只記錄你的選擇，尚不會寄信。", "Your choice is saved, but no email will be sent yet.")}</p><button onClick={() => void changeConsent(true)}>{w("確認", "Confirm")}</button><button className="secondary" onClick={() => setConsentDialog(false)}>{w("取消", "Cancel")}</button></section></div>}</>}
     {slot && gift && !tree && <><h2>{w(`${slot.date} 的禮物`, `Gift for ${slot.date}`)}</h2>{slot.label && <p>{slot.label}</p>}{content?.title && <h3>{content.title}</h3>}<div ref={giftRef}><InteractiveGift key={slot.id} gift={gift}/></div><button className="secondary" disabled={shareBusy} onClick={() => void prepareShareImage()}>{w("分享", "Share")}</button><button onClick={goToTree}>{w("前往聖誕樹", "Go to the tree")}</button>{firstOpenedAt && remainingReminderDays(new Date(firstOpenedAt), zone()).length > 0 && <CalendarReminder calendarId={calendar?.id} openedAt={firstOpenedAt}/>}<button className="secondary" onClick={() => setSelected(null)}>{w("返回日曆", "Back to calendar")}</button></>}
     {calendar && slot && tree && <div ref={treeRef}><ReceiverTree calendar={calendar} selected={slot.id} busy={busy || shareBusy} onHang={() => void progress(slot.id, "hanging")} onBack={() => { setTree(false); setSelected(null); }} onShare={() => void prepareShareImage()}/></div>}

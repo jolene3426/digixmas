@@ -18,6 +18,9 @@ export async function POST(request: Request) {
   if (!email) return Response.json({ error: "請先用 Google 登入。" }, { status: 401 });
 
   const body = await request.json().catch(() => null);
+  if (body?.expectedAccountEmail !== undefined && body.expectedAccountEmail !== email) {
+    return Response.json({ error: "account-changed" }, { status: 409 });
+  }
   const code = body?.giftCode ?? "";
   let settings = await getSettings(code);
   const timezone = typeof body?.timezone === "string" ? body.timezone : settings?.timezone ?? "";

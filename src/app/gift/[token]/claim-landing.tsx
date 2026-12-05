@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useWords } from "../../studio/controls";
 import StitchedButton from "../../studio/stitched-button";
-import SenderLogin from "../../sender-landing/sender-login";
+import { signIn } from "next-auth/react";
+import SenderLogin, { ModalClose } from "../../sender-landing/sender-login";
 import shell from "../../sender-landing/sender-landing.module.css";
 import "../../studio/gift-workshop.css";
 import "./claim-landing.css";
@@ -75,12 +76,19 @@ function ClaimHouse() {
     aria-label={w("薑餅屋倒數日曆", "Gingerbread house advent calendar")} />;
 }
 
-export default function ClaimLanding({ sender, token, signedIn, busy, message, onClaim }: {
-  sender: string | null; token: string; signedIn: boolean; busy: boolean;
+export default function ClaimLanding({ sender, token, accountEmail, busy, message, onClaim }: {
+  sender: string | null; token: string; accountEmail?: string; busy: boolean;
   message?: string; onClaim: () => void;
 }) {
   const { lang, w } = useWords();
   const dialog = useRef<HTMLDialogElement>(null);
+  const confirmation = useRef<HTMLDialogElement>(null);
+  const confirmationTitle = useId();
+  const [switching, setSwitching] = useState(false);
+  const returnUrl = `/gift/${encodeURIComponent(token)}`;
+  useEffect(() => {
+    if (accountEmail && !confirmation.current?.open) confirmation.current?.showModal();
+  }, [accountEmail]);
   const title = useRef<HTMLHeadingElement>(null);
   const stage = useRef<HTMLElement>(null);
   const [open, setOpen] = useState(false);
@@ -137,12 +145,31 @@ export default function ClaimLanding({ sender, token, signedIn, busy, message, o
         <p>{w("是一個倒數日曆喲", "Looks like a Christmas countdown...")}</p>
       </header>
       <div className="r01-house"><ClaimHouse /></div>
-      {message && <p className="r01-status" role="status">{message}</p>}
-      <StitchedButton disabled={busy} onClick={() => signedIn ? onClaim() : setOpen(true)}>
+      {message && !accountEmail && <p className="r01-status" role="status">{message}</p>}
+      <StitchedButton disabled={busy} onClick={() => accountEmail ? confirmation.current?.showModal() : setOpen(true)}>
         {w("領取吧！", "Claim it!")}
       </StitchedButton>
     </div>
-    <SenderLogin dialog={dialog} open={open} onClose={() => setOpen(false)} redirectTo={`/gift/${encodeURIComponent(token)}`}
-      onStarting={() => { try { sessionStorage.setItem("digixmas-pending-claim", token); } catch {} }} />
+    <SenderLogin dialog={dialog} open={open} onClose={() => setOpen(false)} redirectTo={returnUrl} />
+    {accountEmail && <dialog ref={confirmation} className={shell.login} aria-labelledby={confirmationTitle}
+      onCancel={event => { if (busy || switching) event.preventDefault(); }}
+      onClick={event => { if (event.target === event.currentTarget && !busy && !switching) confirmation.current?.close(); }}>
+      <div className={`${shell.loginPanel} r02-confirmation`}>
+        <ModalClose label={w("關閉", "Close")} disabled={busy || switching} onClick={() => confirmation.current?.close()} />
+        <h2 id={confirmationTitle}>{w("確認帳號", "Is this you?")}</h2>
+        <div className="r02-account">
+          <p>{w("目前登入帳號", "Signed in as")}</p>
+          <p>{accountEmail}</p>
+          <p>{w("這份驚喜只能綁定一個帳號", "The surprise can only be claimed once")}</p>
+        </div>
+        <div className="studio r02-actions"><StitchedButton disabled={busy || switching} onClick={onClaim}>{w("確認領取", "Confirm & claim")}</StitchedButton></div>
+        <button type="button" className={`${shell.close} r02-switch`} disabled={busy || switching} onClick={async () => {
+          setSwitching(true);
+          try { await signIn("google", { redirectTo: returnUrl }, { prompt: "select_account" }); }
+          finally { setSwitching(false); }
+        }}>{w("切換帳號", "Switch account")}</button>
+        {message && <p role="status">{message}</p>}
+      </div>
+    </dialog>}
   </main>;
 }

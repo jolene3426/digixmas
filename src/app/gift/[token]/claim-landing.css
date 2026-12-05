@@ -58,3 +58,48 @@ body:has(.r01-claim) .studio-controls .control { border: 1px solid #63391f; }
 body:has(.r01-claim:lang(zh)) .studio-controls button:first-child,
 body:has(.r01-claim) .studio-controls button[aria-pressed=false] { background: #f8f6f1; color: #63391f; }
 body:has(.r01-claim) .studio-controls button:focus-visible { outline: 3px solid #ddb45b; outline-offset: 3px; }
+
+/* The dialog uses the shared login panel. Only the action wrapper needs
+   Studio's button rules, so neutralize Studio's page-height sizing here. */
+.r02-confirmation {
+  height: auto;
+  min-height: 0;
+  text-align: center;
+  font-family: Sender Manrope, sans-serif;
+}
+.r01-claim:lang(zh) .r02-confirmation { font-family: Sender Huninn, sans-serif; }
+.r02-confirmation > h2 { margin-bottom: 16px; }
+.r01-claim:lang(zh) .r02-confirmation > h2 { font-family: Receiver Marker, sans-serif; }
+.r02-account { margin-block-end: 16px; font-size: 13px; }
+.r02-account p { margin: 0; }
+.r02-account p:first-child { font-size: 12px; }
+.r02-account p:nth-child(2) { margin-block: 4px 8px; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.r02-actions.studio {
+  min-height: 0;
+  height: auto;
+  display: flex;
+  justify-content: center;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+}
+.r02-actions.studio button.v15-primary {
+  width: fit-content;
+  max-width: 100%;
+  min-height: 48px;
+  padding: 9px 22px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.r02-confirmation button.r02-switch {
+  display: inline-grid;
+  place-items: center;
+  min-height: 44px;
+  margin-top: 3px;
+  font-family: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+}

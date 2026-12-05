@@ -5,10 +5,10 @@ import GoogleEntry, { type LegalDialogProps } from "../studio/google-entry";
 import { useWords } from "../studio/controls";
 import styles from "./sender-landing.module.css";
 
-function ModalClose({ label, onClick }: { label: string; onClick: () => void }) {
+export function ModalClose({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
   return (
     <div className={styles.modalTop}>
-      <button type="button" className={styles.close} onClick={onClick} aria-label={label}>×</button>
+      <button type="button" className={styles.close} disabled={disabled} onClick={onClick} aria-label={label}>×</button>
     </div>
   );
 }
