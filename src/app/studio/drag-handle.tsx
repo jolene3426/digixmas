@@ -14,13 +14,14 @@ function clearDrag(drag: Drag | null) {
   drag?.target?.removeAttribute("data-drag-over");
 }
 
-export function DragHandle({ label, onDrop, dropKind, onActivate, onKeyDown, describedBy, className = "", children }: {
+export function DragHandle({ label, onDrop, dropKind, onActivate, onKeyDown, describedBy, pressed, className = "", children }: {
   label: string;
   onDrop: (target: string) => void;
   dropKind: "order" | "trash";
   onActivate?: () => void;
   onKeyDown?: KeyboardEventHandler<HTMLButtonElement>;
   describedBy?: string;
+  pressed?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -91,7 +92,7 @@ export function DragHandle({ label, onDrop, dropKind, onActivate, onKeyDown, des
   }
 
   return <button type="button" className={`drag-handle ${className} ${dragging ? "drag-active" : ""}`}
-    aria-label={label} aria-describedby={describedBy} title={label} onKeyDown={onKeyDown}
+    aria-pressed={pressed} aria-label={label} aria-describedby={describedBy} title={label} onKeyDown={onKeyDown}
     onPointerDown={down} onPointerMove={move} onPointerUp={event => finish(event, true)}
     onPointerCancel={event => finish(event, false)} onLostPointerCapture={event => finish(event, false)}
     onClick={event => { if (event.detail === 0 || !moved.current) onActivate?.(); }}>{children}</button>;

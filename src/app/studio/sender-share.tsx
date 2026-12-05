@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useWords } from "./controls";
 import GiftDialog from "./gift-dialog";
 import StitchedButton from "./stitched-button";
@@ -58,6 +58,33 @@ export function ShareCalendar({ url, onBack }: { url: string; onBack: () => void
   const copying = useRef(false);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
+  const sendingNote = useRef(false);
+  const requestId = useRef<string | null>(null);
+  const [noteState, setNoteState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const [canSend, setCanSend] = useState(false);
+
+  async function sendNote(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sendingNote.current || noteState === "saved") return;
+    const form = event.currentTarget;
+    const values = Object.fromEntries(new FormData(form));
+    sendingNote.current = true;
+    setNoteState("saving");
+    try {
+      requestId.current ??= crypto.randomUUID();
+      const response = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...values, requestId: requestId.current }),
+      });
+      if (!response.ok) throw new Error("feedback save failed");
+      setNoteState("saved");
+    } catch {
+      setNoteState("failed");
+    } finally {
+      sendingNote.current = false;
+    }
+  }
   const copyLabel = w("複製連結", "Copy link");
   const copiedLabel = w("已複製！", "Link copied!");
   async function copy() {
@@ -99,8 +126,14 @@ export function ShareCalendar({ url, onBack }: { url: string; onBack: () => void
       <section className="share-feedback" aria-labelledby="share-note-title">
         <h2 id="share-note-title">{w("留言給開發者", "Leave us a note")}</h2>
         <p>{w("給我們一點建議，或打聲招呼！", "A suggestion or just a hello")}</p>
-        <fieldset disabled aria-describedby="share-note-availability">
-          <label>{w("名字", "Name")} *<input name="name" required /></label>
+        <form onSubmit={sendNote} onInput={event => {
+          const fields = new FormData(event.currentTarget);
+          setCanSend(["name", "role", "note"].every(key => String(fields.get(key) ?? "").trim()));
+          requestId.current = null;
+          if (noteState === "failed") setNoteState("idle");
+        }}>
+        <fieldset disabled={noteState === "saving" || noteState === "saved"}>
+          <label>{w("名字", "Name")} *<input name="name" maxLength={80} required /></label>
           <label>{w("你是…", "I am…")} *
             <select name="role" defaultValue="" required>
               <option value="">{w("請選擇", "Select an option")}</option>
@@ -109,10 +142,12 @@ export function ShareCalendar({ url, onBack }: { url: string; onBack: () => void
               <option value="both">{w("兩個都有", "Both")}</option>
             </select>
           </label>
-          <label>{w("留言", "Note")} *<textarea name="note" required /></label>
-          <StitchedButton standalone disabled>{w("送出", "Send it")}</StitchedButton>
+          <label>{w("留言", "Note")} *<textarea name="note" maxLength={2000} required /></label>
+          <StitchedButton standalone type="submit" disabled={!canSend || noteState === "saving" || noteState === "saved"}>{w("送出", "Send it")}</StitchedButton>
         </fieldset>
-        <p id="share-note-availability" className="share-note-availability">{w("留言功能尚未開放。", "Feedback is currently unavailable.")}</p>
+        </form>
+        {noteState === "saved" && <p className="share-note-availability" role="status">{w("謝謝你！", "Thank you!")}</p>}
+        {noteState === "failed" && <p className="share-note-availability" role="alert">{w("留言未能送出，請再試一次。", "Could not send your note. Please try again.")}</p>}
       </section>
     </div>
   </section>;

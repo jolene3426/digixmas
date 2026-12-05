@@ -93,3 +93,6 @@
 .s05-next { margin-top: calc(32 * var(--s05-unit)); }
 .studio .s05-next button.v15-primary { min-height: max(44px, calc(59 * var(--s05-unit))); padding: 8px 16px; font-size: max(16px, calc(20 * var(--s05-unit))); line-height: 1.45; }
 .studio .s05-arrange button:focus-visible { outline: 2px solid #63391f; outline-offset: 2px; }
+
+.studio .s05-cell .s05-gift[aria-pressed="true"] { background: #efdfcf; outline: none; }
+.studio .s05-cell .s05-gift[aria-pressed="true"]:focus-visible { outline: 2px solid #63391f; outline-offset: 2px; }

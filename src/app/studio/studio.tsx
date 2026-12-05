@@ -11,7 +11,7 @@ import ArrangeGifts from "./arrange-gifts";
 import SenderPreview from "./sender-preview";
 import { ShareCalendar, WrapConfirmation } from "./sender-share";
 import { closeAttempt, newAttempt, submitAttempt, type Attempt } from "./unified-submission";
-import { GiftArt, GiftEditor, emptyGift, type Gift, type Kind } from "./gifts";
+import { GiftEditor, emptyGift, type Gift, type Kind } from "./gifts";
 function shuffle<T>(items: T[]): T[] { const next = [...items]; for (let i = next.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [next[i], next[j]] = [next[j], next[i]]; } return next; }
 
 type StudioProps = {
@@ -36,7 +36,6 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   const [editing, setEditing] = useState<number | null>(null);
   const [hintIndex, setHintIndex] = useState<number | null>(null);
   const [newKind, setNewKind] = useState<Kind>("letter");
-  const [inspecting, setInspecting] = useState<number | null>(null);
   const [wrapOpen, setWrapOpen] = useState(false);
   const [wrapped, setWrapped] = useState(false);
   const [wrapError, setWrapError] = useState<"incomplete" | "unconfirmed" | null>(null);
@@ -222,7 +221,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
       onTrinket={() => setTrinketOpen(true)} onNext={() => { if (ready) { setError(""); setStep("order"); } }}
     />}
     {step === "order" && <ArrangeGifts gifts={gifts} names={names}
-      onBack={() => setStep("edit")} onNext={() => setStep("preview")} onInspect={setInspecting}
+      onBack={() => setStep("edit")} onNext={() => setStep("preview")}
       onSwap={swap} onMove={move} onShuffle={() => updateGifts(shuffle(gifts))}
     />}
     {step === "preview" && <SenderPreview gifts={gifts} names={names} view={view} onView={setView}
@@ -252,6 +251,5 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
       </div>
     </GiftDialog>}
     {editing !== null && <GiftEditor testMode={environment !== "production"} key={editing} index={editing} initial={gifts[editing] ?? emptyGift(newKind)} onCancel={()=>setEditing(null)} onSave={gift=>{updateGifts(gifts.map((g,i)=>i===editing?gift:g));setEditing(null)}} onDelete={()=>{updateGifts(gifts.map((g,i)=>i===editing?null:g));setEditing(null)}}/>}
-    {inspecting !== null && gifts[inspecting] && <div className="overlay"><section className="dialog" role="dialog" aria-modal="true" aria-label="禮物預覽"><h2>12/{19+inspecting} · {names[gifts[inspecting]!.type]}</h2><GiftArt gift={gifts[inspecting]!}/><p className="note">{w("這只是預覽", "Preview only")}</p><button className="secondary" onClick={()=>setInspecting(null)}>{w("關閉", "Close")}</button></section></div>}
   </div></main>;
 }

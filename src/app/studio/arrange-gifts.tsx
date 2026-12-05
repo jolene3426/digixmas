@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useWords } from "./controls";
 import { DragHandle } from "./drag-handle";
 import { thumbnailTransform, WorkshopBackdrop } from "./gift-workshop";
@@ -7,17 +8,17 @@ import { GiftArt, type Gift, type Kind } from "./gifts";
 import StitchedButton from "./stitched-button";
 import "./arrange-gifts.css";
 
-export default function ArrangeGifts({ gifts, names, onBack, onNext, onInspect, onSwap, onMove, onShuffle }: {
+export default function ArrangeGifts({ gifts, names, onBack, onNext, onSwap, onMove, onShuffle }: {
   gifts: (Gift | null)[];
   names: Record<Kind, string>;
   onBack: () => void;
   onNext: () => void;
-  onInspect: (index: number) => void;
   onSwap: (from: number, to: number) => void;
   onMove: (index: number, delta: number) => void;
   onShuffle: () => void;
 }) {
   const { w } = useWords();
+  const [selected, setSelected] = useState<number | null>(null);
 
   return <section className="gift-workshop s05-arrange">
     <WorkshopBackdrop arrange />
@@ -45,7 +46,7 @@ export default function ArrangeGifts({ gifts, names, onBack, onNext, onInspect, 
               return <div key={date} className={`s05-cell ${date === 25 ? "s05-christmas" : ""}`}
                 data-drop-target={gift ? `order-${index}` : undefined}>
                 {gift && <DragHandle dropKind="order" className="s05-gift" label={`${day} · ${names[gift.type]}`}
-                  onActivate={() => onInspect(index)}
+                  pressed={selected === index} onActivate={() => setSelected(index)}
                   describedBy="s05-keyboard-hint"
                   onKeyDown={event => {
                     const delta = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
@@ -53,11 +54,16 @@ export default function ArrangeGifts({ gifts, names, onBack, onNext, onInspect, 
                     if (!delta || !gifts[target]) return;
                     event.preventDefault();
                     onMove(index, delta);
+                    setSelected(target);
                     const card = event.currentTarget.closest(".s05-dates")
                       ?.querySelector<HTMLButtonElement>(`[data-drop-target="order-${target}"] button`);
                     card?.focus();
                   }}
-                  onDrop={target => { if (target.startsWith("order-")) onSwap(index, Number(target.slice(6))); }}>
+                  onDrop={target => { if (target.startsWith("order-")) {
+                    const destination = Number(target.slice(6));
+                    onSwap(index, destination);
+                    setSelected(destination);
+                  } }}>
                   <span className="s05-date" aria-hidden="true">{date}</span>
                   <span className="s05-art" aria-hidden="true">
                     <span className="v15-thumbnail" style={{ transform: thumbnailTransform(gift, index, true) }}>
@@ -70,7 +76,7 @@ export default function ArrangeGifts({ gifts, names, onBack, onNext, onInspect, 
             })}
           </div>)}
         </div>
-        <button type="button" className="s05-shuffle" onClick={onShuffle}>
+        <button type="button" className="s05-shuffle" onClick={() => { onShuffle(); setSelected(null); }}>
           <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 14H10C25 14 23 34 38 34H43M38 29L43 34L38 39M5 34H10C25 34 23 14 38 14H43M38 9L43 14L38 19" /></svg>
           {w("試試看隨機排列", "Can't decide? Try shuffle")}
         </button>
