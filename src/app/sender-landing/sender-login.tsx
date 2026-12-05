@@ -42,7 +42,7 @@ export default function SenderLogin({ dialog, open, onClose, redirectTo, onStart
 }) {
   const { w } = useWords();
   const title = useId();
-  return <dialog className={styles.login} ref={dialog} onClose={onClose} aria-labelledby={title}
+  return <dialog className={styles.login} ref={dialog} tabIndex={-1} onClose={onClose} aria-labelledby={title}
     onClick={event => { if (redirectTo && event.target === event.currentTarget) dialog.current?.close(); }}>
     <div className={styles.loginPanel}>
       <ModalClose label={w("關閉登入視窗", "Close login")} onClick={() => dialog.current?.close()} />
