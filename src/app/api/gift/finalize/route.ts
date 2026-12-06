@@ -1,8 +1,6 @@
 import { auth } from "@/auth";
 import { isDbConfigured, sql } from "@/lib/db";
 import { finalizeSubmission, type SubmissionDatabase } from "@/lib/submission-store";
-import { dispatchReminder } from "@/lib/reminder-dispatch";
-import { configuredReminderProvider } from "@/lib/reminder-provider-config";
 
 export async function POST(request: Request) {
   const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -21,9 +19,5 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const result = await finalizeSubmission(sql() as unknown as SubmissionDatabase, email, body, secret);
   if (result.status !== 201) return reply(result, result.status);
-  try {
-    const provider = configuredReminderProvider(process.env);
-    if (provider) await dispatchReminder(sql() as unknown as SubmissionDatabase, result.giftCode, 'sender_done', 0, new Date(), provider);
-  } catch { /* The calendar remains committed; the queued confirmation can be handled later. */ }
   return reply({ calendarId: result.giftCode, publicKey: result.giftCode, shareUrl: new URL(`/gift/${encodeURIComponent(result.giftCode)}`, origin.origin).toString() }, 201);
 }

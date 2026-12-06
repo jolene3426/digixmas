@@ -2,6 +2,28 @@
 
 這些文案供編輯與確認；網站尚未連接提醒寄送。
 
+## 提早到達的提醒設定確認信
+
+**主旨：** 收到！12 月 19 日見 🎄
+
+嗨 {recipient}，你來得太早啦～{sender} 為你準備的聖誕禮物還在包裝中 🎁
+沒問題，我們會在 12 月 19 日寫信提醒你，第一份驚喜一解鎖就叫你來拆。
+在那之前先別偷看喔，到時候見！
+
+Digi Xmas team
+
+按鈕：先去看看我的禮物日曆
+
+**Subject:** Got it! See you on December 19 🎄
+
+Hi {recipient}, you're a little early! {sender}'s Christmas surprise for you is still being wrapped 🎁
+No worries, we'll send you a reminder on December 19, right when your first gift unlocks.
+No peeking until then. See you soon!
+
+Digi Xmas team
+
+Button: Peek at my gift calendar
+
 ## 12 月 19 日開始提醒
 
 **主旨：** 今天，你的第一份聖誕驚喜準備好了
