@@ -1,8 +1,8 @@
 
 import { logEmail, type Mail } from "./email-rules";
+import { giftUrl } from './gift-url';
 
 const RESEND = "https://api.resend.com/emails";
-const from = process.env.RESEND_FROM ?? "DigiXmas <hello@digixmas.com>";
 const subject: Record<Mail["kind"], string> = {
   sender_done: "你的七日禮物做好了",
   sender_unbound: "提醒：你的禮物還沒有人領取",
@@ -18,6 +18,8 @@ const subject: Record<Mail["kind"], string> = {
 export async function sendMail(code: string, mail: Mail): Promise<{ sent: boolean; error?: string }> {
   const key = process.env.RESEND_API_KEY;
   if (!key) { await logEmail(code, mail, false); return { sent: false, error: "缺少 RESEND_API_KEY" }; }
+  const from = process.env.RESEND_FROM?.trim();
+  if (!from) { await logEmail(code, mail, false); return { sent: false, error: "缺少 RESEND_FROM" }; }
   const body = mailBody(code, mail);
   const response = await fetch(RESEND, {
     method: "POST",
@@ -28,8 +30,9 @@ export async function sendMail(code: string, mail: Mail): Promise<{ sent: boolea
   return response.ok ? { sent: true } : { sent: false, error: `Resend ${response.status}` };
 }
 
-function mailBody(code: string, mail: Mail): string {
-  const link = `${process.env.APP_URL ?? "https://digixmas.com"}/gift/${code}?from=email`;
+export function mailBody(code: string, mail: Mail): string {
+  const gift = giftUrl(code, process.env.APP_ORIGIN, process.env.NODE_ENV);
+  const link = gift ? `${gift}?from=email` : null;
   const line = mail.kind === "sender_unbound" ? "你的禮物還沒有人領取，把連結傳給對方吧。" : "點這裡打開。";
-  return `<p>${line}</p><p><a href="${link}">${link}</a></p>`;
+  return `<p>${line}</p>${link ? `<p><a href="${link}">${link}</a></p>` : ''}`;
 }

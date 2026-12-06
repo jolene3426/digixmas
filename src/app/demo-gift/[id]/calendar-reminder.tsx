@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useWords } from '../../studio/controls';
 import { appleReminderIcs, googleReminderUrl, dailyAppleReminderIcs, dailyGoogleReminderUrl } from '@/lib/calendar-reminder';
 
-export default function CalendarReminder({ calendarId, openedAt }: { calendarId?: string; openedAt?: string }) {
+export default function CalendarReminder({ calendarId, openedAt, giftLink }: { calendarId?: string; openedAt?: string; giftLink?: string | null }) {
   const { w } = useWords();
   const [error, setError] = useState<[string, string] | null>(null);
   function apple() {
@@ -12,7 +12,7 @@ export default function CalendarReminder({ calendarId, openedAt }: { calendarId?
       // still depends on the calendar application and user confirmation.
       const uid = calendarId && /^[a-f0-9-]+$/i.test(calendarId) ? calendarId : crypto.randomUUID();
       const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const event = openedAt ? dailyAppleReminderIcs(uid, new Date(openedAt), zone, new Date()) : appleReminderIcs(uid, new Date());
+      const event = openedAt ? dailyAppleReminderIcs(uid, new Date(openedAt), zone, new Date(), giftLink) : appleReminderIcs(uid, new Date(), giftLink);
       if (!event) { setError(['已沒有後續日期可加入提醒。', 'There are no remaining dates for reminders.']); return; }
       const blob = new Blob([event], {type: 'text/calendar;charset=utf-8'});
       const url = URL.createObjectURL(blob);
@@ -27,7 +27,7 @@ export default function CalendarReminder({ calendarId, openedAt }: { calendarId?
   function google() {
     try {
       const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const url = openedAt ? dailyGoogleReminderUrl(new Date(openedAt), timeZone) : googleReminderUrl(timeZone);
+      const url = openedAt ? dailyGoogleReminderUrl(new Date(openedAt), timeZone, giftLink) : googleReminderUrl(timeZone, giftLink);
       if (!url) { setError(['已沒有後續日期可加入提醒。', 'There are no remaining dates for reminders.']); return; }
       const opened = window.open(url, '_blank', 'noopener,noreferrer');
       // Browsers may return null for a successful noopener window, so do not infer failure.

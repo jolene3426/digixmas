@@ -11,6 +11,7 @@ import { sql } from "@/lib/db";
 import type { SubmissionDatabase } from "@/lib/submission-store";
 import { configuredReminderProvider } from "@/lib/reminder-provider-config";
 import { dispatchReminder } from "@/lib/reminder-dispatch";
+import { giftUrl } from "@/lib/gift-url";
 
 /** 收件人進入禮物頁：決定 preview / bound / enter / blocked，並回傳可見內容。 */
 export async function POST(request: Request) {
@@ -46,6 +47,7 @@ export async function POST(request: Request) {
     action: result.action,
     recipientName: result.gift.recipient_name,
     senderName,
+    calendarUrl: giftUrl(result.gift.gift_code, process.env.APP_ORIGIN, process.env.NODE_ENV),
     previewTestDate: process.env.VERCEL_ENV === 'preview' && code === process.env.DIGIXMAS_PREVIEW_CLOCK_GIFT && process.env.DIGIXMAS_PREVIEW_CLOCK_TIME ? now.toISOString() : null,
     days: recipientDays(days, contents, progress, now, timezone, preview),
     settings: preview ? null : settings,

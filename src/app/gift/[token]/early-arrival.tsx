@@ -5,8 +5,8 @@ import { useWords } from "../../studio/controls";
 import { appleReminderIcs } from "@/lib/calendar-reminder";
 import "./early-arrival.css";
 
-export default function EarlyArrival({ days, emailConsent, onEmail, notice }: {
-  days: number; emailConsent: boolean; onEmail: (enabled: boolean) => Promise<void>; notice: string;
+export default function EarlyArrival({ days, emailConsent, onEmail, notice, giftLink }: {
+  days: number; emailConsent: boolean; onEmail: (enabled: boolean) => Promise<void>; notice: string; giftLink?: string | null;
 }) {
   const { w, lang } = useWords();
   const [saving, setSaving] = useState(false);
@@ -16,7 +16,7 @@ export default function EarlyArrival({ days, emailConsent, onEmail, notice }: {
   function exportCalendar() {
     try {
       eventId.current ??= crypto.randomUUID();
-      const event = appleReminderIcs(eventId.current, new Date());
+      const event = appleReminderIcs(eventId.current, new Date(), giftLink);
       const href = URL.createObjectURL(new Blob([event], { type: "text/calendar;charset=utf-8" }));
       const link = document.createElement("a");
       link.href = href;
