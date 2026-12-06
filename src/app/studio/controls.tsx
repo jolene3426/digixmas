@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { muteSenderAudio, recordingActive, senderMuted } from "./editor-audio";
+import "./sender-controls.css";
 
 type Lang = "zh" | "en";
 export const Language = createContext<Lang>("zh");
@@ -28,6 +29,14 @@ export function useWords() { const lang=useContext(Language); return {lang, w:(z
 export function useLanguagePreference() {
   const lang = useSyncExternalStore(subscribeLang, readLang, () => "zh" as Lang);
   return { lang, toggleLanguage: () => saveLang(lang === "zh" ? "en" : "zh") };
+}
+
+export function LanguageToggle({ lang, onToggle }: { lang: Lang; onToggle: () => void }) {
+  const destination = lang === "en" ? "zh" : "en";
+  return <button type="button" className="control language-toggle" data-language-destination={destination}
+    aria-label={destination === "zh" ? "Switch to Traditional Chinese" : "切換至英文"} onClick={onToggle}>
+    {destination === "zh" ? "CN" : "EN"}
+  </button>;
 }
 
 export function Controls({ children, workshopIcons = false }: { children: ReactNode; workshopIcons?: boolean }) {
@@ -82,10 +91,7 @@ export function Controls({ children, workshopIcons = false }: { children: ReactN
   return (
     <Language.Provider value={lang}>
       <div className="studio-controls">
-        <button type="button" className="control" aria-label="切換語言 / Change language" onClick={toggleLanguage}>
-          <span className="standard-control-icon">{lang === "zh" ? "EN" : "中"}</span>
-          {workshopIcons && <span className="workshop-control-icon" aria-hidden="true">{lang === "zh" ? "EN" : "CN"}</span>}
-        </button>
+        <LanguageToggle lang={lang} onToggle={toggleLanguage} />
         <button type="button" className="control"
           aria-label={playing ? "關閉音樂 / Turn music off" : "開啟音樂 / Turn music on"}
           aria-pressed={playing} onClick={toggleMusic}>
