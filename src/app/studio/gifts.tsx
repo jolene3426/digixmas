@@ -26,7 +26,7 @@ function trinketPath(kind: Kind, dough?: string, stage = 4, popup = false) {
 function Polaroid({ gift, showCaption = false }: { gift: Gift; showCaption?: boolean }) {
   const frame = gift.frame ?? 0;
   const [left, top, width, height] = photoApertures[frame] ?? photoApertures[0];
-  return <span className="v15-polaroid">
+  return <span className="v15-polaroid" data-frame={frame}>
     {gift.photo && <img className="v15-photo-window" src={gift.photo} alt=""
       style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }} />}
     <img className="v15-photo-frame" src={`${assetPath}/polaroid-0${frame + 1}.png`} alt="" />
@@ -34,17 +34,17 @@ function Polaroid({ gift, showCaption = false }: { gift: Gift; showCaption?: boo
   </span>;
 }
 
-export function GiftArt({ gift, hideAudio = false, thumbnail = false }: {
-  gift: Gift; hideAudio?: boolean; thumbnail?: boolean;
+export function GiftArt({ gift, hideAudio = false, thumbnail = false, captionInFrame = false, accessibleLetter = false }: {
+  gift: Gift; hideAudio?: boolean; thumbnail?: boolean; captionInFrame?: boolean; accessibleLetter?: boolean;
 }) {
   const { w, lang } = useWords();
   const names = lang === "zh" ? labels : { letter:"Letter", photo:"Photo", bear:"Teddy Bear", snow:"Snow Globe", ginger:"Gingerbread" };
   if (gift.type === "letter") {
     const art = <img src={`${assetPath}/letter-0${(gift.paper ?? 0) + 1}.png`} alt={thumbnail ? "" : w("信紙", "Stationery")} />;
-    return thumbnail ? art : <div className="letter-paper">{art}<div className="letter-words"><div>{gift.text}</div><span>{gift.signature}</span></div></div>;
+    return thumbnail ? art : <div className="letter-paper">{art}<div className="letter-words"><div tabIndex={accessibleLetter ? 0 : undefined}>{gift.text}</div><span>{gift.signature}</span></div></div>;
   }
   if (gift.type === "photo") return thumbnail ? <Polaroid gift={gift} /> :
-    <div className="v15-photo-gift"><Polaroid gift={gift} />{gift.caption && <p>{gift.caption}</p>}</div>;
+    <div className="v15-photo-gift"><Polaroid gift={gift} showCaption={captionInFrame} />{!captionInFrame && gift.caption && <p>{gift.caption}</p>}</div>;
   const image = <img src={trinketPath(gift.type, gift.dough)} alt={thumbnail ? "" : names[gift.type]} />;
   return thumbnail ? image : <div className="v14-trinket">{image}{
     gift.type === "ginger" && <span>{w("口味", "Flavor")}：{gift.dough === "巧克力豆" ? w("巧克力豆", "Chocolate chip") : w("原味", "Classic")}</span>

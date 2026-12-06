@@ -1,12 +1,39 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useWords } from "../../studio/controls";
 import { playEditorEffect, senderMuted } from "../../studio/editor-audio";
 import GiftDialog from "../../studio/gift-dialog";
 import { GiftArt, type Gift } from "../../studio/gifts";
 import StitchedButton from "../../studio/stitched-button";
+import artworkBounds from "./reopened-artwork-bounds.json";
 import "./gift-reveal.css";
+
+const reopenedPrompts = {
+  bear: ["點一下，聽聽看", "Tap to listen"],
+  snow: ["點一下，搖一搖", "Tap to shake"],
+  ginger: ["點一下，戳戳看", "Tap to poke"],
+} as const;
+
+function reopenedArtworkStyle(gift: Gift): CSSProperties {
+  const asset = gift.type === "letter" ? `letter-0${(gift.paper ?? 0) + 1}.png`
+    : gift.type === "photo" ? `polaroid-0${(gift.frame ?? 0) + 1}.png`
+    : gift.type === "bear" ? "teddybear.png"
+    : gift.type === "snow" ? "snow-globe.png"
+    : `cookie-${gift.dough === "巧克力豆" ? "chocolate" : "gingerbread"}-04.png`;
+  // Original 520 × 650 assets. Bounds include every nonzero alpha pixel.
+  const [left, top, right, bottom, centerAdjustment] = artworkBounds[asset as keyof typeof artworkBounds];
+  const width = right - left, height = bottom - top;
+  return {
+    "--visible-ratio": width / height,
+    // Faint edge pixels count toward size without pulling the visible shape off center.
+    "--optical-shift": `${100 * centerAdjustment / width}%`,
+    "--asset-width": `${52000 / width}%`,
+    "--asset-height": `${65000 / height}%`,
+    "--asset-left": `${-100 * left / width}%`,
+    "--asset-top": `${-100 * top / height}%`,
+  } as CSSProperties;
+}
 
 const copy = {
   letter: ["哇，是一封信！", "Ooh, a letter!", "", ""],
@@ -16,55 +43,104 @@ const copy = {
   ginger: ["是薑餅人！", "Yum, gingerbread!", "戳戳麵糰吧", "Give the dough a poke"],
 } as const;
 
-export default function GiftReveal({ gift, art, onClose, onHang, onShare, onArtworkChange, shareBusy, notice }: {
+export default function GiftReveal({ gift, art, onClose, onHang, onShare, onArtworkChange, shareBusy, notice, treeGift }: {
   gift: Gift; art: RefObject<HTMLDivElement | null>; onClose: () => void; onHang: () => void;
-  onShare: () => void; onArtworkChange: () => void; shareBusy: boolean; notice: string;
+  onShare: () => void; onArtworkChange: () => void; shareBusy: boolean; notice: string; treeGift?: boolean;
 }) {
   const { lang, w } = useWords();
   const [step, setStep] = useState(1);
   const [snow, setSnow] = useState(0);
   const [linkNotice, setLinkNotice] = useState("");
+  const [showAudioHint, setShowAudioHint] = useState(false);
+  const audioHintTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const audio = useRef<HTMLAudioElement>(null);
   const playing = useRef<number>(0);
+  const globe = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const button = globe.current;
+    if (!treeGift || !snow || !button) return;
+    button.classList.remove("r07-shake");
+    void button.offsetWidth;
+    button.classList.add("r07-shake");
+  }, [snow, treeGift]);
   useEffect(() => {
     const track = audio.current;
     const timer = window.setInterval(() => { if (senderMuted()) track?.pause(); }, 100);
     return () => { window.clearInterval(timer); track?.pause(); };
   }, []);
+  useEffect(() => () => clearTimeout(audioHintTimer.current), []);
   const [zh, en, zhSub, enSub] = copy[gift.type];
-  function interact() {
+  function interact(event: React.MouseEvent<HTMLButtonElement>) {
     onArtworkChange();
-    if (gift.type === "bear" && audio.current && !senderMuted()) {
+    if (gift.type === "bear" && audio.current) {
+      if (senderMuted()) {
+        if (treeGift) {
+          clearTimeout(audioHintTimer.current);
+          setShowAudioHint(true);
+          audioHintTimer.current = setTimeout(() => setShowAudioHint(false), 2500);
+        }
+        return;
+      }
+      clearTimeout(audioHintTimer.current);
+      setShowAudioHint(false);
+      setLinkNotice("");
       audio.current.currentTime = 0;
       void audio.current.play().catch(() => setLinkNotice(w("無法播放錄音。", "Could not play the recording.")));
     }
-    if (gift.type === "snow") { setSnow(value => value + 1); playEditorEffect("sfx-snowglobe-shake"); }
-    if (gift.type === "ginger" && step < 4) {
+    if (gift.type === "snow") {
+      setSnow(value => value + 1); playEditorEffect("sfx-snowglobe-shake");
+    }
+    if (gift.type === "ginger" && treeGift) {
+      const button=event.currentTarget;
+      button.classList.remove("r07-poke");void button.offsetWidth;button.classList.add("r07-poke");
+      playEditorEffect("sfx-clay-1");
+    }
+    if (gift.type === "ginger" && !treeGift && step < 4) {
       if (playing.current === step) return;
       playing.current = step;
       playEditorEffect(step === 3 ? "sfx-oven-ding" : `sfx-clay-${step}`);
       setStep(step + 1);
     }
   }
-  const interactive = gift.type === "bear" || gift.type === "ginger" || gift.type === "snow";
+  const kind = gift.type;
+  const interactive = kind === "bear" || kind === "ginger" || kind === "snow";
+  const prompt = interactive && treeGift ? w(reopenedPrompts[kind][0], reopenedPrompts[kind][1]) : "";
+  const snowflakes = gift.type === "snow" && snow > 0 && <span className="falling-snow" key={snow} aria-hidden="true">{Array.from({ length: 12 }, (_, index) => <span key={index}>❄</span>)}</span>;
+  const reopenedArtwork = treeGift && <div className="r07-pop-viewport">
+    <div className="r07-pop-art">
+      <GiftArt gift={gift} thumbnail={interactive} hideAudio captionInFrame accessibleLetter />
+      {snowflakes}
+    </div>
+  </div>;
   return <div className="studio r06-shell" data-lang={lang} lang={lang === "zh" ? "zh-Hant" : "en"}>
-    <GiftDialog title={w(zh, en)} variant="receiver-reveal" onClose={onClose}>
-        {enSub && <p>{w(zhSub, enSub)}</p>}
-        <div className="r06-art" ref={art}>
+    <GiftDialog title={w(zh, en)} variant={treeGift ? "receiver-reveal v15-tree-gift" : "receiver-reveal"} onClose={onClose} dismissOutside={treeGift}>
+        {enSub && !treeGift && <p>{w(zhSub, enSub)}</p>}
+        {treeGift ? <>
+          <div className="r07-pop-stage">
+            <div className="r06-art" ref={art} style={reopenedArtworkStyle(gift)} data-gift={gift.type}>
+              {interactive ? <button className="r06-interactive" type="button" ref={gift.type === "snow" ? globe : undefined} onClick={interact} aria-label={prompt} disabled={gift.type === "bear" && !gift.audio}>
+                {reopenedArtwork}
+              </button> : reopenedArtwork}
+            </div>
+          </div>
+          {prompt && <p className="r07-gift-prompt" aria-live="polite">
+            {kind === "bear" && showAudioHint ? w("記得打開右上角的聲音喔", "Turn on sound in the top right") : prompt}
+          </p>}
+        </> : <div className="r06-art" ref={art}>
           {interactive ? <button className="r06-interactive" type="button" onClick={interact} aria-label={w(zhSub, enSub)} disabled={gift.type === "bear" && !gift.audio}>
             {gift.type === "ginger" && step < 4 ?
               /* eslint-disable-next-line @next/next/no-img-element */
               <img src={`/v14/workshop/cookie-${gift.dough === "巧克力豆" ? "chocolate" : "gingerbread"}-0${step}.png`} alt="" />
               : <GiftArt gift={gift} thumbnail hideAudio />}
-            {gift.type === "snow" && snow > 0 && <span className="falling-snow" key={snow} aria-hidden="true">{Array.from({ length: 12 }, (_, index) => <span key={index}>❄</span>)}</span>}
+            {snowflakes}
           </button> : <GiftArt gift={gift} hideAudio />}
-        </div>
-        {gift.audio && <audio ref={audio} src={gift.audio} preload="none" />}
-        <div className="r06-actions">
+        </div>}
+        {gift.audio && <audio ref={audio} src={gift.audio} preload={treeGift ? "metadata" : "none"} />}
+        {!treeGift && <div className="r06-actions">
           <StitchedButton onClick={onHang}>{w("把禮物掛到樹上", "Hang the gift on the tree")}</StitchedButton>
           <button type="button" className="r06-secondary" disabled={shareBusy || (gift.type === "photo" && !gift.photo)} onClick={onShare}>{w("分享", "Share")}</button>
-        </div>
-      {(notice || linkNotice) && <p role="status">{notice || linkNotice}</p>}
+        </div>}
+      {(notice || linkNotice) && <p className={treeGift ? "r07-gift-status" : undefined} role="status">{notice || linkNotice}</p>}
     </GiftDialog>
   </div>;
 }

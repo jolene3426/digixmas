@@ -94,16 +94,15 @@
 body:has(.r05-calendar) .studio-controls .control {
   width: 44px;
   height: 44px;
-  border: 1.2px solid #63391f;
+}
+body:has(:is(.r05-calendar, .r07-room)) .studio-controls .control {
+  border: 1px solid #63391f;
   font: 700 12px/1 Calendar Manrope, sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
-body:has(.gift-workshop.r05-calendar):not(:has(:is(.s05-arrange, .s06-preview, .sender-share))) .studio-controls .control:not(.language-toggle) {
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
-  min-height: 44px;
-}
-body:has(.r05-calendar:lang(zh)) .studio-controls button:first-child,
-body:has(.r05-calendar) .studio-controls button[aria-pressed=false] { background: #f8f6f1; color: #63391f; }
-body:has(.r05-calendar) .studio-controls button:focus-visible { outline: 2px solid #63391f; outline-offset: 3px; }
+body:has(:is(.r05-calendar, .r07-room):lang(zh)) .studio-controls button:first-child,
+body:has(:is(.r05-calendar, .r07-room)) .studio-controls button[aria-pressed=false] { background: #f8f6f1; color: #63391f; }
+body:has(:is(.r05-calendar, .r07-room)) .studio-controls button:focus-visible { outline: 2px solid #63391f; outline-offset: 3px; }
+body:has(.r07-room) .studio-controls button:focus:not(:focus-visible) { outline: none; }
+
+body:has(:is(.r05-calendar, .r07-room)) .studio-controls .control { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }

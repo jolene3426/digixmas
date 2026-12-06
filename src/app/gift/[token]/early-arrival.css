@@ -25,7 +25,7 @@
 @media (prefers-reduced-motion: reduce) { .r04-mail img + img { animation: none; } }
 .r04-reminders h2 { font-size: 22px; }
 .r04-reminders > div { display: inline-grid; }
-.r04-reminders button { display: flex; align-items: center; min-height: 44px; gap: 9px; padding: 0 8px; border: 0; background: transparent; font: inherit; font-size: 13px; color: inherit; }
+.r04-reminders button { display: flex; align-items: center; min-height: 44px; gap: 9px; padding: 0 8px; border: 0; background: transparent; font: inherit; color: inherit; }
 .r04-reminders button:first-child { padding-top: 16px; }
 .r04-reminders button:last-child { padding-bottom: 16px; }
 .r04-reminders button span { display: grid; place-items: center; width: 17px; height: 17px; border: 1px solid; border-radius: 4px; }
@@ -34,3 +34,5 @@
 .r04-early > a span { font-size: 21px; }
 .r04-early :is(a,button) { -webkit-tap-highlight-color: transparent; }
 .r04-early :is(a,button):focus-visible { outline: 2px solid #63391f; outline-offset: 2px; }
+body:has(.r04-early) .studio-controls { top: max(8px, env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); }
+body:has(.gift-workshop.r04-early):not(:has(:is(.s05-arrange, .s06-preview, .sender-share))) .studio-controls .control:not(.language-toggle) { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }

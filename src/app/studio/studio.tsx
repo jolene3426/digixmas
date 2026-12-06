@@ -44,8 +44,6 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   const [url, setUrl] = useState(""); const [error, setError] = useState("");
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [dashboardError, setDashboardError] = useState("");
-  const [submissions, setSubmissions] = useState<Array<{ idempotencyKey: string; status: string; createdAt: string }>>([]);
-  const [submissionsError, setSubmissionsError] = useState("");
   const [sending, setSending] = useState(false);
   const [attemptActive, setAttemptActive] = useState(false);
   const attempt = useRef<Attempt | null>(null);
@@ -108,19 +106,6 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   useEffect(() => {
     if (step !== "dashboard") return;
     let active = true;
-    async function loadSubmissions() {
-      try {
-        const all: Array<{ idempotencyKey: string; status: string; createdAt: string }> = [];
-        let cursor: string | null = null;
-        do {
-          const response: Response = await fetch(`/api/gift/submissions?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
-          if (!response.ok) throw new Error("無法確認送出狀態，請稍後重試。");
-          const page: { submissions: typeof all; nextCursor: string | null } = await response.json(); all.push(...page.submissions); cursor = page.nextCursor;
-        } while (cursor);
-        if (active) { setSubmissions(all); setSubmissionsError(""); }
-      } catch { if (active) { setSubmissions([]); setSubmissionsError("無法確認送出狀態，請稍後重試。"); } }
-    }
-    void loadSubmissions();
     fetch(`/api/dashboard?timezone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`)
       .then(async response => { if (!response.ok) throw new Error(response.status === 401 ? "請先返回首頁登入。" : "無法讀取工作台。"); return response.json(); })
       .then(data => { if (active) { setDashboard(data); setDashboardError(""); } })
@@ -197,19 +182,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
           </div>}
           {profileError && <p role="alert">{profileError}</p>}
         </>}
-        notices={<>
-          {submissionsError && <p role="alert">{submissionsError}</p>}
-          {submissions.map(item => (
-            <p key={item.idempotencyKey} role="status">
-              {new Date(item.createdAt).toLocaleString()} · {item.idempotencyKey} · {item.status === "succeeded"
-                ? w("送出成功，請在下方查看禮物", "Sent. Find your gift below.")
-                : item.status === "failed"
-                  ? w("這次送出未完成", "This attempt did not complete.")
-                  : w("送出狀態尚未確認", "Sending status is not confirmed.")}
-            </p>
-          ))}
-        </>}
-        onCreate={openEditor}
+        notices={null} onCreate={openEditor}
         onShare={key => {
           setUrl(new URL(`/gift/${encodeURIComponent(key)}`, window.location.origin).toString());
           setStep("share");
