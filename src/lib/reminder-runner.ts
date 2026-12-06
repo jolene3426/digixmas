@@ -15,7 +15,7 @@ export async function runReminderBatch(db: SubmissionDatabase, provider: Reminde
   for (const gift of page) {
     if (typeof gift.gift_code !== 'string') continue;
     queued += await queueDueReminders(db, gift.gift_code, now);
-    const pending = await db.query("SELECT kind,day FROM digixmas.reminder_outbox WHERE gift_code=$1 AND status='queued' ORDER BY created_at,kind,day", [gift.gift_code]);
+    const pending = await db.query("SELECT kind,day FROM digixmas.reminder_outbox WHERE gift_code=$1 AND status='queued' AND kind<>'sender_done' ORDER BY created_at,kind,day", [gift.gift_code]);
     for (const item of pending) {
       const status = await dispatchReminder(db, gift.gift_code, String(item.kind), Number(item.day), now, provider);
       if (status === 'sent') sent++;

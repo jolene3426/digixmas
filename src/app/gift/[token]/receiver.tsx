@@ -38,7 +38,7 @@ export default function GiftReceiver(props: Props) {
   return <Controls workshopIcons={Boolean(props.token)}><GiftReceiverContent {...props}/></Controls>;
 }
 function GiftReceiverContent({ token, calendarId, environment, sender }: Props) {
-  const { w } = useWords();
+  const { w, lang } = useWords();
   const text = (message: string) => w(message, messages[message] ?? "Something went wrong. Please try again.");
   const [calendar, setCalendar] = useState<ReceiverView | null>(null);
   const [message, setMessage] = useState("載入中…");
@@ -121,9 +121,9 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
     return () => { active = false; };
   }, [token, calendarId, profileAttempt]);
 
-  async function changeConsent(consent: boolean) {
+  async function changeConsent(consent: boolean, early = false) {
     if (!calendar) return;
-    const response = await fetch("/api/gift/recipient", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: calendar.id, emailConsent: consent, timezone: zone() }) }).catch(() => null);
+    const response = await fetch("/api/gift/recipient", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: calendar.id, emailConsent: consent, timezone: zone(), ...(early && consent ? { confirmationLanguage: lang } : {}) }) }).catch(() => null);
     if (!response?.ok) { setMessage("無法儲存提醒設定，請再試一次。"); return; }
     setEmailConsent(consent); setConsentDialog(false); setMessage("");
   }
@@ -277,7 +277,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   const earlyDays = calendar ? daysUntilFirstGift(calendar.timezone, previewTestDate ? new Date(previewTestDate) : new Date()) : 0;
   if (calendar && !slot && !tree && earlyDays > 0) {
     return <EarlyArrival days={earlyDays} emailConsent={emailConsent === true}
-      onEmail={changeConsent} notice={message ? text(message) : ""} />;
+      onEmail={enabled => changeConsent(enabled, true)} notice={message ? text(message) : ""} />;
   }
 
   return <main className="studio"><div className="studio-inner">{environment !== "production" && <p className="demo-label">{environment === "preview" ? w("隔離測試站 · 請僅使用假資料", "Isolated preview · Use sample data only") : w("本機測試 · 請僅使用假資料", "Local test · Use sample data only")}</p>}<div className="prototype-screen"><header className="proto-header"><h1>{calendar ? senderName ? w(`${senderName} 送給 ${calendar.recipientName} 的禮物`, `${senderName}'s gift for ${calendar.recipientName}`) : w(`給 ${calendar.recipientName} 的禮物`, `A gift for ${calendar.recipientName}`) : "DigiXmas"}</h1></header><div className="proto-content">

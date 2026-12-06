@@ -13,7 +13,7 @@ test('real reminder provider is disabled outside explicitly configured productio
   assert.throws(() => configuredReminderProvider({ ...fake, VERCEL_ENV: 'production' }));
 });
 
-test('sender confirmation is claimed once, and an unknown send is not retried', async t => {
+test('legacy sender confirmation is never sent', async t => {
   const db = new PGlite(); t.after(() => db.close());
   for (const file of ['001_init.sql','003_fix_gift_code_check.sql','009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
   const client = { query: async (text, values = []) => (await db.query(text, values)).rows };
@@ -23,12 +23,6 @@ test('sender confirmation is claimed once, and an unknown send is not retried', 
   const calls = [];
   const provider = async reminder => { calls.push(reminder); };
   const results = await Promise.all([dispatchReminder(client, code, 'sender_done', 0, new Date(), provider), dispatchReminder(client, code, 'sender_done', 0, new Date(), provider)]);
-  assert.equal(results.filter(result => result === 'sent').length, 1);
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].to, 'sender@example.test');
-  assert.equal(calls[0].idempotencyKey, `digixmas/${code}/sender_done/0`);
-  await db.query("UPDATE digixmas.reminder_outbox SET status='queued' WHERE gift_code=$1 AND kind='sender_done'", [code]);
-  assert.equal(await dispatchReminder(client, code, 'sender_done', 0, new Date(), async () => { throw new Error('simulated timeout'); }), 'unknown');
-  assert.equal(await dispatchReminder(client, code, 'sender_done', 0, new Date(), provider), 'missing');
-  assert.equal(calls.length, 1);
+  assert.deepEqual(results, ['missing', 'missing']);
+  assert.equal(calls.length, 0);
 });
