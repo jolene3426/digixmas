@@ -115,6 +115,7 @@ export default function ClaimLanding({ sender, token, accountEmail, busy, messag
   useEffect(() => {
     if (!open) return;
     if (!dialog.current?.open) dialog.current?.showModal();
+    dialog.current?.focus();
     const viewport = window.visualViewport;
     const element = stage.current;
     if (!viewport || !element) return;
@@ -140,7 +141,7 @@ export default function ClaimLanding({ sender, token, accountEmail, busy, messag
       <header>
         <div className="r01-title"><h1 ref={title}>
           {lang === "en" ? <><span>Special delivery</span><span>from {name}!</span></> :
-            <><span>醬醬！</span><span>{name} 給你一份聖誕驚喜</span></>}
+            <><span>醬醬！</span><span>{name}</span><span>給你一份聖誕驚喜！</span></>}
         </h1></div>
         <p>{w("是一個倒數日曆喲", "Looks like a Christmas countdown...")}</p>
       </header>

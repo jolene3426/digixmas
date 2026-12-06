@@ -120,7 +120,7 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
             const label = opened ? w("已開啟", "opened") : slot.content ? w("可開啟", "available") : w("未解鎖", "locked");
             return <button key={day} type="button" disabled={busy} onClick={() => choose(slot)}
               aria-label={w(`12月${day}日 ${label}`, `December ${day}, ${label}`)}
-              style={{left: `${(x + (opened ? dx : 0) - 133) / 834 * 100}%`, top: `${(y + (opened ? dy : 0) - 89) / 1189 * 100}%`,
+              style={{left: `${(x + width / 2 + (opened ? dx : 0) - 133) / 834 * 100}%`, top: `${(y + height / 2 + (opened ? dy : 0) - 89) / 1189 * 100}%`,
                 width: `${width / 834 * 100}%`, height: `${height / 1189 * 100}%`}}>
               {artFailed && day}
             </button>;

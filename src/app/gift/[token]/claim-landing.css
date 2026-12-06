@@ -36,6 +36,7 @@
   overflow-wrap: anywhere;
 }
 .r01-title h1 span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r01-claim:lang(zh) .r01-title { height: 96.6px; }
 .r01-claim:lang(zh) .r01-title h1 { font-family: Receiver Marker, sans-serif; }
 .studio.r01-content header p {
   min-height: 21px;
@@ -55,6 +56,7 @@
 .r01-claim:lang(zh) .r01-content button.v15-primary { font-family: Sender Huninn, sans-serif; }
 .r01-status { margin: 0; font-size: 13px; }
 body:has(.r01-claim) .studio-controls .control { border: 1px solid #63391f; }
+body:has(.gift-workshop.r01-claim):not(:has(:is(.s05-arrange, .s06-preview, .sender-share))) .studio-controls .control:not(.language-toggle) { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
 body:has(.r01-claim:lang(zh)) .studio-controls button:first-child,
 body:has(.r01-claim) .studio-controls button[aria-pressed=false] { background: #f8f6f1; color: #63391f; }
 body:has(.r01-claim) .studio-controls button:focus-visible { outline: 3px solid #ddb45b; outline-offset: 3px; }

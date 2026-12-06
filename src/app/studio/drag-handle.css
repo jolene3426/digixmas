@@ -1,0 +1,16 @@
+.gift-drag-preview {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 1000;
+  pointer-events: none;
+  filter: drop-shadow(2px 5px 5px rgb(99 57 31 / 28%));
+}
+.drag-handle.drag-active .v15-thumbnail { visibility: hidden; }
+.studio .s05-cell[data-drag-over] button.s05-gift { background: #f1e0d1; }
+.studio .s05-arrange .s05-cell[data-drag-over] button.s05-gift,
+.studio .s05-arrange .s05-cell button.s05-gift.drag-active { outline: none; }
+.studio .v15-trash[data-drag-over] {
+  background: #f1e0d1;
+  outline: 2px dashed #986044;
+  outline-offset: 2px;
+}
