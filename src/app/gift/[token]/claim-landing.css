@@ -36,6 +36,7 @@
   overflow-wrap: anywhere;
 }
 .r01-title h1 span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r01-claim:lang(zh) .r01-title { height: 96.6px; }
 .r01-claim:lang(zh) .r01-title h1 { font-family: Receiver Marker, sans-serif; }
 .studio.r01-content header p {
   min-height: 21px;

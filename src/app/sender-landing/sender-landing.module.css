@@ -331,6 +331,7 @@ html:has(.shell), body:has(.shell) {
 }
 
 .login::backdrop, .legal::backdrop { background: transparent; }
+.login:focus-visible { outline: none; }
 
 .loginPanel, .legalPanel {
   width: min(100%, var(--sender-modal-width));
