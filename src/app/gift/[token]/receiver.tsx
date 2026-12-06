@@ -32,7 +32,7 @@ const messages: Record<string, string> = {
   "請先填寫你的名字，再領取禮物。": "Enter your name before claiming the gift.", "這份禮物已綁定其他帳號，請使用原本的 Google 帳號登入。": "This gift is linked to another account. Sign in with the original Google account.",
   "無法領取這份禮物，請稍後再試。": "Could not claim this gift. Please try again later.", "寄件者不能領取自己送出的禮物，請切換到收件者的 Google 帳號。": "The sender cannot claim their own gift. Switch to the recipient’s Google account.",
   "無法領取這份禮物。": "Could not claim this gift.", "無法儲存進度，請再試一次。": "Could not save your progress. Please try again.", "無法讀取最新進度，請再試一次。": "Could not load the latest progress. Please try again.",
-  "無法儲存進度。": "Could not save your progress.", "無法產生分享圖片，請稍後再試。": "Could not create the share image. Please try again later.", "媒體暫時無法讀取，請稍後再試。": "Media is temporarily unavailable. Please try again later.", "還沒到開禮物的日期。": "It is not time to open this gift yet."
+  "無法儲存進度。": "Could not save your progress.", "無法產生分享圖片，請稍後再試。": "Could not create the share image. Please try again later.", "圖片已準備好，請再按一次分享。": "Your image is ready. Tap Share again.", "無法開啟分享選單，請再試一次。": "Could not open the share menu. Please try again.", "媒體暫時無法讀取，請稍後再試。": "Media is temporarily unavailable. Please try again later.", "還沒到開禮物的日期。": "It is not time to open this gift yet."
 };
 type Props = { sender?: string | null; token?: string; calendarId?: string; environment: DisplayEnvironment };
 export default function GiftReceiver(props: Props) {
@@ -50,6 +50,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   const [tree, setTree] = useState(false);
   const [sharePreview, setSharePreview] = useState(false);
   const giftRef = useRef<HTMLDivElement>(null);
+  const pendingShare = useRef<File | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
   const [shareImage, setShareImage] = useState("");
   const [shareBusy, setShareBusy] = useState(false);
@@ -205,28 +206,37 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   async function prepareShareImage() {
     const source = tree ? treeRef.current?.querySelector<HTMLElement>(".recipient-tree") : giftRef.current;
     if (!source || shareBusy) return;
-    setShareBusy(true);
+    setShareBusy(true); setMessage("");
     try {
+      if (!tree && pendingShare.current) {
+        await shareGiftFile(pendingShare.current);
+        return;
+      }
       for (const image of source.querySelectorAll("img")) {
-        if (!image.complete || !image.naturalWidth) throw new Error("image not ready");
+        if (!image.complete) await image.decode();
+        if (!image.naturalWidth) throw new Error("image not ready");
         if (image.currentSrc && !image.currentSrc.startsWith("data:")) {
           const response = await fetch(image.currentSrc, { mode: "cors" });
           if (!response.ok) throw new Error("image unavailable");
         }
       }
       await document.fonts.ready;
-      const artwork = await toCanvas(source, { pixelRatio: 2, cacheBust: false, style: tree ? { margin: "0" } : undefined, filter: node => !(node instanceof HTMLAudioElement) });
+      const artwork = await toCanvas(source, { pixelRatio: 2, cacheBust: false, style: { margin: "0" }, filter: node => !(node instanceof HTMLAudioElement) });
       const canvas = document.createElement("canvas");
-      canvas.width = tree ? 1080 : 900; canvas.height = tree ? 1920 : 1100;
+      canvas.width = 1080; canvas.height = 1920;
       const context = canvas.getContext("2d");
       if (!context || !artwork.width || !artwork.height) throw new Error("canvas unavailable");
       context.fillStyle = "#f8f6ef"; context.fillRect(0, 0, canvas.width, canvas.height);
       if (!tree) {
-        const scale = Math.min(690 / artwork.width, 930 / artwork.height);
+        const scale = Math.min(900 / artwork.width, 1450 / artwork.height);
         const width = artwork.width * scale, height = artwork.height * scale;
-        context.drawImage(artwork, (900 - width) / 2, (1100 - height) / 2, width, height);
-        setShareImage(canvas.toDataURL("image/jpeg", 0.92));
-        setSharePreview(true);
+        context.drawImage(artwork, (canvas.width - width) / 2, 110 + (1450 - height) / 2, width, height);
+        context.fillStyle = "#63391f"; context.textAlign = "center";
+        context.font = "bold 40px sans-serif";
+        context.fillText("https://digi-xmas.com", canvas.width / 2, 1810);
+        const data = canvas.toDataURL("image/jpeg", 0.92);
+        const bytes = Uint8Array.from(atob(data.split(",")[1]), character => character.charCodeAt(0));
+        await shareGiftFile(new File([bytes], "digixmas-gift.jpg", { type: "image/jpeg" }));
         return;
       }
       context.fillStyle = "#253f31"; context.textAlign = "center";
@@ -250,6 +260,32 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
     } catch {
       setMessage("無法產生分享圖片，請稍後再試。");
     } finally { setShareBusy(false); }
+  }
+
+  async function shareGiftFile(file: File) {
+    const data = { files: [file] };
+    if (!navigator.share || !navigator.canShare?.(data)) {
+      const link = document.createElement("a");
+      const url = URL.createObjectURL(file);
+      link.download = file.name; link.href = url; link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      pendingShare.current = null;
+      return;
+    }
+    try {
+      await navigator.share(data);
+      pendingShare.current = null;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") { pendingShare.current = null; return; }
+      if (error instanceof DOMException && error.name === "NotAllowedError") {
+        pendingShare.current = file;
+        setMessage("圖片已準備好，請再按一次分享。");
+        return;
+      }
+      pendingShare.current = null;
+      console.error("Gift image sharing failed:", error);
+      setMessage("無法開啟分享選單，請再試一次。");
+    }
   }
 
   function downloadShareImage() {
@@ -295,11 +331,10 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
     return <><ReceiverCalendar slots={calendar.slots} date={today} busy={busy} opening={opening}
       notice={message ? text(message) : ""} onOpen={item => selectDay(item, true)} onTree={goToTree} />
       {slot && gift && <GiftReveal key={slot.id} gift={gift} art={giftRef}
-        onClose={() => { setSharePreview(false); setSelected(null); }}
+        onClose={() => { pendingShare.current = null; setSharePreview(false); setSelected(null); }}
         onHang={() => { if (slot.progress.hangingAt) setTree(true); else goToTree(); }}
-        hung={Boolean(slot.progress.hangingAt)} onShare={() => void prepareShareImage()} shareBusy={shareBusy}
-        sharing={sharePreview} image={shareImage} onDownload={downloadShareImage}
-        onBack={() => setSharePreview(false)} notice={message ? text(message) : ""} />}
+        onShare={() => void prepareShareImage()} onArtworkChange={() => { pendingShare.current = null; }} shareBusy={shareBusy}
+        notice={message ? text(message) : ""} />}
     </>;
   }
 
