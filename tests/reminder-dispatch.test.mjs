@@ -48,10 +48,20 @@ test('dispatch rechecks consent and opening, prevents duplicates and keeps uncer
 
 test('mail adapter passes a stable idempotency key to a fake provider only', async () => {
   const requests = [];
-  const provider = createResendProvider({ apiKey: 'fake-only', from: 'sender@example.test', replyTo: 'reply@example.test', render: () => ({ subject: 'test', html: '<p>test</p>' }), request: async (url, options) => { requests.push({ url, options }); return Response.json({ id: 'fake-id' }); } });
+  const provider = createResendProvider({ apiKey: 'test-key', from: 'sender@example.test', replyTo: 'reply@example.test', render: () => ({ subject: 'test', html: '<p>test</p>', text: 'test', from: 'Alice 的聖誕禮物 <sender@example.test>', replyTo: 'reply@example.test' }), request: async (url, options) => { requests.push({ url, options }); return Response.json({ id: 'fake-id' }); } });
   await provider({ code: 'abcdefghijk2', kind: 'start', day: 1, to: 'recipient@example.test', idempotencyKey: 'local-key', consentAt: null });
   assert.equal(requests.length, 1);
   assert.equal(requests[0].options.headers['Idempotency-Key'], 'local-key');
-  assert.deepEqual(JSON.parse(requests[0].options.body).to, ['recipient@example.test']);
-  assert.equal(JSON.parse(requests[0].options.body).reply_to, 'reply@example.test');
+  const body = JSON.parse(requests[0].options.body);
+  assert.deepEqual(body.to, ['recipient@example.test']);
+  assert.equal(body.reply_to, 'reply@example.test');
+  assert.equal(body.from, 'Alice 的聖誕禮物 <sender@example.test>');
+  assert.equal(body.text, 'test');
+});
+
+test('adapter refuses copy without a plain-text part or a display name', async () => {
+  for (const copy of [{ subject: 'test', html: '<p>test</p>', from: 'X <a@b.test>', replyTo: 'r@b.test' }, { subject: 'test', html: '<p>test</p>', text: 'test', replyTo: 'r@b.test' }]) {
+    const provider = createResendProvider({ apiKey: 'test-key', from: 'sender@example.test', replyTo: 'reply@example.test', render: () => copy, request: async () => assert.fail('must not call Resend') });
+    await assert.rejects(() => provider({ code: 'abcdefghijk2', kind: 'start', day: 1, to: 'recipient@example.test', idempotencyKey: 'local-key', consentAt: null }), /Missing approved mail copy/);
+  }
 });
