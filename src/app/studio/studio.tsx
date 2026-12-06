@@ -10,7 +10,7 @@ import WorkshopDashboard, { type DashboardData } from "./workshop-dashboard";
 import ArrangeGifts from "./arrange-gifts";
 import SenderPreview from "./sender-preview";
 import { ShareCalendar, WrapConfirmation } from "./sender-share";
-import { closeAttempt, newAttempt, submitAttempt, type Attempt } from "./unified-submission";
+import { closeAttempt, newAttempt, submitAttempt, SubmissionError, type Attempt, type SubmissionErrorKind } from "./unified-submission";
 import { GiftEditor, emptyGift, type Gift, type Kind } from "./gifts";
 function shuffle<T>(items: T[]): T[] { const next = [...items]; for (let i = next.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [next[i], next[j]] = [next[j], next[i]]; } return next; }
 
@@ -38,7 +38,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   const [newKind, setNewKind] = useState<Kind>("letter");
   const [wrapOpen, setWrapOpen] = useState(false);
   const [wrapped, setWrapped] = useState(false);
-  const [wrapError, setWrapError] = useState<"incomplete" | "unconfirmed" | null>(null);
+  const [wrapError, setWrapError] = useState<"incomplete" | SubmissionErrorKind | null>(null);
   const [recipient, setRecipient] = useState("");
   const [view, setView] = useState<"calendar" | "tree">("calendar");
   const [url, setUrl] = useState(""); const [error, setError] = useState("");
@@ -137,24 +137,28 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
     if (!attempt.current) {
       if (!recipient.trim() || !ready) { setWrapError("incomplete"); return; }
       try { attempt.current = newAttempt(gifts, recipient); setAttemptActive(true); }
-      catch { setWrapError("incomplete"); return; }
+      catch (error) { console.error("Could not start gift submission:", error); setWrapError("other"); return; }
     }
     sendLock.current = true; setSending(true); setWrapError(null);
+    let link: string;
+    try { link = await submitAttempt(attempt.current); }
+    catch (error) {
+      console.error("Gift submission failed:", error);
+      setWrapError(error instanceof SubmissionError ? error.kind : "other");
+      sendLock.current = false; setSending(false); return;
+    }
+    setUrl(link);
+    attempt.current = null; setAttemptActive(false);
     try {
-      const link = await submitAttempt(attempt.current);
-      setUrl(link);
-      attempt.current = null;
-      setAttemptActive(false);
       if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         setWrapped(true);
         await new Promise(resolve => window.setTimeout(resolve, 900));
       }
-      setWrapped(false);
-      setWrapOpen(false);
-      setStep("share");
+    } catch (error) { console.error("Gift wrap animation failed:", error); }
+    finally {
+      setWrapped(false); setWrapOpen(false); setStep("share");
+      sendLock.current = false; setSending(false);
     }
-    catch { setWrapError("unconfirmed"); }
-    finally { sendLock.current = false; setSending(false); }
   }
   async function returnToEditing() {
     if (!attempt.current || sendLock.current) return;
@@ -165,7 +169,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
       if (result === "succeeded") { setUrl(await submitAttempt(attempt.current)); setStep("share"); }
       else setStep("order");
       attempt.current = null; setAttemptActive(false);
-    } catch { setError(w("送出狀態尚未確認，請稍後再試。", "The result is not confirmed. Please try again.")); }
+    } catch (error) { console.error("Could not close gift submission:", error); setError(error instanceof SubmissionError && error.kind === "login" ? w("登入已過期。請使用原帳號重新登入，並到工作台查看送出狀態。", "Your session has expired. Sign in with the same account and check your workshop.") : w("送出狀態尚未確認，請稍後再試。", "The result is not confirmed. Please try again.")); }
     finally { sendLock.current = false; setSending(false); }
   }
   function openInvite(event: FormEvent<HTMLFormElement>) {
@@ -236,7 +240,13 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
       onCancel={() => { if (!sending) { setWrapOpen(false); setWrapError(null); } }}
       onConfirm={() => void sendGifts()} sending={sending} wrapped={wrapped}
       error={wrapError === "incomplete" ? w("請完成七份禮物並填寫收件人名字。", "Complete all seven gifts and enter the recipient’s name.")
-        : wrapError === "unconfirmed" ? w("送出結果尚未確認。請重試，或在工作台查看送出狀態。", "The result is not confirmed. Retry or check your workshop.") : ""}
+        : wrapError === "login" ? w("登入已過期。請使用原帳號重新登入，並到工作台查看送出狀態。", "Your session has expired. Sign in with the same account and check your workshop.")
+        : wrapError === "media" ? w("照片或錄音還在處理中，請稍後再試。", "Your photo or recording is still processing. Please try again shortly.")
+        : wrapError === "closed" ? w("這次送出已結束，請返回修改後重新送出。", "This attempt has been closed. Please return to editing and send again.")
+        : wrapError === "missing-media" ? w("找不到照片或錄音，請結束這次送出後重新選擇。", "We couldn’t find your photo or recording. Close this attempt and select it again.")
+        : wrapError === "connection" ? w("連線暫時不穩，送出結果尚未確認。請稍後重試，或到工作台查看狀態。", "The connection is unavailable and the result is not yet confirmed. Please retry or check your workshop.")
+        : wrapError === "unconfirmed" ? w("送出結果尚未確認。請稍後重試，或到工作台查看狀態。", "The result is not yet confirmed. Please retry or check your workshop.")
+        : wrapError === "other" ? w("暫時無法完成送出。請稍後重試，或到工作台查看狀態。", "We couldn’t complete the request. Please retry or check your workshop.") : ""}
     />}
     {trinketOpen && <GiftDialog title={w("選個小東西", "Pick a trinket")} variant="trinket-menu"
       onClose={() => setTrinketOpen(false)}>
