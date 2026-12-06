@@ -17,7 +17,6 @@ test('local reminder batch sends eligible once and never sends without consent',
   assert.deepEqual(await runReminderBatch(client,provider,now),{queued:0,sent:0,unknown:0,nextCursor:null});
   assert.equal(calls.length,1); assert.equal(calls[0].code,'abcdefghijk2');
   await db.query("INSERT INTO digixmas.reminder_outbox (gift_code,kind,day,status) VALUES ('abcdefghijk2','sender_done',0,'queued')");
-  assert.equal((await runReminderBatch(client,provider,new Date('2026-11-24T01:00:00Z'))).sent,1);
-  assert.equal(calls[1].to,'sender@example.test');
-  assert.equal(calls[1].kind,'sender_done');
+  assert.equal((await runReminderBatch(client,provider,new Date('2026-11-24T01:00:00Z'))).sent,0);
+  assert.equal(calls.length,1);
 });

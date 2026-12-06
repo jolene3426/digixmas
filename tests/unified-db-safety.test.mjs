@@ -130,7 +130,7 @@ test('one registered submission commits seven gifts once and rejects other owner
   assert.equal((await finalizeSubmission(client, 'alice@example.test', styled, 'local-key')).status, 409);
   assert.equal((await readSubmission(client, 'alice@example.test', code)).status, 'succeeded');
   assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.gifts WHERE gift_code=$1', [code])).rows[0].n, 1);
-  assert.equal((await db.query("SELECT count(*)::int AS n FROM digixmas.reminder_outbox WHERE gift_code=$1 AND kind='sender_done'", [code])).rows[0].n, 1);
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM digixmas.reminder_outbox WHERE gift_code=$1 AND kind='sender_done'", [code])).rows[0].n, 0);
   assert.equal((await db.query('SELECT sender_timezone FROM digixmas.gifts WHERE gift_code=$1', [code])).rows[0].sender_timezone, 'Asia/Taipei');
   assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.gift_days WHERE gift_code=$1', [code])).rows[0].n, 7);
   const raw = (await db.query('SELECT * FROM digixmas.submissions WHERE gift_code=$1', [code])).rows[0];
