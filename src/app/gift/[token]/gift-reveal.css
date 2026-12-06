@@ -1,0 +1,12 @@
+.r06-shell.studio { min-height: 0; padding: 0; }
+.r06-shell:lang(zh) dialog.v15-dialog { font-family: "Workshop Huninn", sans-serif; }
+.r06-shell:lang(zh) dialog.v15-dialog h2 { font: 400 28px/1.15 "Receiver Marker", sans-serif; }
+.r06-actions { display: grid; justify-items: center; gap: 8px; }
+.studio .v15-receiver-reveal .r06-actions button { width: min(100%, 188px); min-height: 44px; margin: 0; font-size: 15px; }
+.studio .v15-receiver-reveal button.r06-secondary { border: 1px solid #a12f2b; background: transparent; color: #a12f2b; }
+.studio .v15-receiver-reveal button.r06-back { background: transparent; color: #63391f; }
+.r06-art, .r06-share-art { width: min(100%, 225px); margin: 12px auto 16px; }
+.r06-share-art { display: block; max-height: 45dvh; object-fit: contain; }
+.r06-art img { display: block; max-height: 40dvh; width: 100%; object-fit: contain; }
+.studio .r06-art button.r06-interactive { position: relative; padding: 0; margin: 0; border-radius: 0; background: transparent; }
+.r06-art .letter-paper { margin: 0; }

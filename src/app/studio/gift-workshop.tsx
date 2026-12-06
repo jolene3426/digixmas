@@ -18,18 +18,43 @@ const decor = [
   [7, 33, 579, 83.6790254237288, .80, 0],
 ];
 
-function thumbnailTransform(gift: Gift, index: number) {
+export function giftArtworkHull(gift: Gift) {
   const pos = `0${(gift.paper ?? gift.frame ?? 0) + 1}`;
   const file = gift.type === "photo" ? `polaroid-${pos}.png` :
     gift.type === "letter" ? `letter-${pos}.png` :
       gift.type === "bear" ? "teddybear.png" : gift.type === "snow" ? "snow-globe.png" :
         `cookie-${gift.dough === "巧克力豆" ? "chocolate" : "gingerbread"}-04.png`;
-  const points = (artworkHulls as Record<string, number[][]>)[file];
+  return (artworkHulls as Record<string, number[][]>)[file];
+}
+
+export function thumbnailTransform(gift: Gift, index: number, arrange = false) {
+  const points = giftArtworkHull(gift);
   if (!points) return undefined;
   const tilt = index % 2 === 0 ? -14.25 : 14.25;
+  if (arrange) return fitVisibleArtwork(points, tilt, .88, .88);
   // Keep V15's optical emphasis for paper gifts, including the Polaroid.
   const targetHeight = 1.2 * .96 * (gift.type === "letter" || gift.type === "photo" ? 1.12 : 1);
   return fitVisibleArtwork(points, tilt, targetHeight, 1.1 / .88);
+}
+
+export function WorkshopBackdrop({ arrange = false, decorations = true }: { arrange?: boolean; decorations?: boolean }) {
+  return <>
+    <div className="v15-frame" aria-hidden="true"><i /><i /><i /><i /></div>
+    {decorations && <div className="v15-decor" aria-hidden="true">
+      {decor.map(([id, workshopX, workshopY, width, scale, rotation]) => {
+        const x = arrange && id === 4 ? 30 : workshopX;
+        const y = arrange ? id === 4 ? 108 : id === 3 ? workshopY + 24 : workshopY : workshopY;
+        const left = x < 196.5;
+        const top = y < 426;
+        return <img key={id} src={`/v14/workshop/${id}.png`} alt="" style={{
+          [left ? "left" : "right"]: `calc(${left ? x : 393 - x} * var(--v15-unit))`,
+          [top ? "top" : "bottom"]: `calc(${top ? y : 852 - y} * var(--v15-unit))`,
+          width: `calc(${width} * var(--v15-unit))`,
+          transform: `translate(${left ? -50 : 50}%, ${top ? -50 : 50}%) rotate(${rotation}deg) scale(${scale})`,
+        }} />;
+      })}
+    </div>}
+  </>;
 }
 
 export default function GiftWorkshop({ gifts, selected, error, onBack, onSelect, onDelete, onPhoto, onLetter, onTrinket, onNext }: {
@@ -40,19 +65,7 @@ export default function GiftWorkshop({ gifts, selected, error, onBack, onSelect,
   const { lang, w } = useWords();
   const names = lang === "zh" ? labels : { letter:"Letter", photo:"Photo", bear:"Teddy Bear", snow:"Snow Globe", ginger:"Gingerbread" };
   return <section className="gift-workshop">
-    <div className="v15-frame" aria-hidden="true"><i /><i /><i /><i /></div>
-    <div className="v15-decor" aria-hidden="true">
-      {decor.map(([id, x, y, width, scale, rotation]) => {
-        const left = x < 196.5;
-        const top = y < 426;
-        return <img key={id} src={`/v14/workshop/${id}.png`} alt="" style={{
-          [left ? "left" : "right"]: `calc(${left ? x : 393 - x} * var(--v15-unit))`,
-          [top ? "top" : "bottom"]: `calc(${top ? y : 852 - y} * var(--v15-unit))`,
-          width: `calc(${width} * var(--v15-unit))`,
-          transform: `translate(${left ? -50 : 50}%, ${top ? -50 : 50}%) rotate(${rotation}deg) scale(${scale})`,
-        }} />;
-      })}
-    </div>
+    <WorkshopBackdrop />
     <div className="v15-scroll">
       <button type="button" className="v15-back" onClick={onBack} aria-label={w("返回工作台", "Back to workshop")}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5L8 12L15 19" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"/></svg>
@@ -70,7 +83,7 @@ export default function GiftWorkshop({ gifts, selected, error, onBack, onSelect,
                 const i = rowIndex * 3 + columnIndex;
                 const label = w(`第 ${i + 1} 份禮物`, `Gift ${i + 1}`);
                 return gift
-                  ? <DragHandle key={i} className="v15-slot" followPointer label={`${label} · ${names[gift.type]}`}
+                  ? <DragHandle dropKind="trash" key={i} className="v15-slot" label={`${label} · ${names[gift.type]}`}
                       onActivate={() => onSelect(i)} onDrop={target => { if (target === "trash") onDelete(i); }}>
                       <span className="v15-thumbnail" aria-hidden="true" style={{ transform: thumbnailTransform(gift, i) }}>
                         <GiftArt gift={gift} hideAudio thumbnail />

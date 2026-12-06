@@ -4,6 +4,11 @@ import type { Gift } from "./gifts";
 type Media = { id: string; kind: "photo" | "audio"; blob: Blob; sha256: string; uploaded: boolean };
 type Submission = { idempotencyKey: string; timezone: string; recipientName: string; gifts: Array<{ id: number; date: string; content: Record<string, unknown> }> };
 export type Attempt = { code: string; recipient: string; timezone: string; gifts: Gift[]; media: Map<number, Media>; payload: Submission | null };
+export type SubmissionErrorKind = "connection" | "login" | "media" | "closed" | "missing-media" | "unconfirmed" | "other";
+export class SubmissionError extends Error {
+  kind: SubmissionErrorKind;
+  constructor(kind: SubmissionErrorKind, message: string, options?: ErrorOptions) { super(message, options); this.kind = kind; }
+}
 
 const alphabet = "abcdefghijkmnpqrstuvwxyz23456789";
 export function newAttempt(gifts: (Gift | null)[], recipient: string): Attempt {
@@ -13,16 +18,21 @@ export function newAttempt(gifts: (Gift | null)[], recipient: string): Attempt {
 }
 
 async function request(path: string, method = "GET", body?: unknown) {
-  const response = await fetch(path, body === undefined ? { method } : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  let response: Response;
+  try { response = await fetch(path, body === undefined ? { method } : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
+  catch (error) { throw new SubmissionError("connection", "Request failed", { cause: error }); }
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(response.status === 401 ? "登入已過期，請使用原帳號登入並在工作台查看送出狀態。" : "結果尚未確認，請重試或返回工作台查看狀態。");
+  if (!response.ok) {
+    const kind = response.status === 401 ? "login" : result.error === "media-not-ready" ? "media" : ["submission-closed", "submission-expired"].includes(result.error) ? "closed" : response.status >= 500 ? "connection" : "other";
+    throw new SubmissionError(kind, `Request failed: ${response.status} ${result.error ?? ""}`);
+  }
   return result;
 }
 
 async function mediaFor(attempt: Attempt, index: number, data: string | undefined, kind: "photo" | "audio", uploadFile: typeof upload): Promise<string> {
   let entry = attempt.media.get(index);
   if (!entry) {
-    if (!data?.startsWith("data:")) throw new Error("找不到照片或錄音，請關閉這次送出後重新選擇。");
+    if (!data?.startsWith("data:")) throw new SubmissionError("missing-media", "Missing photo or recording");
     const blob = await (await fetch(data)).blob();
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()));
     entry = { id: crypto.randomUUID().replaceAll("-", ""), kind, blob, sha256: Array.from(digest, n => n.toString(16).padStart(2, "0")).join(""), uploaded: false };
@@ -34,7 +44,7 @@ async function mediaFor(attempt: Attempt, index: number, data: string | undefine
     if (status?.status !== "ready") {
       await uploadFile(`digixmas/${attempt.code}/${entry.id}`, entry.blob, { access: "private", handleUploadUrl: "/api/gift/media/upload", clientPayload: JSON.stringify({ code: attempt.code, id: entry.id, kind: entry.kind, contentType: entry.blob.type, sha256: entry.sha256 }) });
       const checked = await request(query);
-      if (checked.status !== "ready") throw new Error("媒體仍在處理，請稍後重試。 ");
+      if (checked.status !== "ready") throw new SubmissionError("media", "Media is not ready");
     }
     entry.uploaded = true;
   }
@@ -43,8 +53,9 @@ async function mediaFor(attempt: Attempt, index: number, data: string | undefine
 
 export async function submitAttempt(attempt: Attempt, uploadFile: typeof upload = upload): Promise<string> {
   const registered = await request("/api/gift/submissions", "POST", { idempotencyKey: attempt.code });
-  if (registered.status === "succeeded" && !attempt.payload) throw new Error("結果尚未確認，請在工作台查看送出狀態。");
-  if (registered.status === "failed") throw new Error("這次送出已關閉，請返回修改後重新送出。");
+  if (registered.status === "succeeded" && registered.calendarId === attempt.code) return shareLink(attempt.code);
+  if (registered.status === "succeeded") throw new SubmissionError("unconfirmed", "Invalid submission status response");
+  if (registered.status === "failed") throw new SubmissionError("closed", "Submission is closed");
   if (!attempt.payload) {
     const gifts: Submission["gifts"] = [];
     for (const [index, gift] of attempt.gifts.entries()) {
@@ -57,10 +68,26 @@ export async function submitAttempt(attempt: Attempt, uploadFile: typeof upload 
     }
     attempt.payload = { idempotencyKey: attempt.code, timezone: attempt.timezone, recipientName: attempt.recipient, gifts };
   }
-  const result = await request("/api/gift/finalize", "POST", attempt.payload);
-  if (!result.shareUrl || result.calendarId !== attempt.code) throw new Error("結果尚未確認，請在工作台查看送出狀態。");
-  return result.shareUrl;
+  try {
+    const result = await request("/api/gift/finalize", "POST", attempt.payload);
+    if (!result.shareUrl || result.calendarId !== attempt.code) throw new SubmissionError("unconfirmed", "Invalid finalize response");
+    return result.shareUrl;
+  } catch (error) {
+    if (!(error instanceof SubmissionError) || !["connection", "unconfirmed"].includes(error.kind)) throw error;
+    console.error("Gift submission could not be confirmed:", error);
+    try {
+      const status = await request(`/api/gift/submissions/${encodeURIComponent(attempt.code)}`);
+      if (status.status === "succeeded" && status.calendarId === attempt.code) return shareLink(attempt.code);
+      if (status.status === "failed") throw new SubmissionError("closed", "Submission is closed", { cause: error });
+    } catch (statusError) {
+      if (statusError instanceof SubmissionError && (statusError.kind === "login" || statusError.kind === "closed")) throw statusError;
+      console.error("Gift submission status check failed:", statusError);
+    }
+    throw new SubmissionError("unconfirmed", "Submission result is not confirmed", { cause: error });
+  }
 }
+
+function shareLink(code: string): string { return new URL(`/gift/${encodeURIComponent(code)}`, window.location.origin).toString(); }
 
 export async function closeAttempt(attempt: Attempt): Promise<"failed" | "succeeded"> {
   const result = await request(`/api/gift/submissions/${encodeURIComponent(attempt.code)}`, "PATCH", { action: "close" });
