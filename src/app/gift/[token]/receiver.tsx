@@ -8,15 +8,14 @@ import type { ReceiverView } from "@/storage/types";
 import type { DisplayEnvironment } from "@/lib/display-environment";
 import type { Gift } from "../../studio/gifts";
 import { Controls, useWords } from "../../studio/controls";
-import CalendarReminder from "../../demo-gift/[id]/calendar-reminder";
-import { remainingReminderDays } from "@/lib/calendar-reminder";
 import EarlyArrival from "./early-arrival";
 import { daysUntilFirstGift } from "@/lib/early-arrival";
 import ClaimLanding from "./claim-landing";
 import ReceiverCalendar from "./receiver-calendar";
 import { receiverDate } from "./calendar-state";
 import ReceiverTree from "./receiver-tree";
-import InteractiveGift from "./interactive-gift";
+import GiftReveal from "./gift-reveal";
+import "./interactive-gift.css";
 import { recipientCalendar, type UnifiedRecipient } from "./unified-recipient";
 
 const messages: Record<string, string> = {
@@ -33,7 +32,7 @@ const messages: Record<string, string> = {
   "請先填寫你的名字，再領取禮物。": "Enter your name before claiming the gift.", "這份禮物已綁定其他帳號，請使用原本的 Google 帳號登入。": "This gift is linked to another account. Sign in with the original Google account.",
   "無法領取這份禮物，請稍後再試。": "Could not claim this gift. Please try again later.", "寄件者不能領取自己送出的禮物，請切換到收件者的 Google 帳號。": "The sender cannot claim their own gift. Switch to the recipient’s Google account.",
   "無法領取這份禮物。": "Could not claim this gift.", "無法儲存進度，請再試一次。": "Could not save your progress. Please try again.", "無法讀取最新進度，請再試一次。": "Could not load the latest progress. Please try again.",
-  "無法儲存進度。": "Could not save your progress.", "無法產生分享圖片，請稍後再試。": "Could not create the share image. Please try again later.", "媒體暫時無法讀取，請稍後再試。": "Media is temporarily unavailable. Please try again later.", "還沒到開禮物的日期。": "It is not time to open this gift yet."
+  "無法儲存進度。": "Could not save your progress.", "無法產生分享圖片，請稍後再試。": "Could not create the share image. Please try again later.", "圖片已準備好，請再按一次分享。": "Your image is ready. Tap Share again.", "無法開啟分享選單，請再試一次。": "Could not open the share menu. Please try again.", "媒體暫時無法讀取，請稍後再試。": "Media is temporarily unavailable. Please try again later.", "還沒到開禮物的日期。": "It is not time to open this gift yet."
 };
 type Props = { sender?: string | null; token?: string; calendarId?: string; environment: DisplayEnvironment };
 export default function GiftReceiver(props: Props) {
@@ -51,6 +50,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   const [tree, setTree] = useState(false);
   const [sharePreview, setSharePreview] = useState(false);
   const giftRef = useRef<HTMLDivElement>(null);
+  const pendingShare = useRef<File | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
   const [shareImage, setShareImage] = useState("");
   const [shareBusy, setShareBusy] = useState(false);
@@ -197,8 +197,8 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
     const rect = source.getBoundingClientRect();
     const clone = source.cloneNode(true) as HTMLElement;
     Object.assign(clone.style, { position: "fixed", left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`, zIndex: "1000", pointerEvents: "none", margin: "0" });
-    document.body.append(clone); source.style.visibility = "hidden";
-    const animation = clone.animate([{ transform: "translate(0,0) scale(1)" }, { transform: `translate(${window.innerWidth / 2 - (rect.left + rect.width / 2)}px,${window.innerHeight * 5 / 6 - (rect.top + rect.height / 2)}px) scale(.22)` }], { duration: 650, easing: "ease-in-out" });
+    (source.closest("dialog") ?? document.body).append(clone); source.style.visibility = "hidden";
+    const animation = clone.animate([{ transform: "translate(0,0) scale(1)" }, { transform: `translate(${window.innerWidth / 2 - (rect.left + rect.width / 2)}px,${window.innerHeight * 5 / 6 - (rect.top + rect.height / 2)}px) scale(.22)` }], { duration: 450, easing: "ease-in-out" });
     animation.onfinish = () => { clone.remove(); source.style.visibility = ""; setTree(true); };
     animation.oncancel = () => { clone.remove(); source.style.visibility = ""; };
   }
@@ -206,22 +206,39 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   async function prepareShareImage() {
     const source = tree ? treeRef.current?.querySelector<HTMLElement>(".recipient-tree") : giftRef.current;
     if (!source || shareBusy) return;
-    setShareBusy(true);
+    setShareBusy(true); setMessage("");
     try {
+      if (!tree && pendingShare.current) {
+        await shareGiftFile(pendingShare.current);
+        return;
+      }
       for (const image of source.querySelectorAll("img")) {
-        if (!image.complete || !image.naturalWidth) throw new Error("image not ready");
+        if (!image.complete) await image.decode();
+        if (!image.naturalWidth) throw new Error("image not ready");
         if (image.currentSrc && !image.currentSrc.startsWith("data:")) {
           const response = await fetch(image.currentSrc, { mode: "cors" });
           if (!response.ok) throw new Error("image unavailable");
         }
       }
       await document.fonts.ready;
-      const artwork = await toCanvas(source, { pixelRatio: 2, cacheBust: false, style: tree ? { margin: "0" } : undefined, filter: node => !(node instanceof HTMLAudioElement) });
+      const artwork = await toCanvas(source, { pixelRatio: 2, cacheBust: false, style: { margin: "0" }, filter: node => !(node instanceof HTMLAudioElement) });
       const canvas = document.createElement("canvas");
       canvas.width = 1080; canvas.height = 1920;
       const context = canvas.getContext("2d");
       if (!context || !artwork.width || !artwork.height) throw new Error("canvas unavailable");
       context.fillStyle = "#f8f6ef"; context.fillRect(0, 0, canvas.width, canvas.height);
+      if (!tree) {
+        const scale = Math.min(900 / artwork.width, 1450 / artwork.height);
+        const width = artwork.width * scale, height = artwork.height * scale;
+        context.drawImage(artwork, (canvas.width - width) / 2, 110 + (1450 - height) / 2, width, height);
+        context.fillStyle = "#63391f"; context.textAlign = "center";
+        context.font = "bold 40px sans-serif";
+        context.fillText("https://digi-xmas.com", canvas.width / 2, 1810);
+        const data = canvas.toDataURL("image/jpeg", 0.92);
+        const bytes = Uint8Array.from(atob(data.split(",")[1]), character => character.charCodeAt(0));
+        await shareGiftFile(new File([bytes], "digixmas-gift.jpg", { type: "image/jpeg" }));
+        return;
+      }
       context.fillStyle = "#253f31"; context.textAlign = "center";
       context.font = "bold 60px sans-serif";
       context.fillText(tree ? w("我的聖誕樹", "My Christmas tree") : w(`我的倒數禮物 Day ${slot?.id ?? ""}`, `My Advent Gift · Day ${slot?.id ?? ""}`), 540, 155);
@@ -245,10 +262,36 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
     } finally { setShareBusy(false); }
   }
 
+  async function shareGiftFile(file: File) {
+    const data = { files: [file] };
+    if (!navigator.share || !navigator.canShare?.(data)) {
+      const link = document.createElement("a");
+      const url = URL.createObjectURL(file);
+      link.download = file.name; link.href = url; link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      pendingShare.current = null;
+      return;
+    }
+    try {
+      await navigator.share(data);
+      pendingShare.current = null;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") { pendingShare.current = null; return; }
+      if (error instanceof DOMException && error.name === "NotAllowedError") {
+        pendingShare.current = file;
+        setMessage("圖片已準備好，請再按一次分享。");
+        return;
+      }
+      pendingShare.current = null;
+      console.error("Gift image sharing failed:", error);
+      setMessage("無法開啟分享選單，請再試一次。");
+    }
+  }
+
   function downloadShareImage() {
     if (!shareImage) return;
     const link = document.createElement("a");
-    link.download = "digixmas-share.png"; link.href = shareImage; link.click();
+    link.download = tree ? "digixmas-share.png" : "digixmas-gift.jpg"; link.href = shareImage; link.click();
   }
 
   // Every day switch starts from a clean notice; only a locked day sets a new one.
@@ -260,7 +303,6 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   }
 
   const slot = calendar?.slots.find(item => item.id === selected);
-  const firstOpenedAt = calendar?.slots.map(item => item.progress.openedAt).filter((date): date is string => !!date).sort()[0] ?? null;
   const content = slot?.content;
   const needsMedia = !!(content?.image || content?.audio);
   useEffect(() => {
@@ -285,9 +327,15 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
       onEmail={changeConsent} notice={message ? text(message) : ""} />;
   }
   const today = calendar ? receiverDate(calendar.timezone, previewTestDate ? new Date(previewTestDate) : new Date()) : "";
-  if (calendar && !slot && !tree && today >= "2026-12-19") {
-    return <ReceiverCalendar slots={calendar.slots} date={today} busy={busy} opening={opening}
-      notice={message ? text(message) : ""} onOpen={item => selectDay(item, true)} onTree={goToTree} />;
+  if (calendar && !tree && today >= "2026-12-19") {
+    return <><ReceiverCalendar slots={calendar.slots} date={today} busy={busy} opening={opening}
+      notice={message ? text(message) : ""} onOpen={item => selectDay(item, true)} onTree={goToTree} />
+      {slot && gift && <GiftReveal key={slot.id} gift={gift} art={giftRef}
+        onClose={() => { pendingShare.current = null; setSharePreview(false); setSelected(null); }}
+        onHang={() => { if (slot.progress.hangingAt) setTree(true); else goToTree(); }}
+        onShare={() => void prepareShareImage()} onArtworkChange={() => { pendingShare.current = null; }} shareBusy={shareBusy}
+        notice={message ? text(message) : ""} />}
+    </>;
   }
 
   return <main className="studio"><div className="studio-inner">{environment !== "production" && <p className="demo-label">{environment === "preview" ? w("隔離測試站 · 請僅使用假資料", "Isolated preview · Use sample data only") : w("本機測試 · 請僅使用假資料", "Local test · Use sample data only")}</p>}<div className="prototype-screen"><header className="proto-header"><h1>{calendar ? senderName ? w(`${senderName} 送給 ${calendar.recipientName} 的禮物`, `${senderName}'s gift for ${calendar.recipientName}`) : w(`給 ${calendar.recipientName} 的禮物`, `A gift for ${calendar.recipientName}`) : "DigiXmas"}</h1></header><div className="proto-content">
@@ -300,7 +348,6 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
     {needsName && <div><label htmlFor="receiver-name">{w("你的名字", "Your name")}</label><input id="receiver-name" maxLength={80} value={nameInput} onChange={event=>setNameInput(event.target.value)}/><button onClick={() => void saveName()}>{w("儲存名字並繼續", "Save name and continue")}</button></div>}
     {switchAccount && <button onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換 Google 帳號", "Switch Google account")}</button>}
     {senderPreview && <><button onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換到收件者帳號領取", "Switch to recipient account")}</button><a href="/studio">{w("返回工作台", "Back to workshop")}</a></>}
-    {slot && gift && !tree && <><h2>{w(`${slot.date} 的禮物`, `Gift for ${slot.date}`)}</h2>{slot.label && <p>{slot.label}</p>}{content?.title && <h3>{content.title}</h3>}<div ref={giftRef}><InteractiveGift key={slot.id} gift={gift}/></div><button className="secondary" disabled={shareBusy} onClick={() => void prepareShareImage()}>{w("分享", "Share")}</button><button onClick={goToTree}>{w("前往聖誕樹", "Go to the tree")}</button>{firstOpenedAt && remainingReminderDays(new Date(firstOpenedAt), zone()).length > 0 && <CalendarReminder calendarId={calendar?.id} openedAt={firstOpenedAt}/>}<button className="secondary" onClick={() => setSelected(null)}>{w("返回日曆", "Back to calendar")}</button></>}
     {calendar && tree && <div ref={treeRef}><ReceiverTree calendar={calendar} selected={slot?.id ?? null} busy={busy || shareBusy} onHang={() => { if (slot) void progress(slot.id, "hanging"); }} onBack={() => { setTree(false); setSelected(null); }} onShare={() => void prepareShareImage()}/></div>}
     {sharePreview && <div className="overlay"><section className="dialog" role="dialog" aria-modal="true" aria-labelledby="share-title"><h2 id="share-title">{w("分享你的喜悅", "Share your joy")}</h2><p>{tree ? w(`🎄 已掛上 ${calendar?.slots.filter(item => item.progress.hangingAt).length ?? 0} / 7 份禮物`, `🎄 ${calendar?.slots.filter(item => item.progress.hangingAt).length ?? 0} / 7 gifts on the tree`) : w(`🎁 ${slot?.date ?? ""} 的禮物`, `🎁 Gift for ${slot?.date ?? ""}`)}</p><img src={shareImage} alt={w("分享圖片預覽", "Share image preview")} style={{display:"block",width:"100%",maxWidth:360,margin:"12px auto"}}/><p>{w("分享圖片會顯示上方的禮物或聖誕樹畫面，請確認後再分享。", "The image shows the gift or tree above. Review it before sharing.")}</p><button onClick={downloadShareImage}>{w("下載分享圖", "Download share image")}</button><button className="secondary" onClick={() => setSharePreview(false)}>{w("關閉", "Close")}</button></section></div>}
   </div></div></div></main>;
