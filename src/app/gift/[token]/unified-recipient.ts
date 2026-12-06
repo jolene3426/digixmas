@@ -9,6 +9,7 @@ export type UnifiedRecipient = {
   action: "preview" | "bound" | "enter";
   recipientName: string;
   senderName?: string | null;
+  calendarUrl?: string | null;
   previewTestDate?: string | null;
   days: UnifiedDay[];
   settings: { email_consent: boolean } | null;

@@ -3,12 +3,15 @@ import { isDbConfigured } from "@/lib/db";
 import { getGift, getDays, getContents } from "@/lib/gift-store";
 import { resolveLogin } from "@/lib/access";
 import { getProgress, isValidTimeZone } from "@/lib/progress";
-import { getSettings, saveSettings } from "@/lib/recipient-settings";
+import { earlyConfirmationLanguage, getSettings, saveSettings } from "@/lib/recipient-settings";
 import { recipientDays } from "@/lib/recipient-view";
 import { giftNow } from "@/lib/preview-clock";
 import { getProfile } from "@/lib/account-store";
 import { sql } from "@/lib/db";
 import type { SubmissionDatabase } from "@/lib/submission-store";
+import { configuredReminderProvider } from "@/lib/reminder-provider-config";
+import { dispatchReminder } from "@/lib/reminder-dispatch";
+import { giftUrl } from "@/lib/gift-url";
 
 /** 收件人進入禮物頁：決定 preview / bound / enter / blocked，並回傳可見內容。 */
 export async function POST(request: Request) {
@@ -44,6 +47,7 @@ export async function POST(request: Request) {
     action: result.action,
     recipientName: result.gift.recipient_name,
     senderName,
+    calendarUrl: giftUrl(result.gift.gift_code, process.env.APP_ORIGIN, process.env.NODE_ENV),
     previewTestDate: process.env.VERCEL_ENV === 'preview' && code === process.env.DIGIXMAS_PREVIEW_CLOCK_GIFT && process.env.DIGIXMAS_PREVIEW_CLOCK_TIME ? now.toISOString() : null,
     days: recipientDays(days, contents, progress, now, timezone, preview),
     settings: preview ? null : settings,
@@ -60,11 +64,20 @@ export async function PATCH(request: Request) {
   const gift = await getGift(body?.giftCode ?? "");
   if (!gift) return Response.json({ error: "找不到這份禮物。" }, { status: 404 });
   if (gift.recipient_email !== session.user.email) return Response.json({ error: "只有收件人可以修改設定。" }, { status: 403 });
+  if (body?.confirmationLanguage !== undefined && !['zh', 'en'].includes(body.confirmationLanguage)) return Response.json({ error: 'invalid-language' }, { status: 400 });
+  const confirmationLanguage = earlyConfirmationLanguage(body?.emailConsent, body?.confirmationLanguage, body?.timezone, new Date());
 
   const settings = await saveSettings(gift.gift_code, {
     name: typeof body.name === "string" ? body.name.slice(0, 40) : undefined,
     timezone: typeof body.timezone === "string" ? body.timezone.slice(0, 64) : undefined,
     emailConsent: typeof body.emailConsent === "boolean" ? body.emailConsent : undefined,
+    confirmationLanguage,
   });
+  if (confirmationLanguage && settings?.email_consent) {
+    try {
+      const provider = configuredReminderProvider(process.env);
+      if (provider) await dispatchReminder(sql() as unknown as SubmissionDatabase, gift.gift_code, 'recipient_confirm', 0, new Date(), provider);
+    } catch { console.error('recipient-confirm-dispatch-failed'); }
+  }
   return Response.json({ settings });
 }

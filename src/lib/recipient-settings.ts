@@ -1,5 +1,12 @@
 import { sql } from "./db";
 import { isGiftCode } from "./gift-code";
+import { isValidTimeZone } from './progress';
+
+export function earlyConfirmationLanguage(consent: unknown, language: unknown, timezone: unknown, now: Date): 'zh' | 'en' | undefined {
+  if (consent !== true || (language !== 'zh' && language !== 'en') || typeof timezone !== 'string' || !isValidTimeZone(timezone) || !Number.isFinite(now.getTime())) return undefined;
+  const date = new Intl.DateTimeFormat('en-CA', {timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit'}).format(now);
+  return date < '2026-12-19' ? language : undefined;
+}
 
 export type Settings = {
   timezone: string | null;
@@ -16,15 +23,15 @@ export async function getSettings(code: string): Promise<Settings | null> {
 }
 
 /** 收件人第一次填名字＋同意收信；時區由瀏覽器帶入。同意與取消都記時間。 */
-export async function saveSettings(code: string, input: { name?: string; timezone?: string; emailConsent?: boolean }): Promise<Settings | null> {
+export async function saveSettings(code: string, input: { name?: string; timezone?: string; emailConsent?: boolean; confirmationLanguage?: 'zh' | 'en' }): Promise<Settings | null> {
   return saveSettingsWithQuery(sql().query, code, input);
 }
 
-export async function saveSettingsWithQuery(query: (text: string, values?: unknown[]) => Promise<Record<string, unknown>[]>, code: string, input: { name?: string; timezone?: string; emailConsent?: boolean }): Promise<Settings | null> {
+export async function saveSettingsWithQuery(query: (text: string, values?: unknown[]) => Promise<Record<string, unknown>[]>, code: string, input: { name?: string; timezone?: string; emailConsent?: boolean; confirmationLanguage?: 'zh' | 'en' }): Promise<Settings | null> {
   if (!isGiftCode(code)) return null;
   const consent = input.emailConsent;
   const rows = await query(`
-    insert into digixmas.recipient_settings (gift_code, name, timezone, email_consent, consent_at, revoked_at)
+    WITH saved AS (insert into digixmas.recipient_settings (gift_code, name, timezone, email_consent, consent_at, revoked_at)
     values ($1, $2, $3, $4,
             case when $5::boolean then now() else null end,
             case when $6::boolean then now() else null end)
@@ -35,6 +42,12 @@ export async function saveSettingsWithQuery(query: (text: string, values?: unkno
       consent_at = case when $5::boolean and (not digixmas.recipient_settings.email_consent or digixmas.recipient_settings.consent_at is null) then excluded.consent_at else digixmas.recipient_settings.consent_at end,
       revoked_at = case when $6::boolean then excluded.revoked_at else digixmas.recipient_settings.revoked_at end,
       updated_at = now()
-    returning timezone, email_consent, consent_at, revoked_at, name`, [code, input.name ?? null, input.timezone ?? null, consent ?? false, consent === true, consent === false, consent === undefined]);
+    returning gift_code, timezone, email_consent, consent_at, revoked_at, name), queued AS (
+      INSERT INTO digixmas.reminder_outbox (gift_code,kind,day,status,language)
+      SELECT gift_code,'recipient_confirm',0,'queued',$8 FROM saved
+      WHERE $8::text IS NOT NULL AND email_consent=true
+      ON CONFLICT (gift_code,kind,day) DO UPDATE SET status='queued',updated_at=now()
+      WHERE digixmas.reminder_outbox.status='cancelled'
+    ) SELECT timezone, email_consent, consent_at, revoked_at, name FROM saved`, [code, input.name ?? null, input.timezone ?? null, consent ?? false, consent === true, consent === false, consent === undefined, consent === true ? input.confirmationLanguage ?? null : null]);
   return (rows[0] as Settings) ?? null;
 }

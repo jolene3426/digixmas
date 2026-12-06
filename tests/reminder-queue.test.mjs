@@ -18,8 +18,8 @@ test('reminder queue enforces consent, local time, daily deduplication and catch
   const at = date => new Date(`2026-12-${date}Z`);
   assert.equal(await queueDueReminders(client, code, at('19T10:30:00')), 0);
   await db.query('UPDATE digixmas.recipient_settings SET email_consent=true WHERE gift_code=$1', [code]);
-  assert.equal(await queueDueReminders(client, code, at('19T09:29:00')), 0);
-  const parallel = await Promise.all([queueDueReminders(client, code, at('19T09:30:00')), queueDueReminders(client, code, at('19T09:30:00'))]);
+  assert.equal(await queueDueReminders(client, code, at('19T10:29:00')), 0);
+  const parallel = await Promise.all([queueDueReminders(client, code, at('19T10:30:00')), queueDueReminders(client, code, at('19T10:30:00'))]);
   assert.equal(parallel[0] + parallel[1], 1);
   assert.equal(await queueDueReminders(client, code, at('20T10:30:00')), 1);
   assert.equal(await queueDueReminders(client, code, at('21T10:30:00')), 1);

@@ -39,7 +39,7 @@ export default function GiftReceiver(props: Props) {
   return <Controls workshopIcons><GiftReceiverContent {...props}/></Controls>;
 }
 function GiftReceiverContent({ token, calendarId, environment, sender }: Props) {
-  const { w } = useWords();
+  const { w, lang } = useWords();
   const text = (message: string) => w(message, messages[message] ?? "Something went wrong. Please try again.");
   const [calendar, setCalendar] = useState<ReceiverView | null>(null);
   const [message, setMessage] = useState("載入中…");
@@ -62,6 +62,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   const [claimCalendarId, setClaimCalendarId] = useState<string | null>(null);
   const [accountEmail, setAccountEmail] = useState("");
   const [senderName, setSenderName] = useState("");
+  const [calendarUrl, setCalendarUrl] = useState<string | null>(null);
   const [previewTestDate, setPreviewTestDate] = useState<string | null>(null);
   const [emailConsent, setEmailConsent] = useState<boolean | null>(null);
   const claimInFlight = useRef(false);
@@ -114,7 +115,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
         const result: UnifiedRecipient = await response.json();
         if (active) {
           if (result.action === "preview") { setSenderPreview(true); setMessage("寄件者開啟連結不會佔用收件者名額，請返回工作台查看日曆。"); }
-          else { setCalendar(recipientCalendar(id, result, zone())); setSenderName(result.senderName ?? ""); setPreviewTestDate(result.previewTestDate ?? null); setEmailConsent(result.settings?.email_consent ?? false); setMessage(""); }
+          else { setCalendar(recipientCalendar(id, result, zone())); setSenderName(result.senderName ?? ""); setCalendarUrl(result.calendarUrl ?? null); setPreviewTestDate(result.previewTestDate ?? null); setEmailConsent(result.settings?.email_consent ?? false); setMessage(""); }
         }
       } catch (error) { if (active) setMessage(error instanceof Error && messages[error.message] ? error.message : "無法開啟這份禮物。"); }
     }
@@ -122,9 +123,9 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
     return () => { active = false; };
   }, [token, calendarId, profileAttempt]);
 
-  async function changeConsent(consent: boolean) {
+  async function changeConsent(consent: boolean, early = false) {
     if (!calendar) return;
-    const response = await fetch("/api/gift/recipient", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: calendar.id, emailConsent: consent, timezone: zone() }) }).catch(() => null);
+    const response = await fetch("/api/gift/recipient", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: calendar.id, emailConsent: consent, timezone: zone(), ...(early && consent ? { confirmationLanguage: lang } : {}) }) }).catch(() => null);
     if (!response?.ok) { setMessage("無法儲存提醒設定，請再試一次。"); return; }
     setEmailConsent(consent); setMessage("");
   }
@@ -323,8 +324,8 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
 
   const earlyDays = calendar ? daysUntilFirstGift(calendar.timezone, previewTestDate ? new Date(previewTestDate) : new Date()) : 0;
   if (calendar && !slot && !tree && earlyDays > 0) {
-    return <EarlyArrival days={earlyDays} emailConsent={emailConsent === true}
-      onEmail={changeConsent} notice={message ? text(message) : ""} />;
+    return <EarlyArrival days={earlyDays} emailConsent={emailConsent === true} giftLink={calendarUrl}
+      onEmail={enabled => changeConsent(enabled, true)} notice={message ? text(message) : ""} />;
   }
   const today = calendar ? receiverDate(calendar.timezone, previewTestDate ? new Date(previewTestDate) : new Date()) : "";
   if (calendar && !tree && today >= "2026-12-19") {
@@ -348,7 +349,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
     {needsName && <div><label htmlFor="receiver-name">{w("你的名字", "Your name")}</label><input id="receiver-name" maxLength={80} value={nameInput} onChange={event=>setNameInput(event.target.value)}/><button onClick={() => void saveName()}>{w("儲存名字並繼續", "Save name and continue")}</button></div>}
     {switchAccount && <button onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換 Google 帳號", "Switch Google account")}</button>}
     {senderPreview && <><button onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換到收件者帳號領取", "Switch to recipient account")}</button><a href="/studio">{w("返回工作台", "Back to workshop")}</a></>}
-    {calendar && tree && <div ref={treeRef}><ReceiverTree calendar={calendar} selected={slot?.id ?? null} busy={busy || shareBusy} onHang={() => { if (slot) void progress(slot.id, "hanging"); }} onBack={() => { setTree(false); setSelected(null); }} onShare={() => void prepareShareImage()}/></div>}
+    {calendar && tree && <div ref={treeRef}><ReceiverTree calendar={calendar} today={today} selected={slot?.id ?? null} busy={busy || shareBusy} onHang={() => { if (slot) void progress(slot.id, "hanging"); }} onBack={() => { setTree(false); setSelected(null); }} onShare={() => void prepareShareImage()}/></div>}
     {sharePreview && <div className="overlay"><section className="dialog" role="dialog" aria-modal="true" aria-labelledby="share-title"><h2 id="share-title">{w("分享你的喜悅", "Share your joy")}</h2><p>{tree ? w(`🎄 已掛上 ${calendar?.slots.filter(item => item.progress.hangingAt).length ?? 0} / 7 份禮物`, `🎄 ${calendar?.slots.filter(item => item.progress.hangingAt).length ?? 0} / 7 gifts on the tree`) : w(`🎁 ${slot?.date ?? ""} 的禮物`, `🎁 Gift for ${slot?.date ?? ""}`)}</p><img src={shareImage} alt={w("分享圖片預覽", "Share image preview")} style={{display:"block",width:"100%",maxWidth:360,margin:"12px auto"}}/><p>{w("分享圖片會顯示上方的禮物或聖誕樹畫面，請確認後再分享。", "The image shows the gift or tree above. Review it before sharing.")}</p><button onClick={downloadShareImage}>{w("下載分享圖", "Download share image")}</button><button className="secondary" onClick={() => setSharePreview(false)}>{w("關閉", "Close")}</button></section></div>}
   </div></div></div></main>;
 }
