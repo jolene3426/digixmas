@@ -12,18 +12,18 @@ test('dispatch rechecks consent and opening, prevents duplicates and keeps uncer
   const client = { query: async (text, values = []) => (await db.query(text, values)).rows, transaction: build => { const requests = build({ query: (text, values = []) => ({ text, values }) }); return db.transaction(async tx => { const rows = []; for (const request of requests) rows.push((await tx.query(request.text, request.values)).rows); return rows; }); } };
   const code = 'abcdefghijk2';
   await db.query("INSERT INTO digixmas.gifts (gift_code,sender_email,recipient_email,completed_at,sender_timezone) VALUES ($1,'sender@example.test','recipient@example.test',now(),'Asia/Taipei')", [code]);
-  await db.query("INSERT INTO digixmas.recipient_settings (gift_code,timezone,email_consent,consent_at) VALUES ($1,'Asia/Taipei',true,now())", [code]);
+  await db.query("INSERT INTO digixmas.recipient_settings (gift_code,timezone,email_consent,consent_at) VALUES ($1,'America/Los_Angeles',true,now())", [code]);
   const now = day => new Date(`2026-12-${day}T10:30:00Z`);
   const calls = [];
   const provider = async reminder => { calls.push(reminder); };
   assert.equal(await queueDueReminders(client, code, now('19')), 1);
-  assert.equal(await dispatchReminder(client, code, 'start', 1, new Date('2026-12-19T09:29:00Z'), provider), 'missing');
+  assert.equal(await dispatchReminder(client, code, 'start', 1, new Date('2026-12-19T10:29:00Z'), provider), 'missing');
   await db.query('UPDATE digixmas.recipient_settings SET email_consent=false WHERE gift_code=$1', [code]);
   assert.equal(await dispatchReminder(client, code, 'start', 1, now('19'), provider), 'cancelled');
   assert.equal(calls.length, 0);
   await db.query('UPDATE digixmas.recipient_settings SET email_consent=true WHERE gift_code=$1', [code]);
   await db.query("UPDATE digixmas.reminder_outbox SET status='queued' WHERE gift_code=$1 AND kind='start'", [code]);
-  assert.equal(await dispatchReminder(client, code, 'start', 1, new Date('2026-12-19T09:30:00Z'), provider), 'sent');
+  assert.equal(await dispatchReminder(client, code, 'start', 1, new Date('2026-12-19T10:30:00Z'), provider), 'sent');
   calls.length = 0;
   assert.equal(await queueDueReminders(client, code, now('20')), 1);
   await db.query('INSERT INTO digixmas.opens (gift_code,day,opened_date) VALUES ($1,1,current_date)', [code]);
@@ -40,7 +40,7 @@ test('dispatch rechecks consent and opening, prevents duplicates and keeps uncer
   assert.equal(await dispatchReminder(client, code, 'final', 7, now('25'), provider), 'missing');
   assert.equal((await db.query("SELECT status FROM digixmas.reminder_outbox WHERE gift_code=$1 AND kind='final'", [code])).rows[0].status, 'unknown');
   const senderCode = 'abcdefghijk3';
-  await db.query("INSERT INTO digixmas.gifts (gift_code,sender_email,completed_at,sender_timezone,sender_reminders_enabled) VALUES ($1,'sender@example.test',now(),'Asia/Taipei',true)", [senderCode]);
+  await db.query("INSERT INTO digixmas.gifts (gift_code,sender_email,completed_at,sender_timezone,sender_reminders_enabled) VALUES ($1,'sender@example.test',now(),'America/Los_Angeles',true)", [senderCode]);
   await db.query("INSERT INTO digixmas.reminder_outbox (gift_code,kind,day,status) VALUES ($1,'sender_unbound',0,'queued')", [senderCode]);
   assert.equal(await dispatchReminder(client, senderCode, 'sender_unbound', 0, new Date('2026-12-21T10:29:00Z'), provider), 'missing');
   assert.equal(await dispatchReminder(client, senderCode, 'sender_unbound', 0, new Date('2026-12-21T10:30:00Z'), provider), 'sent');
@@ -48,10 +48,20 @@ test('dispatch rechecks consent and opening, prevents duplicates and keeps uncer
 
 test('mail adapter passes a stable idempotency key to a fake provider only', async () => {
   const requests = [];
-  const provider = createResendProvider({ apiKey: 'fake-only', from: 'sender@example.test', replyTo: 'reply@example.test', render: () => ({ subject: 'test', html: '<p>test</p>' }), request: async (url, options) => { requests.push({ url, options }); return Response.json({ id: 'fake-id' }); } });
+  const provider = createResendProvider({ apiKey: 'test-key', from: 'sender@example.test', replyTo: 'reply@example.test', render: () => ({ subject: 'test', html: '<p>test</p>', text: 'test', from: 'Alice 的聖誕禮物 <sender@example.test>', replyTo: 'reply@example.test' }), request: async (url, options) => { requests.push({ url, options }); return Response.json({ id: 'fake-id' }); } });
   await provider({ code: 'abcdefghijk2', kind: 'start', day: 1, to: 'recipient@example.test', idempotencyKey: 'local-key', consentAt: null });
   assert.equal(requests.length, 1);
   assert.equal(requests[0].options.headers['Idempotency-Key'], 'local-key');
-  assert.deepEqual(JSON.parse(requests[0].options.body).to, ['recipient@example.test']);
-  assert.equal(JSON.parse(requests[0].options.body).reply_to, 'reply@example.test');
+  const body = JSON.parse(requests[0].options.body);
+  assert.deepEqual(body.to, ['recipient@example.test']);
+  assert.equal(body.reply_to, 'reply@example.test');
+  assert.equal(body.from, 'Alice 的聖誕禮物 <sender@example.test>');
+  assert.equal(body.text, 'test');
+});
+
+test('adapter refuses copy without a plain-text part or a display name', async () => {
+  for (const copy of [{ subject: 'test', html: '<p>test</p>', from: 'X <a@b.test>', replyTo: 'r@b.test' }, { subject: 'test', html: '<p>test</p>', text: 'test', replyTo: 'r@b.test' }]) {
+    const provider = createResendProvider({ apiKey: 'test-key', from: 'sender@example.test', replyTo: 'reply@example.test', render: () => copy, request: async () => assert.fail('must not call Resend') });
+    await assert.rejects(() => provider({ code: 'abcdefghijk2', kind: 'start', day: 1, to: 'recipient@example.test', idempotencyKey: 'local-key', consentAt: null }), /Missing approved mail copy/);
+  }
 });

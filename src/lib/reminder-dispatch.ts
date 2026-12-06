@@ -1,5 +1,4 @@
 import { isGiftCode } from './gift-code';
-import { isValidTimeZone } from './progress';
 import type { SubmissionDatabase } from './submission-store';
 import { MailNotAcceptedError } from './resend-provider';
 
@@ -33,9 +32,8 @@ export async function dispatchReminder(db: SubmissionDatabase, code: string, kin
   }
   const [row] = await db.query("SELECT r.status,g.sender_timezone,s.timezone FROM digixmas.reminder_outbox r JOIN digixmas.gifts g ON g.gift_code=r.gift_code LEFT JOIN digixmas.recipient_settings s ON s.gift_code=g.gift_code WHERE r.gift_code=$1 AND r.kind=$2 AND r.day=$3", [code, kind, day]);
   if (!row || row.status !== 'queued') return 'missing';
-  const zone = kind === 'sender_unbound' || kind === 'sender_done' ? row.sender_timezone : row.timezone;
-  let date = '';
-  if (typeof zone === 'string' && isValidTimeZone(zone)) date = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  const zone = 'Asia/Taipei';
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
   const expectedDate = kind === 'sender_unbound' ? '2026-12-21' : `2026-12-${18 + day}`;
   if (kind !== 'sender_done' && date !== expectedDate) {
     await db.query("UPDATE digixmas.reminder_outbox SET status='cancelled',updated_at=now() WHERE gift_code=$1 AND kind=$2 AND day=$3 AND status='queued'", [code, kind, day]);
@@ -45,10 +43,10 @@ export async function dispatchReminder(db: SubmissionDatabase, code: string, kin
     const parts = new Intl.DateTimeFormat('en-GB', { timeZone: zone as string, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
     const hour = Number(parts.find(part => part.type === 'hour')?.value);
     const minute = Number(parts.find(part => part.type === 'minute')?.value);
-    if (hour * 60 + minute < (kind === 'sender_unbound' ? 18 * 60 + 30 : 17 * 60 + 30)) return 'missing';
+    if (hour * 60 + minute < 18 * 60 + 30) return 'missing';
   }
   const openDay = kind === 'catchup' ? day - 1 : day;
-  const claimed = await db.query("UPDATE digixmas.reminder_outbox r SET status='sending',updated_at=now() FROM digixmas.gifts g LEFT JOIN digixmas.recipient_settings s ON s.gift_code=g.gift_code WHERE r.gift_code=$1 AND r.kind=$2 AND r.day=$3 AND r.status='queued' AND g.gift_code=r.gift_code AND g.completed_at IS NOT NULL AND (($2='sender_done') OR ($2='sender_unbound' AND g.recipient_email IS NULL AND g.sender_reminders_enabled=true AND g.sender_timezone=$5) OR ($2 NOT IN ('sender_done','sender_unbound') AND g.recipient_email IS NOT NULL AND s.email_consent=true AND s.consent_at IS NOT NULL AND s.timezone=$5 AND NOT EXISTS (SELECT 1 FROM digixmas.opens o WHERE o.gift_code=g.gift_code AND o.day=$4 AND o.opened_date IS NOT NULL))) RETURNING CASE WHEN r.kind IN ('sender_done','sender_unbound') THEN g.sender_email ELSE g.recipient_email END AS address, s.consent_at", [code, kind, day, openDay, zone]);
+  const claimed = await db.query("UPDATE digixmas.reminder_outbox r SET status='sending',updated_at=now() FROM digixmas.gifts g LEFT JOIN digixmas.recipient_settings s ON s.gift_code=g.gift_code WHERE r.gift_code=$1 AND r.kind=$2 AND r.day=$3 AND r.status='queued' AND g.gift_code=r.gift_code AND g.completed_at IS NOT NULL AND (($2='sender_unbound' AND g.recipient_email IS NULL AND g.sender_reminders_enabled=true) OR ($2<>'sender_unbound' AND g.recipient_email IS NOT NULL AND s.email_consent=true AND s.consent_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM digixmas.opens o WHERE o.gift_code=g.gift_code AND o.day=$4 AND o.opened_date IS NOT NULL))) RETURNING CASE WHEN r.kind='sender_unbound' THEN g.sender_email ELSE g.recipient_email END AS address, s.consent_at", [code, kind, day, openDay]);
   if (!claimed.length || typeof claimed[0].address !== 'string') {
     const cancelled = await db.query("UPDATE digixmas.reminder_outbox SET status='cancelled',updated_at=now() WHERE gift_code=$1 AND kind=$2 AND day=$3 AND status='queued' RETURNING gift_code", [code, kind, day]);
     return cancelled.length ? 'cancelled' : 'missing';

@@ -9,7 +9,7 @@ import { handleReminderQueue } from '../src/lib/reminder-queue-consumer.ts';
 test('scheduled scan resumes across pages, failures, and stale leases', async t => {
   t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-10T00:00:00Z')});
   const db = new PGlite(); t.after(() => db.close());
-  for (const file of ['001_init.sql','003_fix_gift_code_check.sql','004_allow_multiple_received_calendars.sql','009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql','014_account_profiles.sql','018_reminder_scheduler_checkpoint.sql','019_recipient_confirmation.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
+  for (const file of ['001_init.sql','003_fix_gift_code_check.sql','004_allow_multiple_received_calendars.sql','009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql','014_account_profiles.sql','018_reminder_scheduler_checkpoint.sql','020_recipient_confirmation.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
   const client = { query: async (text, values = []) => (await db.query(text, values)).rows, transaction: build => {
     const requests = build({ query: (text, values = []) => ({ text, values }) });
     return db.transaction(async tx => { const rows = []; for (const request of requests) rows.push((await tx.query(request.text, request.values)).rows); return rows; });

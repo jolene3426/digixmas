@@ -3,6 +3,10 @@ export function receiverDate(timezone: string, now: Date) {
   return ["year", "month", "day"].map(part => parts.find(value => value.type === part)?.value).join("-");
 }
 
+export function showTomorrowReminder(date: string) {
+  return date >= '2026-12-19' && date <= '2026-12-24';
+}
+
 export function calendarState(date: string, slots: readonly {date: string; progress: {openedAt: string | null}}[]) {
   const afterChristmas = date > "2026-12-25";
   const allOpened = slots.length === 7 && slots.every(slot => slot.progress.openedAt);
