@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calendarState, receiverDate } from "../src/app/gift/[token]/calendar-state.ts";
+import { calendarState, receiverDate, showTomorrowReminder } from "../src/app/gift/[token]/calendar-state.ts";
 
 const scenarios = [
   [19, [], "tap", "countdown"], [21, [19], "tap", "catch-up"],
@@ -22,6 +22,11 @@ test("V15 calendar states and countdown are derived from dates and persisted ope
       afterChristmas: day > 25, daysRemaining: Math.max(0, 25 - day), subtitle, supporting,
     });
   }
+});
+
+test('tree message mentions tomorrow only from December 19 through 24', () => {
+  for (const date of ['2026-12-19', '2026-12-24']) assert.equal(showTomorrowReminder(date), true);
+  for (const date of ['2026-12-18', '2026-12-25', '2026-12-26']) assert.equal(showTomorrowReminder(date), false);
 });
 
 test("receiver date uses the calendar timezone at midnight", () => {
