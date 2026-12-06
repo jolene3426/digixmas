@@ -61,8 +61,8 @@
 .studio.r07-room :is(a,button):focus:not(:focus-visible) { outline: none; }
 .studio.r07-room :is(a,button):focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .r07-share-tree { width: min(225px,100%,36dvh); margin: 0 auto 12px; }
-.studio.r07-room .r07-share h2 { font: 400 28px/1.15 var(--font-english-title), sans-serif; }
-.studio.r07-room:lang(zh) .r07-share h2 { font-family: "Receiver Marker", sans-serif; }
+.studio.r07-room .v15-r07-share h2 { font: 400 28px/1.15 var(--font-english-title), sans-serif; }
+.studio.r07-room:lang(zh) .v15-r07-share h2 { font-family: "Receiver Marker", sans-serif; }
 .studio.r07-room .r07-share-site { width:min(174px,100%); min-height:44px; margin:0; border:1px solid #a12f2b; color:#a12f2b; background:transparent; font-size:14px; }
 /* Only reopened gifts use this layout. The stage reserves room for the widest
    animated silhouette, and the transparent PNG canvas may extend past its hit box. */

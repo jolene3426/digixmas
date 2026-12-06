@@ -34,7 +34,7 @@ export async function createTreeKeepsake(room: HTMLElement, tree: HTMLElement, d
   ]);
   const viewport=room.getBoundingClientRect(), stage=tree.getBoundingClientRect();
   const unit=900/viewport.width, canvas=document.createElement("canvas");
-  canvas.width=900;canvas.height=Math.round(viewport.height*unit);
+  canvas.width=900;canvas.height=Math.round((viewport.height+56)*unit);
   const ctx=canvas.getContext("2d");
   if(!ctx||!stage.width)throw Error("Tree canvas unavailable");
   const {width,height}=canvas;
@@ -104,5 +104,8 @@ export async function createTreeKeepsake(room: HTMLElement, tree: HTMLElement, d
     ctx.fillText(line,(metrics.actualBoundingBoxLeft-metrics.actualBoundingBoxRight)/2,0);
     ctx.restore();bottom=baseline-metrics.actualBoundingBoxAscent-gap*unit;
   }
+  ctx.fillStyle="#f8f6f1"; ctx.textAlign="center";
+  ctx.font=`${15*unit}px "Calendar Manrope", sans-serif`;
+  ctx.fillText("https://digi-xmas.com", width/2, height-28*unit);
   return canvas.toDataURL("image/jpeg",.94);
 }

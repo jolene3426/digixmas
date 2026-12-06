@@ -79,7 +79,7 @@ export default function ReceiverTree({ calendar, date, selected, onHang, onBack,
   const status=treeState(date,slots);
   const night=!pending&&status.count>0;
   const title=pending?w("把禮物掛到樹上！","Hang your gift!"):status.complete?w("聖誕快樂！","Merry Christmas!"):status.more?w("太好了！","Sweet!"):w("太好了！","Sweeet!");
-  const subtitle=pending?w("把禮物拖到聖誕樹上就會自動掛好囉！","Drag your gift onto the tree"):status.complete?w("一起繼續創造更多美好回憶","Cheers to making\nmore memories together"):status.more?w("還有禮物可以拆喔","Looks like there's more to unwrap"):w(`還有 ${status.remaining} 份禮物等你拆開`,`${status.remaining} more ${status.remaining===1?"gift":"gifts"} until Christmas Day`);
+  const subtitle=pending?w("把禮物拖到聖誕樹上就會自動掛好囉！","Drag your gift onto the tree"):w("明天記得也要回來哦","Remember to come back tomorrow!");
   const mediaIds=slots.filter(slot=>(slot.progress.hangingAt || slot.id===selected) && (slot.content?.image || slot.content?.audio)).map(slot=>slot.id).join(",");
   useEffect(()=>{
     if(!mediaIds)return;
@@ -141,9 +141,17 @@ export default function ReceiverTree({ calendar, date, selected, onHang, onBack,
     {sharing&&<GiftDialog title={w("分享我的聖誕樹","Share my tree")} variant="r07-share" onClose={()=>setSharing(false)} dismissOutside>
       <div className="r07-tree r07-share-tree"><TreeArt gifts={gifts}/></div>
       <div className="r07-actions">
-        <StitchedButton disabled={!jpeg&&shareLoading} onClick={()=>{if(!jpeg){void share();return;}const a=document.createElement("a");a.href=jpeg;a.download="digixmas-tree.jpg";document.body.append(a);a.click();a.remove();}}>{w("下載圖片","Download tree image")}</StitchedButton>
-        <button className="r07-share-site" type="button" onClick={async()=>{try{const url="https://digi-xmas.com";if(navigator.share)await navigator.share({title:"DigiXmas",url});else{await navigator.clipboard.writeText(url);setNotice(w("已複製！","Link copied!"));}}catch(error){if(!(error instanceof Error&&error.name==="AbortError"))setNotice(w("無法分享，請重試。","Could not share. Try again."));}}}>{w("分享 DigiXmas","Share DigiXmas")}</button>
-        {notice&&<p role="status">{notice}</p>}
+        <StitchedButton disabled={shareLoading} onClick={async()=>{
+          if(!jpeg){void share();return;}
+          try {
+            const bytes=Uint8Array.from(atob(jpeg.split(",")[1]),character=>character.charCodeAt(0));
+            const file=new File([bytes],"digixmas-tree.jpg",{type:"image/jpeg"});
+            if(navigator.share && navigator.canShare?.({files:[file]})) await navigator.share({files:[file]});
+            else {const a=document.createElement("a");a.href=jpeg;a.download=file.name;document.body.append(a);a.click();a.remove();}
+          } catch(error) {if(!(error instanceof Error && error.name==="AbortError"))setNotice(w("無法分享圖片，請再試一次。","Could not share the image. Please try again."));}
+        }}>{w("分享圖片","Share image")}</StitchedButton>
+        <button className="r07-share-site" type="button" onClick={async()=>{try{await navigator.clipboard.writeText("https://digi-xmas.com");setNotice(w("已複製網址！","Link copied!"));}catch{setNotice(w("無法複製網址，請再試一次。","Could not copy the link. Please try again."));}}}>{notice === w("已複製網址！","Link copied!") ? notice : w("複製 Digi Xmas 網址","Copy Digi Xmas link")}</button>
+        {notice && notice !== w("已複製網址！","Link copied!") && <p role="status">{notice}</p>}
       </div>
     </GiftDialog>}
   </main>;
