@@ -16,7 +16,7 @@
 }
 .r05-calendar .r05-content {
   display: grid;
-  grid-template-rows: 68px minmax(130px, 1fr) 38px auto;
+  grid-template-rows: 68px minmax(360px, 1fr) 38px auto;
   justify-items: center;
   align-items: stretch;
   gap: clamp(4px, 1.45dvh, 10px);
@@ -49,11 +49,15 @@
 .r05-house {
   position: relative;
   width: min(100%, 252px, calc(100cqh * 834 / 1189));
+  min-width: min(252px, 100%);
   aspect-ratio: 834 / 1189;
 }
 .r05-house canvas { display: block; width: 100%; height: 100%; }
 .r05-house button {
   position: absolute;
+  min-width: 44px;
+  min-height: 44px;
+  transform: translate(-50%, -50%);
   padding: 0;
   border: 0;
   border-radius: 3px;
