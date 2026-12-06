@@ -1,0 +1,98 @@
+/* Use the shared workshop viewport as the size container for the approved composition. */
+.s05-arrange .s05-scroll {
+  --s05-unit: min(1px, calc(100cqw / 393), calc(100cqh / 852));
+  padding: max(calc(76 * var(--s05-unit)), calc(env(safe-area-inset-top, 0px) + 52px))
+    calc(28 * var(--s05-unit)) calc(24 * var(--s05-unit));
+}
+.s05-arrange .v15-workshop-title { margin-bottom: calc(29 * var(--s05-unit)); }
+.studio .s05-arrange .v15-workshop-title h1 { font-size: max(23px, calc(32 * var(--s05-unit))); line-height: 1.12; }
+.studio[data-lang=zh] .s05-arrange .v15-workshop-title h1 { font-family: "Workshop Marker", sans-serif; font-weight: 400; }
+.studio .s05-arrange .v15-workshop-title p {
+  margin: calc(6 * var(--s05-unit)) auto 0;
+  font-size: max(14px, calc(18 * var(--s05-unit)));
+  line-height: 1.32;
+}
+.studio .s05-arrange .v15-back { font-size: 14px; font-weight: 700; }
+
+.s05-board {
+  --s05-gap: calc(5 * var(--s05-unit));
+  --s05-tile: calc(102 * var(--s05-unit));
+  width: min(100%, calc(324 * var(--s05-unit)));
+  margin-inline: auto;
+  text-align: center;
+}
+.studio .s05-board h2 {
+  margin: 0 0 calc(6 * var(--s05-unit));
+  color: #986044;
+  font-family: var(--font-english-title), sans-serif;
+  font-size: max(19px, calc(27 * var(--s05-unit)));
+  font-weight: 400;
+  line-height: 1.1;
+}
+.studio .s05-hint { margin: 0 0 calc(16 * var(--s05-unit)); color: #795b46; font-size: max(13px, calc(15 * var(--s05-unit))); }
+.s05-dates { display: grid; gap: calc(8 * var(--s05-unit)); padding-bottom: max(26px, calc(32 * var(--s05-unit))); }
+.s05-row { display: flex; justify-content: center; gap: var(--s05-gap); }
+.s05-cell { position: relative; width: calc((100% - 3 * var(--s05-gap)) / 4); height: var(--s05-tile); }
+.studio .s05-cell button.s05-gift {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #986044;
+  border-radius: max(8px, calc(11 * var(--s05-unit)));
+  background: #f8f6f1;
+  color: #63391f;
+  box-shadow: none;
+  touch-action: none;
+  cursor: grab;
+}
+.studio .s05-cell button.s05-gift.drag-active { opacity: 1; cursor: grabbing; }
+.studio .s05-christmas button.s05-gift { border-color: #a12f2b; }
+.s05-date { position: absolute; top: 6px; left: 6px; font-size: max(11px, calc(14 * var(--s05-unit))); font-weight: 700; line-height: 1; }
+.s05-christmas .s05-date, .s05-holiday { color: #a12f2b; }
+.s05-holiday {
+  position: absolute;
+  inset: calc(100% + 5px) 0 auto;
+  font-size: max(10px, calc(11 * var(--s05-unit)));
+  font-weight: 600;
+  line-height: 1.1;
+  pointer-events: none;
+}
+.s05-art {
+  position: absolute;
+  top: calc(50% + 8px);
+  left: 50%;
+  width: min(calc(64 * var(--s05-unit)), calc(100% - 10px), calc(var(--s05-tile) - 24px));
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  overflow: hidden;
+  pointer-events: none;
+}
+.s05-art .v15-thumbnail { inset: 0; }
+.studio button.s05-shuffle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(8 * var(--s05-unit));
+  width: auto;
+  max-width: 100%;
+  min-height: max(44px, calc(54 * var(--s05-unit)));
+  margin: calc(12 * var(--s05-unit)) auto 0;
+  padding: 7px calc(18 * var(--s05-unit));
+  border: 1px dashed #986044;
+  border-radius: 18px;
+  background: transparent;
+  color: #63391f;
+  box-shadow: none;
+  font-size: max(13px, calc(16 * var(--s05-unit)));
+}
+.s05-shuffle svg { flex: none; width: 24px; height: 24px; }
+.s05-next { margin-top: calc(32 * var(--s05-unit)); }
+.studio .s05-next button.v15-primary { min-height: max(44px, calc(59 * var(--s05-unit))); padding: 8px 16px; font-size: max(16px, calc(20 * var(--s05-unit))); line-height: 1.45; }
+.studio .s05-arrange button:focus-visible { outline: 2px solid #63391f; outline-offset: 2px; }
+
+.studio .s05-cell .s05-gift[aria-pressed="true"] { background: #efdfcf; outline: none; }
+.studio .s05-cell .s05-gift[aria-pressed="true"]:focus-visible { outline: 2px solid #63391f; outline-offset: 2px; }
