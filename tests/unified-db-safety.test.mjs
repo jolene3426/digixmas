@@ -101,7 +101,7 @@ test('calendar and all seven gifts commit together without a recoverable draft',
 test('one registered submission commits seven gifts once and rejects other owners and changed content', async t => {
   const db = new PGlite();
   t.after(() => db.close());
-  for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql', '008_media_digest.sql', '009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql','012_media_retention.sql','013_submission_failure_reason.sql']) {
+  for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql', '008_media_digest.sql', '009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql','012_media_retention.sql','013_submission_failure_reason.sql','021_promo_codes.sql','022_promo_redemptions.sql','023_account_quotas.sql']) {
     await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
   }
   const client = {
@@ -121,7 +121,9 @@ test('one registered submission commits seven gifts once and rejects other owner
   assert.equal((await finalizeSubmission(client, 'bob@example.test', payload, 'local-key')).status, 404);
   assert.equal((await finalizeSubmission(client, 'alice@example.test', { ...payload, recipientName: 'Changed' }, 'local-key')).status, 409);
   const styledCode = 'abcdefghijk9';
-  await registerSubmission(client, 'alice@example.test', styledCode);
+  // This account already spent its one free calendar; grant a second credit.
+  await db.query("INSERT INTO digixmas.account_quotas (email, bonus_calendars, source) VALUES ('alice@example.test', 1, 'admin')");
+  assert.equal(await registerSubmission(client, 'alice@example.test', styledCode), true);
   const styled = structuredClone(payload); styled.idempotencyKey = styledCode; styled.gifts[0].content.paper = 3;
   assert.equal((await finalizeSubmission(client, 'alice@example.test', styled, 'local-key')).status, 201);
   assert.equal((await finalizeSubmission(client, 'alice@example.test', styled, 'local-key')).status, 201);
@@ -140,6 +142,7 @@ test('one registered submission commits seven gifts once and rejects other owner
   const failed = await finalizeSubmission(client, 'alice@example.test', invalid, 'local-key');
   assert.doesNotMatch(JSON.stringify(failed), /PRIVATE-SECRET-AS-KEY/);
   const failedCode = 'abcdefghijk3';
+  await db.query("INSERT INTO digixmas.account_quotas (email, bonus_calendars, source) VALUES ('alice@example.test', 1, 'admin')");
   await registerSubmission(client, 'alice@example.test', failedCode);
   const retryPayload = { ...payload, idempotencyKey: failedCode };
   const fault = { ...client, transaction: build => {
@@ -157,6 +160,7 @@ test('one registered submission commits seven gifts once and rejects other owner
   assert.equal((await readSubmission(client, 'alice@example.test', failedCode)).status, 'preparing');
   assert.equal((await finalizeSubmission(client, 'alice@example.test', retryPayload, 'local-key')).status, 201);
   const expiredCode = 'abcdefghijk4';
+  await db.query("INSERT INTO digixmas.account_quotas (email, bonus_calendars, source) VALUES ('alice@example.test', 1, 'admin')");
   await registerSubmission(client, 'alice@example.test', expiredCode);
   assert.equal(await acknowledgeSubmission(client, 'alice@example.test', expiredCode), 'not-terminal');
   assert.equal(await expireSubmission(client, 'bob@example.test', expiredCode), null);

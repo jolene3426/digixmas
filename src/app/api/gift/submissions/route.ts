@@ -2,6 +2,7 @@ import { auth } from "@/auth";
 import { isDbConfigured, sql } from "@/lib/db";
 import { isGiftCode } from "@/lib/gift-code";
 import { readSubmission, registerSubmission, type SubmissionDatabase } from "@/lib/submission-store";
+import { isQuotaExempt } from "@/lib/promo-store";
 
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -13,7 +14,9 @@ export async function POST(request: Request) {
   const code = typeof body?.idempotencyKey === "string" ? body.idempotencyKey : "";
   if (!isGiftCode(code)) return reply({ error: "invalid-body" }, 400);
   const db = sql() as unknown as SubmissionDatabase;
-  if (!await registerSubmission(db, email, code)) return reply({ error: "not-found" }, 404);
+  const registered = await registerSubmission(db, email, code, { baseLimit: 1, exempt: isQuotaExempt(process.env, email) });
+  if (registered === "quota-exceeded") return reply({ error: "quota-exceeded" }, 402);
+  if (!registered) return reply({ error: "not-found" }, 404);
   const entry = await readSubmission(db, email, code);
   if (!entry) return reply({ error: "not-found" }, 404);
   return reply({ idempotencyKey: code, status: entry.status, createdAt: entry.createdAt, updatedAt: entry.updatedAt, expiresAt: entry.expiresAt, ...(entry.status === "succeeded" ? { calendarId: code } : {}), ...(entry.failureReason ? { error: entry.failureReason } : {}) });
