@@ -1,3 +1,4 @@
+import 'server-only';
 import { createHmac } from "node:crypto";
 import { isGiftCode } from "./gift-code";
 import { validateFinalize } from "./finalize-validation";

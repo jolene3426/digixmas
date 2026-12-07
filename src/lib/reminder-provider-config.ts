@@ -1,3 +1,4 @@
+import 'server-only';
 import { createReminderRenderer } from './reminder-copy';
 import { createResendProvider } from './resend-provider';
 

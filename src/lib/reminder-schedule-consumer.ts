@@ -1,3 +1,4 @@
+import 'server-only';
 type SchedulerResult = { status: 'complete' | 'busy' | 'continuation-required'; unknown?: number };
 
 /** Queue delivery must be retried until the durable scan completes. */

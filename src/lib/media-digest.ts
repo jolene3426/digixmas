@@ -1,3 +1,4 @@
+import 'server-only';
 import { createHash } from 'node:crypto';
 import { MAX_MEDIA_BYTES } from './submission-media';
 

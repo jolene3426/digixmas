@@ -1,3 +1,4 @@
+import 'server-only';
 import { sql } from "./db";
 import { isGiftCode } from "./gift-code";
 import type { Gift } from "./gift-store";

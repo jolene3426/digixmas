@@ -1,3 +1,4 @@
+import 'server-only';
 import type { SubmissionDatabase } from './submission-store';
 import { isGiftCode } from './gift-code';
 

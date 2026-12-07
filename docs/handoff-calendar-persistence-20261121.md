@@ -104,7 +104,6 @@ package.json          加 test / e2e script
 tsconfig.json         納入 .mjs 測試
 .gitignore            排除測試產物
 src/auth.ts           加測試專用 provider（僅在 CALENDAR_TEST_AUTH=1 時啟用）
-src/app/login-test/page.tsx
 ```
 
 `src/auth.ts` 的既有 Google 登入設定**未移除**，測試 provider 是條件式掛載。

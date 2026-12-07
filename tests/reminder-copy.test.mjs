@@ -103,6 +103,72 @@ test('plain text version carries heading, body, signature and the unsubscribe li
   assert.match(chinese.text, /\n取消訂閱: https:\/\/example\.test\/api\/gift\/unsubscribe\?token=/);
 });
 
+test('placeholder copy from REMINDER_COPY_JSON is filled with real names for every reminder kind', () => {
+  const placeholderCopy = (text) => JSON.stringify(Object.fromEntries(
+    ['sender_unbound', 'start', 'catchup', 'final'].map(kind => [kind, {
+      subject: text.subject, heading: text.heading, body: text.body, openLabel: text.openLabel, unsubscribeLabel: 'Stop',
+    }])
+  ));
+  const zh = placeholderCopy({
+    subject: '嗨 {recipient}，{sender} 為你準備了禮物',
+    heading: '{recipient}，{sender} 的禮物',
+    body: '嗨 {recipient}，{sender} 為你準備了禮物\n\nDigi Xmas team',
+    openLabel: '{recipient} 的禮物日曆',
+  });
+  const en = placeholderCopy({
+    subject: 'Hi {recipient}, {sender} made this',
+    heading: '{recipient}, a gift from {sender}',
+    body: 'Hi {recipient}, {sender} made this.\n\nDigi Xmas team',
+    openLabel: "Open {recipient}'s calendar",
+  });
+  const renderZh = createReminderRenderer(zh, 'https://example.test', 'local-secret', mail);
+  const renderEn = createReminderRenderer(en, 'https://example.test', 'local-secret', mail);
+  for (const kind of ['start', 'catchup', 'final', 'sender_unbound']) {
+    const consentAt = kind === 'sender_unbound' ? null : '2026-11-24T01:00:00Z';
+    const c = renderZh({ code: 'abcdefghijk2', kind, consentAt, language: 'zh', recipient: '小明', sender: 'Alice' });
+    const e = renderEn({ code: 'abcdefghijk2', kind, consentAt, language: 'en', recipient: 'Bob', sender: 'Alice' });
+    for (const message of [c, e]) {
+      assert.doesNotMatch(message.subject, /\{recipient\}|\{sender\}/, 'subject has no leftover placeholder');
+      assert.doesNotMatch(message.html, /\{recipient\}|\{sender\}/, 'html has no leftover placeholder');
+      assert.doesNotMatch(message.text, /\{recipient\}|\{sender\}/, 'text has no leftover placeholder');
+    }
+    assert.equal(c.subject, '嗨 小明，Alice 為你準備了禮物');
+    assert.match(c.html, /小明，Alice 的禮物/);
+    assert.match(c.text, /嗨 小明，Alice 為你準備了禮物/);
+    assert.match(c.html, /小明 的禮物日曆/);
+    assert.equal(e.subject, 'Hi Bob, Alice made this');
+    assert.match(e.html, /Bob, a gift from Alice/);
+    assert.match(e.text, /Hi Bob, Alice made this\./);
+  }
+  // A reminder with no names must leave no braces behind, only empty strings.
+  const bare = renderEn({ code: 'abcdefghijk2', kind: 'start', consentAt: '2026-11-24T01:00:00Z', language: 'en' });
+  assert.doesNotMatch(bare.html, /\{recipient\}|\{sender\}/);
+  assert.doesNotMatch(bare.text, /\{recipient\}|\{sender\}/);
+  assert.equal(bare.subject, 'Hi ,  made this');
+});
+
+test('names substituted into copy are escaped afterwards in html and plain text', () => {
+  const dirty = JSON.stringify(Object.fromEntries(
+    ['sender_unbound', 'start', 'catchup', 'final'].map(kind => [kind, {
+      subject: 'Hi {recipient} from {sender}', heading: '{recipient}', body: 'Hi {recipient}\n\n{sender}', openLabel: 'Open', unsubscribeLabel: 'Stop',
+    }])
+  ));
+  const message = createReminderRenderer(dirty, 'https://example.test', 'local-secret', mail)(
+    { code: 'abcdefghijk2', kind: 'start', consentAt: '2026-11-24T01:00:00Z', language: 'en', recipient: '<b>Bob</b>', sender: 'A "q" & <x>' }
+  );
+  assert.doesNotMatch(message.html, /<b>|<\/b>|<x>/);
+  assert.match(message.html, /&lt;b&gt;Bob&lt;\/b&gt;/);
+  assert.match(message.html, /A &quot;q&quot; &amp; &lt;x&gt;/);
+  assert.match(message.text, /&lt;b&gt;Bob&lt;\/b&gt;/);
+  assert.doesNotMatch(message.text, /<b>Bob<\/b>/);
+  // The built-in confirmation copy keeps its previous behaviour (sender cleaned for the From header).
+  const confirm = createReminderRenderer(dirty, 'https://example.test', 'local-secret', mail)(
+    { code: 'abcdefghijk2', kind: 'recipient_confirm', consentAt: '2026-11-24T01:00:00Z', language: 'zh', recipient: '小明', sender: 'Alice' }
+  );
+  assert.equal(confirm.subject, '收到！12 月 19 日見 🎄');
+  assert.match(confirm.html, /小明，你的禮物還在包裝中 🎁/);
+});
+
 test('sender display name follows the recipient language, hides unsafe characters and keeps only the RESEND_FROM address', () => {
   const render = createReminderRenderer(copy, 'https://example.test', 'local-secret', mail);
   const zh = render({ code: 'abcdefghijk2', kind: 'start', consentAt: '2026-11-24T01:00:00Z', language: 'zh', sender: 'Alice' });

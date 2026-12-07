@@ -1,3 +1,4 @@
+import 'server-only';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { isGiftCode } from './gift-code';
 import type { SubmissionDatabase } from './submission-store';

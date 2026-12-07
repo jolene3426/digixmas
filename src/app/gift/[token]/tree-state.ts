@@ -18,3 +18,10 @@ export function treeState(date: string, slots: readonly {date: string; progress:
     snow: date === "2026-12-25" && slots.length === 7 && count === 7,
   };
 }
+
+// 收禮人頁面副標題：拖曳中顯示拖曳提示；12/25 顯示聖誕快樂；其他日子提醒明天再回來。
+export function receiverSubtitle(date: string, pending: boolean, w: (zh: string, en: string) => string) {
+  if (pending) return w("把禮物拖到聖誕樹上就會自動掛好囉！", "Drag your gift onto the tree");
+  if (date === "2026-12-25") return w("聖誕快樂！", "Merry Christmas!");
+  return w("明天記得也要回來哦", "Remember to come back tomorrow!");
+}

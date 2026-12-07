@@ -1,3 +1,4 @@
+import 'server-only';
 import { mediaPath } from './submission-media';
 import type { SubmissionDatabase } from './submission-store';
 

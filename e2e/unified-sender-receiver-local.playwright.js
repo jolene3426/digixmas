@@ -14,8 +14,8 @@ async page => {
    return route.fulfill({response});
   }return route.continue();
  });
- await page.goto('http://127.0.0.1:4388/login-test');
- await page.getByRole('button',{name:'用這個身分登入'}).click();
+ await page.request.post('http://127.0.0.1:4388/api/test/login',{data:{user:'alice'}});
+ await page.goto('http://127.0.0.1:4388/');
  await page.getByRole('button',{name:'新增日曆'}).click();
  await page.getByRole('button',{name:'＋ 照片'}).click();
  await page.locator('input[type=file]').setInputFiles({name:'fake.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEUlEQVR4nGP8z4AATEhsPBwAM9EBBzDn4UwAAAAASUVORK5CYII=','base64')});
