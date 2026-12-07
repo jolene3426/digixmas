@@ -29,8 +29,10 @@ const burstShapes = [
 ];
 const burstPattern = [0, 1, 2, 3, 4, 1, 3, 4, 0, 2, 4, 3];
 
-export function WrapConfirmation({ onCancel, onConfirm, sending, wrapped, error }: {
+export function WrapConfirmation({ onCancel, onConfirm, sending, wrapped, error, onUnlock, unlockPending, unlockError }: {
   onCancel: () => void; onConfirm: () => void; sending: boolean; wrapped: boolean; error: string;
+  /** 免費額度用完時才傳：點了就去 Polar 結帳解鎖無限日曆。 */
+  onUnlock?: () => void; unlockPending?: boolean; unlockError?: string;
 }) {
   const { w } = useWords();
   return <GiftDialog title={<DisplayTitle value={w("準備好了嗎？", "Ready to wrap?")} />} variant="wrap"
@@ -48,6 +50,15 @@ export function WrapConfirmation({ onCancel, onConfirm, sending, wrapped, error 
         } as React.CSSProperties}>{burstShapes[burstPattern[index % burstPattern.length]]}</svg>)}
       </span>}
     </div>
+    {onUnlock && <>
+      <p className="wrap-warning">{w("付一次即可無限建立日曆（台灣 NT$88，其他地區 US$2.99，實際金額由 Polar 依地區決定）。", "Pay once for unlimited calendars (NT$88 in Taiwan, US$2.99 elsewhere — Polar sets the price by region).")}</p>
+      {unlockError && <p role="alert">{unlockError}</p>}
+      <div className="wrap-action">
+        <StitchedButton standalone disabled={sending || unlockPending} onClick={onUnlock}>
+          {w("解鎖無限日曆", "Unlock unlimited calendars")}
+        </StitchedButton>
+      </div>
+    </>}
     <BackAction label={w("我再看一下", "One last look")} disabled={sending} onClick={onCancel} />
   </GiftDialog>;
 }

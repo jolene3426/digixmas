@@ -10,7 +10,7 @@ import WorkshopDashboard, { type DashboardData } from "./workshop-dashboard";
 import ArrangeGifts from "./arrange-gifts";
 import SenderPreview from "./sender-preview";
 import { ShareCalendar, WrapConfirmation } from "./sender-share";
-import { closeAttempt, newAttempt, submitAttempt, SubmissionError, type Attempt, type SubmissionErrorKind } from "./unified-submission";
+import { closeAttempt, newAttempt, startPolarCheckout, submitAttempt, SubmissionError, type Attempt, type SubmissionErrorKind } from "./unified-submission";
 import { GiftEditor, emptyGift, type Gift, type Kind } from "./gifts";
 function shuffle<T>(items: T[]): T[] { const next = [...items]; for (let i = next.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [next[i], next[j]] = [next[j], next[i]]; } return next; }
 
@@ -39,6 +39,8 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   const [wrapOpen, setWrapOpen] = useState(false);
   const [wrapped, setWrapped] = useState(false);
   const [wrapError, setWrapError] = useState<"incomplete" | SubmissionErrorKind | null>(null);
+  const [payPending, setPayPending] = useState(false);
+  const [payError, setPayError] = useState("");
   const [recipient, setRecipient] = useState("");
   const [view, setView] = useState<"calendar" | "tree">("calendar");
   const [url, setUrl] = useState(""); const [error, setError] = useState("");
@@ -117,6 +119,20 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   const addGift = (kind: Kind) => { const i = hintIndex !== null && !gifts[hintIndex] ? hintIndex : gifts.findIndex(g => !g); if (i < 0) { setError(w("七份禮物已填滿；點選圓形可修改。", "All seven gifts are filled. Select one to edit.")); return; } setHintIndex(null); startEdit(i, kind); };
   const swap = (a:number,b:number) => {if(a===b||b<0||b>=7)return;const next=[...gifts];[next[a],next[b]]=[next[b],next[a]];updateGifts(next);};
   const move = (i: number, delta: number) => { const j=i+delta; if(j<0||j>=7)return; const next=[...gifts]; [next[i],next[j]]=[next[j],next[i]]; updateGifts(next); };
+  async function startUnlock() {
+    if (payPending) return;
+    setPayPending(true); setPayError("");
+    const result = await startPolarCheckout();
+    // 結帳頁開在新分頁：做好的七份禮物只存在這個分頁的狀態裡，整頁跳走
+    // 就會不見。付完回來再按一次確認打包即可，不用重做。
+    if (result.ok) { window.open(result.url, "_blank", "noopener"); setPayPending(false); return; }
+    setPayError(result.reason === "unavailable"
+      ? w("目前無法付款，請稍後再試。", "Payments are unavailable right now. Please try again later.")
+      : result.reason === "login"
+        ? w("登入已過期。請使用原帳號重新登入，再回來解鎖。", "Your session has expired. Sign in with the same account and come back to unlock.")
+        : w("目前無法開始付款，請稍後再試。", "We couldn’t start the payment. Please try again later."));
+    setPayPending(false);
+  }
   async function sendGifts() {
     if (sendLock.current) return;
     if (!attempt.current) {
@@ -205,13 +221,14 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
       recipient={recipient} onRecipient={setRecipient} error={error}
       pending={sending && !wrapOpen} retry={attemptActive && !wrapOpen && !sending}
       onBack={() => setStep("order")}
-      onWrap={() => { setError(""); setWrapError(null); setWrapOpen(true); }}
+      onWrap={() => { setError(""); setWrapError(null); setPayError(""); setWrapOpen(true); }}
       onCloseAttempt={() => void returnToEditing()} onCheckStatus={checkSubmissionStatus}
     />}
     {step === "share" && <ShareCalendar url={url} onBack={() => setStep("dashboard")} />}
     {step === "preview" && wrapOpen && <WrapConfirmation
       onCancel={() => { if (!sending) { setWrapOpen(false); setWrapError(null); } }}
       onConfirm={() => void sendGifts()} sending={sending} wrapped={wrapped}
+      onUnlock={wrapError === "quota" ? () => void startUnlock() : undefined} unlockPending={payPending} unlockError={payError}
       error={wrapError === "incomplete" ? w("請完成七份禮物並填寫收件人名字。", "Complete all seven gifts and enter the recipient’s name.")
         : wrapError === "login" ? w("登入已過期。請使用原帳號重新登入，並到工作台查看送出狀態。", "Your session has expired. Sign in with the same account and check your workshop.")
         : wrapError === "media" ? w("照片或錄音還在處理中，請稍後再試。", "Your photo or recording is still processing. Please try again shortly.")
@@ -221,6 +238,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
         : wrapError === "missing-media" ? w("找不到照片或錄音，請結束這次送出後重新選擇。", "We couldn’t find your photo or recording. Close this attempt and select it again.")
         : wrapError === "connection" ? w("連線暫時不穩，送出結果尚未確認。請稍後重試，或到工作台查看狀態。", "The connection is unavailable and the result is not yet confirmed. Please retry or check your workshop.")
         : wrapError === "unconfirmed" ? w("送出結果尚未確認。請稍後重試，或到工作台查看狀態。", "The result is not yet confirmed. Please retry or check your workshop.")
+        : wrapError === "quota" ? w("免費額度已用完。付一次即可無限建立日曆；付款會在新分頁開啟，這份禮物不會不見，付完回來再按一次確認打包。", "You’ve used your free calendar. Pay once for unlimited calendars — payment opens in a new tab, so this gift stays here. Come back and confirm the wrap after paying.")
         : wrapError === "other" ? w("暫時無法完成送出。請稍後重試，或到工作台查看狀態。", "We couldn’t complete the request. Please retry or check your workshop.") : ""}
     />}
     {trinketOpen && <GiftDialog title={w("選個小東西", "Pick a trinket")} variant="trinket-menu"

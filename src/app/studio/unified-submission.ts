@@ -4,10 +4,38 @@ import type { Gift } from "./gifts";
 type Media = { id: string; kind: "photo" | "audio"; blob: Blob; sha256: string; uploaded: boolean };
 type Submission = { idempotencyKey: string; timezone: string; recipientName: string; gifts: Array<{ id: number; date: string; content: Record<string, unknown> }> };
 export type Attempt = { code: string; recipient: string; timezone: string; gifts: Gift[]; media: Map<number, Media>; payload: Submission | null };
-export type SubmissionErrorKind = "connection" | "login" | "media" | "recording" | "rejected" | "closed" | "missing-media" | "unconfirmed" | "other";
+export type SubmissionErrorKind = "connection" | "login" | "media" | "recording" | "rejected" | "closed" | "missing-media" | "unconfirmed" | "quota" | "other";
 export class SubmissionError extends Error {
   kind: SubmissionErrorKind;
   constructor(kind: SubmissionErrorKind, message: string, options?: ErrorOptions) { super(message, options); this.kind = kind; }
+}
+
+/**
+ * 後端錯誤對應到前端要顯示的處理方式。quota-exceeded 必須單獨一類：
+ * 它不是暫時失敗，重試也永遠不會成功，唯一的出路是去付款解鎖。之前
+ * 它掉進 "other"，工作室只顯示「暫時無法完成送出」，付費入口也從來
+ * 沒出現過，使用者只能一直重試。
+ */
+export function submissionErrorKind(status: number, error: unknown): SubmissionErrorKind {
+  if (status === 401) return "login";
+  if (error === "quota-exceeded") return "quota";
+  if (error === "media-not-ready") return "media";
+  if (error === "recording-too-long") return "recording";
+  if (error === "submission-closed" || error === "submission-expired") return "closed";
+  if (status >= 500) return "connection";
+  return "other";
+}
+
+/** 建立 Polar Checkout，成功時回傳要跳轉的結帳網址；失敗時說明原因。 */
+export async function startPolarCheckout(): Promise<{ ok: true; url: string } | { ok: false; reason: "unavailable" | "login" | "failed" }> {
+  let response: Response;
+  try { response = await fetch("/api/payment/checkout", { method: "POST" }); }
+  catch { return { ok: false, reason: "failed" }; }
+  const result = await response.json().catch(() => ({}));
+  if (response.status === 401) return { ok: false, reason: "login" };
+  if (response.status === 503) return { ok: false, reason: "unavailable" };
+  if (!response.ok || typeof result.url !== "string") return { ok: false, reason: "failed" };
+  return { ok: true, url: result.url };
 }
 
 const alphabet = "abcdefghijkmnpqrstuvwxyz23456789";
@@ -23,8 +51,7 @@ async function request(path: string, method = "GET", body?: unknown) {
   catch (error) { throw new SubmissionError("connection", "Request failed", { cause: error }); }
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const kind = response.status === 401 ? "login" : result.error === "media-not-ready" ? "media" : result.error === "recording-too-long" ? "recording" : ["submission-closed", "submission-expired"].includes(result.error) ? "closed" : response.status >= 500 ? "connection" : "other";
-    throw new SubmissionError(kind, `Request failed: ${response.status} ${result.error ?? ""}`);
+    throw new SubmissionError(submissionErrorKind(response.status, result.error), `Request failed: ${response.status} ${result.error ?? ""}`);
   }
   return result;
 }

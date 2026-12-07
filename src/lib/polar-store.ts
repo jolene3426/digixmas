@@ -371,6 +371,27 @@ export async function paidUnlockCount(db: Queryable, email: string): Promise<num
   return Number(row?.used ?? 0);
 }
 
+/**
+ * 帳號是否有一筆「還有效」的 Polar 付款（全額退款的不算）。
+ *
+ * 這是「付一次、無限做日曆」的開關：額度檢查（register/finalize、readQuota）
+ * 只認免費額度 + 親友 bonus，從來沒看過付款紀錄，所以付過錢的帳號建立
+ * 第 2 份日曆仍被 402 quota-exceeded 擋下、前端又沒有付費入口，整條
+ * 結帳流程等於不存在。呼叫端把這個結果併進 quota.exempt。
+ *
+ * 部分退款（partially_refunded）仍算有效：按 migration 024 的註解，
+ * 部分退款是否停用尚未定案，現行做法是只記錄、不停用。
+ */
+export async function hasActivePaidOrder(db: Queryable, email: string): Promise<boolean> {
+  const [table] = await db.query("SELECT to_regclass('digixmas.polar_orders') IS NOT NULL AS present");
+  if (!table?.present) return false;
+  const [row] = await db.query(
+    "SELECT 1 AS paid FROM digixmas.polar_orders WHERE lower(account_email)=lower($1) AND status IN ('paid', 'partially_refunded') LIMIT 1",
+    [email],
+  );
+  return Boolean(row);
+}
+
 /** 測試用：判斷一份日曆目前是否因為退款被停用。 */
 export async function isUnlockEnabled(db: Queryable, giftCode: string): Promise<boolean | null> {
   const [row] = await db.query('SELECT enabled FROM digixmas.calendar_unlocks WHERE gift_code=$1', [giftCode]);

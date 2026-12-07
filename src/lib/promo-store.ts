@@ -1,5 +1,6 @@
 import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
+import { hasActivePaidOrder } from './polar-store';
 import type { SubmissionDatabase } from './submission-store';
 
 /**
@@ -129,6 +130,9 @@ export async function readQuota(db: SubmissionDatabase, email: string, baseLimit
   // Exempt accounts are never limited: report no ceiling and no remainder
   // rather than numbers the UI would draw as an exhausted allowance.
   if (isQuotaExempt(process.env, email)) return { limit: null, used, bonus, remaining: null, isAdmin: false, exempt: true };
+  // 付過錢的帳號一樣無上限：否則 /api/account/quota 會對已付款帳號
+  // 繼續回報 remaining 0，工作台看起來永遠是額度用完。
+  if (await hasActivePaidOrder(db, email)) return { limit: null, used, bonus, remaining: null, isAdmin: false, exempt: false };
   const limit = Math.max(0, Math.floor(baseLimit)) + bonus;
   return { limit, used, bonus, remaining: Math.max(0, limit - used), isAdmin: false, exempt: false };
 }
