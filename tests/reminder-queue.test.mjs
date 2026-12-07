@@ -7,7 +7,7 @@ import { queueDueReminders } from '../src/lib/reminder-queue.ts';
 test('reminder queue enforces consent, local time, daily deduplication and catchup limit', async t => {
   const db = new PGlite();
   t.after(() => db.close());
-  for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql', '008_media_digest.sql', '009_reminder_outbox.sql','010_sender_reminder_preference.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
+  for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql', '008_media_digest.sql', '009_reminder_outbox.sql','010_sender_reminder_preference.sql','020_recipient_confirmation.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
   const client = {
     query: async (text, values = []) => (await db.query(text, values)).rows,
     transaction: build => { const requests = build({ query: (text, values = []) => ({ text, values }) }); return db.transaction(async tx => { const rows = []; for (const request of requests) rows.push((await tx.query(request.text, request.values)).rows); return rows; }); },
@@ -31,7 +31,7 @@ test('reminder queue enforces consent, local time, daily deduplication and catch
 
 test('same-day new consent can requeue a cancelled reminder without reviving sent reminders', async t => {
   const db = new PGlite(); t.after(() => db.close());
-  for (const file of ['001_init.sql','002_progress_view.sql','003_fix_gift_code_check.sql','004_allow_multiple_received_calendars.sql','005_submission_state.sql','006_private_media.sql','007_media_cleanup.sql','008_media_digest.sql','009_reminder_outbox.sql','010_sender_reminder_preference.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`,import.meta.url),'utf8'));
+  for (const file of ['001_init.sql','002_progress_view.sql','003_fix_gift_code_check.sql','004_allow_multiple_received_calendars.sql','005_submission_state.sql','006_private_media.sql','007_media_cleanup.sql','008_media_digest.sql','009_reminder_outbox.sql','010_sender_reminder_preference.sql','020_recipient_confirmation.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`,import.meta.url),'utf8'));
   const client={query:async(text,values=[]) => (await db.query(text,values)).rows,transaction:build=>{const requests=build({query:(text,values=[])=>({text,values})});return db.transaction(async tx=>{const out=[];for(const q of requests) out.push((await tx.query(q.text,q.values)).rows);return out;});}};
   const code='abcdefghijk2', now=new Date('2026-12-19T10:30:00Z');
   await db.query("INSERT INTO digixmas.gifts (gift_code,sender_email,recipient_email,completed_at) VALUES ($1,'sender@example.test','recipient@example.test',now())",[code]);

@@ -1,20 +1,44 @@
 import { makeUnsubscribeToken } from './unsubscribe';
 
-type Reminder = { code: string; kind: string; consentAt: string | null; language?: 'zh' | 'en'; recipient?: string; sender?: string };
+type Reminder = { code: string; kind: string; consentAt: string | null; language?: 'zh' | 'en'; recipient?: string; sender?: string; day?: number; remaining?: number };
+/**
+ * Copy for one reminder kind. A REMINDER_COPY_JSON entry is either a single
+ * template that uses {recipient}/{sender}/{N}/{X} placeholders, or an object
+ * keyed by language ({zh, en}) so each recipient reads their own language.
+ */
 type Entry = { subject: string; body: string; heading?: string; openLabel: string; unsubscribeLabel: string };
+type EntrySource = Entry | { zh: Entry; en: Entry };
+type Placeholders = { recipient?: string; sender?: string; day?: number; remaining?: number };
 export type ReminderCopy = { subject: string; from: string; replyTo: string; text: string; html: string };
 const kinds = ['sender_unbound', 'start', 'catchup', 'final'];
+
+/** 信件草稿 v2 的固定署名；不從文案 JSON 取，避免模板漏字就寄出無署名信件。 */
+const signatureLine = 'Digi Xmas Team';
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /*
- * Copy that comes from REMINDER_COPY_JSON is authored with {recipient}/{sender} placeholders.
+ * Copy that comes from REMINDER_COPY_JSON is authored with {recipient}/{sender}/{N}/{X} placeholders.
  * They are filled from the reminder before any escaping so a name can never inject markup,
- * and a missing name becomes an empty string instead of leaving braces in the delivered mail.
+ * and a missing value becomes an empty string instead of leaving braces in the delivered mail.
+ * {N} is the calendar day being announced; {X} is how many earlier boxes are still unopened.
+ * 信件草稿 v2 註：如果同時有好幾天沒開，「第 {N} 天」改寫成「有 {X} 份」／"Day {N}" 改寫成 "{X}"。
  */
-export function fillPlaceholders(value: string, values: { recipient?: string; sender?: string }) {
-  return value
+export function fillPlaceholders(value: string, values: Placeholders) {
+  const missed = Number.isInteger(values.remaining) && (values.remaining as number) > 1;
+  const text = missed
+    // Several boxes were missed: the copy names a count instead of a single day.
+    ? value.replace(/(第\s*\{N\}\s*天|Day\s*\{N\})/g, (match) => (match.startsWith('Day') ? '{X}' : '有 {X} 份'))
+    : value;
+  return text
     .replace(/\{recipient\}/g, values.recipient ?? '')
-    .replace(/\{sender\}/g, values.sender ?? '');
+    .replace(/\{sender\}/g, values.sender ?? '')
+    .replace(/\{N\}/g, Number.isInteger(values.day) ? String(values.day) : '')
+    .replace(/\{X\}/g, Number.isInteger(values.remaining) ? String(values.remaining) : '');
+}
+
+/** Any leftover brace placeholder means copy was authored for a value we did not supply; never mail it. */
+export function findLeftoverPlaceholders(value: string) {
+  return value.match(/\{[A-Za-z0-9_]+\}/g) ?? [];
 }
 
 /**
@@ -34,35 +58,56 @@ export function splitCopyLines(body: string) {
 const renderPlainText = (lines: string[], footer: string[], unsubscribeLabel: string, stopUrl: string) =>
   [...lines.map(escapeHtml), '', ...footer.map(escapeHtml), '', `${unsubscribeLabel}: ${escapeHtml(stopUrl)}`].join('\n');
 
+const isLanguagePair = (value: unknown): value is { zh: Entry; en: Entry } =>
+  Boolean(value) && typeof value === 'object' && 'zh' in (value as object) && 'en' in (value as object);
+
+/** Built-in confirmation copy, kept verbatim from 信件草稿 v2（2026/12/06）① 提醒設定確認信. */
+const confirmationEntry = (english: boolean, reminder: Reminder, values: Placeholders): Entry => ({
+  subject: english ? 'Got it! See you on December 19 🎄' : '收到！12 月 19 日見 🎄',
+  heading: english ? `${values.recipient}, your gift is not able to open yet 🎁` : `${values.recipient}，你的禮物還不能打開 🎁`,
+  body: english
+    ? `Hi ${values.recipient},\nWe’re keeping your Christmas surprise from ${values.sender} safe and sound! 🎁\nYou'll receive an email reminder on December 19, when it’s time to unwrap your first gift.\nSee you then!\n\nDigi Xmas Team`
+    : `嗨 ${values.recipient}，你來得太早啦～${values.sender} 為你準備的聖誕禮物還在包裝中 🎁\n我們會在 12 月 19 日寫信提醒你，第一份驚喜一解鎖就叫你來拆。\n在那之前先別偷看喔，到時候見！\n\nDigi Xmas Team`,
+  openLabel: english ? 'Peek at my gift calendar' : '先去看看我的禮物日曆',
+  unsubscribeLabel: english ? 'Unsubscribe' : '取消訂閱',
+});
+
 /** Requires explicitly configured copy for all reminder types; no draft is a default. */
 export function createReminderRenderer(copyJson: string, origin: string, secret: string, mail: { from: string; replyTo?: string } = { from: '' }) {
   const base = new URL(origin);
   if (base.protocol !== 'https:' || base.username || base.password || base.pathname !== '/' || base.search || base.hash || !secret) throw new Error('Invalid reminder configuration');
-  const copy: Record<string, Entry> = JSON.parse(copyJson);
+  const copy: Record<string, EntrySource> = JSON.parse(copyJson);
   if (!copy || typeof copy !== 'object') throw new Error('Reminder copy is incomplete');
-  const text = (value: unknown) => typeof value === 'string' && value.trim() && value.length <= 2000;
-  if (kinds.some(kind => !copy[kind] || ['subject', 'body', 'openLabel', 'unsubscribeLabel'].some(key => !text(copy[kind][key as keyof Entry])) || (copy[kind].heading !== undefined && !text(copy[kind].heading)))) throw new Error('Reminder copy is incomplete');
+  const text = (value: unknown) => typeof value === 'string' && value.trim().length > 0 && value.length <= 2000;
+  const complete = (entry: unknown) => Boolean(entry) && typeof entry === 'object'
+    && ['subject', 'body', 'openLabel', 'unsubscribeLabel'].every(key => text((entry as Entry)[key as keyof Entry]))
+    && ((entry as Entry).heading === undefined || text((entry as Entry).heading));
+  if (kinds.some(kind => !copy[kind] || !(isLanguagePair(copy[kind]) ? complete(copy[kind].zh) && complete(copy[kind].en) : complete(copy[kind])))) throw new Error('Reminder copy is incomplete');
   return (reminder: Reminder): ReminderCopy => {
     const english = reminder.language === 'en';
-    const entry = reminder.kind === 'recipient_confirm' ? {
-      subject: english ? 'Got it! See you on December 19 🎄' : '收到！12 月 19 日見 🎄',
-      heading: english ? `${reminder.recipient}, your gift is still being wrapped 🎁` : `${reminder.recipient}，你的禮物還在包裝中 🎁`,
-      body: english
-        ? `Hi ${reminder.recipient}, you're a little early! ${reminder.sender}'s Christmas surprise for you is still being wrapped 🎁\nNo worries, we'll send you a reminder on December 19, right when your first gift unlocks.\nNo peeking until then. See you soon!\n\nDigi Xmas team`
-        : `嗨 ${reminder.recipient}，你來得太早啦～${reminder.sender} 為你準備的聖誕禮物還在包裝中 🎁\n沒問題，我們會在 12 月 19 日寫信提醒你，第一份驚喜一解鎖就叫你來拆。\n在那之前先別偷看喔，到時候見！\n\nDigi Xmas team`,
-      openLabel: english ? 'Peek at my gift calendar' : '先去看看我的禮物日曆',
-      unsubscribeLabel: english ? 'Unsubscribe' : '取消訂閱',
-    } : copy[reminder.kind];
-    if (!entry) throw new Error('Unknown reminder kind');
-    // Copy loaded from REMINDER_COPY_JSON keeps its authored {recipient}/{sender} placeholders;
-    // fill them with real names. The built-in recipient_confirm copy is already interpolated above.
-    const resolved = reminder.kind === 'recipient_confirm' ? entry : {
-      ...entry,
-      subject: fillPlaceholders(entry.subject, reminder),
-      body: fillPlaceholders(entry.body, reminder),
-      ...(entry.heading !== undefined ? { heading: fillPlaceholders(entry.heading, reminder) } : {}),
-      openLabel: fillPlaceholders(entry.openLabel, reminder),
+    const values: Placeholders = {
+      recipient: reminder.recipient ?? '',
+      sender: reminder.sender ?? '',
+      day: reminder.day,
+      remaining: reminder.remaining,
     };
+    const raw = copy[reminder.kind];
+    // sender_unbound is read by the sender, so it follows the sender's language rather than the recipient's.
+    let authored: Entry | undefined;
+    if (reminder.kind === 'recipient_confirm') authored = confirmationEntry(english, reminder, values);
+    else if (raw) authored = isLanguagePair(raw) ? raw[english ? 'en' : 'zh'] : raw;
+    if (!authored) throw new Error('Unknown reminder kind');
+    const resolved = reminder.kind === 'recipient_confirm' ? authored : {
+      ...authored,
+      subject: fillPlaceholders(authored.subject, values),
+      body: fillPlaceholders(authored.body, values),
+      ...(authored.heading !== undefined ? { heading: fillPlaceholders(authored.heading, values) } : {}),
+      openLabel: fillPlaceholders(authored.openLabel, values),
+    };
+    // Mailing an unfilled {name} is worse than failing loudly here, where the caller can mark the row unknown.
+    const leftovers = [resolved.subject, resolved.heading ?? '', resolved.body, resolved.openLabel]
+      .flatMap(findLeftoverPlaceholders);
+    if (leftovers.length) throw new Error(`Unfilled reminder placeholder: ${Array.from(new Set(leftovers)).join(',')}`);
     // Every reminder kind shares one layout; a type without its own approved heading falls back to the subject.
     const heading = resolved.heading || resolved.subject;
     const openUrl = new URL(reminder.kind === 'sender_done' ? '/studio' : `/gift/${encodeURIComponent(reminder.code)}?from=email`, base);
@@ -71,8 +116,13 @@ export function createReminderRenderer(copyJson: string, origin: string, secret:
     stopUrl.searchParams.set('token', token);
     const openHref = escapeHtml(openUrl.toString());
     const stopHref = escapeHtml(stopUrl.toString());
-    const paragraphs = splitCopyLines(resolved.body);
-    const signature = paragraphs.length > 1 ? paragraphs.pop()! : '';
+    const allLines = splitCopyLines(resolved.body);
+    // The signature is never copy-controlled: every mail signs off the same way. If a draft already
+    // ends with a signature line we drop it and re-add ours, so no mail can ship unsigned or doubled.
+    const lastLine = allLines[allLines.length - 1] ?? '';
+    const signedByDraft = /^\s*Digi\s*Xmas\s+Team\s*$/i.test(lastLine);
+    const paragraphs = signedByDraft ? allLines.slice(0, -1) : allLines;
+    const signature = signatureLine;
     const headingHtml = escapeHtml(heading);
     const html = [
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f8f6f1" style="width:100%;margin:0;padding:0;border-collapse:collapse;background-color:#f8f6f1;">',

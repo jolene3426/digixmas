@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createReminderRenderer, cleanSenderName, splitCopyLines } from '../src/lib/reminder-copy.ts';
 
 const entry = { subject: 'subject', body: '<script>bad</script>', openLabel: 'Open <gift> & go', unsubscribeLabel: 'Stop' };
 const copy = JSON.stringify({ sender_done: entry, sender_unbound: entry, start: entry, catchup: entry, final: entry });
 const mail = { from: 'DigiXmas <gifts@digi-xmas.com>', replyTo: 'hello@digi-xmas.com' };
+// The real, approved copy from 信件草稿 v2（2026/12/06）, kept as a sample under docs/.
+const docCopy = readFileSync(new URL('../docs/reminder-copy-sample.json', import.meta.url), 'utf8');
 
 test('reminder copy must be supplied and always includes a scoped unsubscribe link', () => {
   assert.throws(() => createReminderRenderer('{}', 'https://example.test', 'local-secret'));
@@ -15,19 +18,21 @@ test('reminder copy must be supplied and always includes a scoped unsubscribe li
   assert.equal(confirmation.subject, '收到！12 月 19 日見 🎄');
   assert.match(confirmation.html, /小明/);
   assert.match(confirmation.html, /&lt;Alice&gt;/);
-  assert.match(confirmation.html, /小明，你的禮物還在包裝中 🎁/);
-  assert.match(confirmation.html, /沒問題，我們會在 12 月 19 日寫信提醒你，第一份驚喜一解鎖就叫你來拆。/);
-  assert.match(confirmation.html, /Digi Xmas team/);
+  assert.match(confirmation.html, /小明，你的禮物還不能打開 🎁/);
+  assert.match(confirmation.html, /我們會在 12 月 19 日寫信提醒你，第一份驚喜一解鎖就叫你來拆。/);
+  assert.doesNotMatch(confirmation.html, /沒問題，/);
+  assert.match(confirmation.html, /Digi Xmas Team/);
   assert.doesNotMatch(confirmation.html, /6:30/);
   assert.match(confirmation.html, /\/gift\/abcdefghijk2\?from=email/);
   assert.match(confirmation.html, /\/api\/gift\/unsubscribe\?token=/);
   const english = render({ code: 'abcdefghijk2', kind: 'recipient_confirm', consentAt: '2026-11-24T01:00:00Z', language: 'en', recipient: 'Bob', sender: 'Alice' });
   assert.equal(english.subject, 'Got it! See you on December 19 🎄');
-  assert.match(english.html, /Bob, your gift is still being wrapped 🎁/);
-  assert.match(english.html, /Hi Bob, you&#39;re a little early! Alice&#39;s/);
+  assert.match(english.html, /Bob, your gift is not able to open yet 🎁/);
+  assert.match(english.html, /Hi Bob,/);
+  assert.match(english.html, /Christmas surprise from Alice/);
   assert.match(english.html, /Peek at my gift calendar/);
   assert.match(english.html, /reminder on December 19/);
-  assert.match(english.html, /Digi Xmas team/);
+  assert.match(english.html, /Digi Xmas Team/);
   for (const [kind, consentAt] of [['start', '2026-11-24T01:00:00Z'], ['sender_unbound', null]]) {
     const message = render({ code: 'abcdefghijk2', kind, consentAt });
     assert.doesNotMatch(message.html, /<script>/);
@@ -45,7 +50,7 @@ test('every mail kind uses the same inline-only layout with centred max-width co
     assert.match(message.html, /bgcolor="#f8f6f1"/);
     assert.match(message.html, /max-width:560px;margin:0 auto/);
     assert.match(message.html, /color:#a12f2b;">DigiXmas</);
-    assert.match(message.html, /font-size:28px;line-height:1\.3;font-weight:bold;color:#63391f;">(Heading \w+|&lt;Bob&gt;, your gift is still being wrapped 🎁|subject)</);
+    assert.match(message.html, /font-size:28px;line-height:1\.3;font-weight:bold;color:#63391f;">(Heading \w+|&lt;Bob&gt;, your gift is not able to open yet 🎁|subject)</);
     assert.match(message.html, /bgcolor="#a12f2b" style="background-color:#a12f2b;border:2px solid #ffffff;border-radius:999px;padding:14px 32px/);
     assert.match(message.html, /font-size:16px;font-weight:bold;line-height:20px;"><a href="https:\/\/example\.test\/gift\/abcdefghijk2\?from=email"/);
     assert.ok(message.html.indexOf('/api/gift/unsubscribe?token=') > message.html.indexOf('/gift/abcdefghijk2?from=email'), 'unsubscribe link comes after the open button');
@@ -56,7 +61,7 @@ test('every mail kind uses the same inline-only layout with centred max-width co
       assert.match(message.html, /Heading \w+/);
       assert.match(message.html, /Open &lt;gift&gt; &amp; go/);
     } else {
-      assert.match(message.html, /&lt;Bob&gt;, your gift is still being wrapped 🎁/);
+      assert.match(message.html, /&lt;Bob&gt;, your gift is not able to open yet 🎁/);
       assert.match(message.html, /Peek at my gift calendar/);
     }
   }
@@ -65,14 +70,14 @@ test('every mail kind uses the same inline-only layout with centred max-width co
 });
 
 test('each body line becomes its own paragraph with its own spacing', () => {
-  const multi = JSON.stringify(Object.fromEntries(Object.keys(JSON.parse(copy)).map(kind => [kind, { ...entry, body: 'First line\nSecond line\n\nDigi Xmas team' }])));
+  const multi = JSON.stringify(Object.fromEntries(Object.keys(JSON.parse(copy)).map(kind => [kind, { ...entry, body: 'First line\nSecond line' }])));
   const { html } = createReminderRenderer(multi, 'https://example.test', 'local-secret', mail)({ code: 'abcdefghijk2', kind: 'start', consentAt: '2026-11-24T01:00:00Z', language: 'en' });
   assert.match(html, /padding:0 0 16px;[^>]*>First line</);
   assert.match(html, /padding:0 0 16px;[^>]*>Second line</);
   assert.doesNotMatch(html, /<br/, 'no hard line breaks inside one paragraph');
-  const signature = /<td align="center" style="padding:0 0 8px;[^>]*>Digi Xmas team</.exec(html);
+  const signature = /<td align="center" style="padding:0 0 8px;[^>]*>Digi Xmas Team</.exec(html);
   assert.ok(signature, 'the last line is the signature under the button');
-  assert.ok(html.indexOf('Digi Xmas team') > html.indexOf('border-radius:999px'), 'signature sits below the button');
+  assert.ok(html.indexOf('Digi Xmas Team') > html.indexOf('border-radius:999px'), 'signature sits below the button');
   assert.ok(html.indexOf('/api/gift/unsubscribe?token=') > html.indexOf('Digi Xmas team'), 'unsubscribe sits at the bottom');
   assert.deepEqual(splitCopyLines('a\n\n  b  \n'), ['a', 'b']);
 });
@@ -93,13 +98,14 @@ test('plain text version carries heading, body, signature and the unsubscribe li
   const render = createReminderRenderer(copy, 'https://example.test', 'local-secret', mail);
   const message = render({ code: 'abcdefghijk2', kind: 'recipient_confirm', consentAt: '2026-11-24T01:00:00Z', language: 'en', recipient: 'Bob', sender: 'Alice' });
   const lines = message.text.split('\n');
-  assert.equal(lines[0], 'Bob, your gift is still being wrapped 🎁');
-  assert.ok(lines.includes('Hi Bob, you&#39;re a little early! Alice&#39;s Christmas surprise for you is still being wrapped 🎁'));
-  assert.ok(lines.includes('Digi Xmas team'));
+  assert.equal(lines[0], 'Bob, your gift is not able to open yet 🎁');
+  assert.ok(message.text.includes('Hi Bob,'), 'plain text opens with Hi Bob,');
+  assert.ok(message.text.includes('Christmas surprise from Alice'), 'plain text names the sender');
+  assert.ok(lines.includes('Digi Xmas Team'));
   assert.match(message.text, /\nUnsubscribe: https:\/\/example\.test\/api\/gift\/unsubscribe\?token=/);
   assert.doesNotMatch(message.text, /<[a-z]/i, 'plain text has no tags');
   const chinese = render({ code: 'abcdefghijk2', kind: 'recipient_confirm', consentAt: '2026-11-24T01:00:00Z', language: 'zh', recipient: '小明', sender: 'Alice' });
-  assert.equal(chinese.text.split('\n')[0], '小明，你的禮物還在包裝中 🎁');
+  assert.equal(chinese.text.split('\n')[0], '小明，你的禮物還不能打開 🎁');
   assert.match(chinese.text, /\n取消訂閱: https:\/\/example\.test\/api\/gift\/unsubscribe\?token=/);
 });
 
@@ -166,7 +172,7 @@ test('names substituted into copy are escaped afterwards in html and plain text'
     { code: 'abcdefghijk2', kind: 'recipient_confirm', consentAt: '2026-11-24T01:00:00Z', language: 'zh', recipient: '小明', sender: 'Alice' }
   );
   assert.equal(confirm.subject, '收到！12 月 19 日見 🎄');
-  assert.match(confirm.html, /小明，你的禮物還在包裝中 🎁/);
+  assert.match(confirm.html, /小明，你的禮物還不能打開 🎁/);
 });
 
 test('sender display name follows the recipient language, hides unsafe characters and keeps only the RESEND_FROM address', () => {
@@ -187,4 +193,40 @@ test('sender display name follows the recipient language, hides unsafe character
   const empty = render({ code: 'abcdefghijk2', kind: 'start', consentAt: '2026-11-24T01:00:00Z', language: 'en', sender: '  ' });
   assert.equal(empty.from, 'DigiXmas gift <gifts@digi-xmas.com>');
   assert.equal(cleanSenderName('A<b>"c"\'d\\e\nf'), 'Abcdef');
+});
+
+test('catchup fills the day number {N} and the multi-day count {X} instead of mailing braces', () => {
+  const render = createReminderRenderer(docCopy, 'https://example.test', 'local-secret', mail);
+  const single = render({ code: 'abcdefghijk2', kind: 'catchup', consentAt: '2026-11-24T01:00:00Z', language: 'zh', recipient: '小明', sender: 'Alice', day: 3, remaining: 1 });
+  assert.match(single.text, /還有 1 份禮物/);
+  assert.doesNotMatch(single.html + single.text + single.subject, /\{[A-Za-z0-9]+\}/);
+  const english = render({ code: 'abcdefghijk2', kind: 'catchup', consentAt: '2026-11-24T01:00:00Z', language: 'en', recipient: 'Bob', sender: 'Alice', day: 2 });
+  assert.match(english.text, /day 2/i);
+  assert.doesNotMatch(english.html + english.text + english.subject, /\{[A-Za-z0-9]+\}/);
+  // When several days were missed the count replaces the day number.
+  const many = render({ code: 'abcdefghijk2', kind: 'catchup', consentAt: '2026-11-24T01:00:00Z', language: 'zh', recipient: '小明', sender: 'Alice', day: 5, remaining: 3 });
+  assert.match(many.html, /還有 3 份禮物/);
+  assert.doesNotMatch(many.html, /第 5 天/);
+  assert.doesNotMatch(many.html + many.text + many.subject, /\{[A-Za-z0-9]+\}/);
+});
+
+test('every mail type renders in both languages with real names and no leftover braces', () => {
+  const render = createReminderRenderer(docCopy, 'https://example.test', 'local-secret', mail);
+  const kinds = ['start', 'catchup', 'final', 'sender_unbound'];
+  for (const language of ['zh', 'en']) {
+    for (const kind of kinds) {
+      const message = render({ code: 'abcdefghijk2', kind, consentAt: '2026-11-24T01:00:00Z', language, recipient: '小明', sender: 'Alice', day: 2, remaining: 2 });
+      const all = `${message.subject}\n${message.heading ?? ''}\n${message.html}\n${message.text}`;
+      assert.doesNotMatch(all, /\{[A-Za-z0-9]+\}/, `${kind}/${language} left a placeholder`);
+      assert.doesNotMatch(all, /undefined|\[object Object\]/, `${kind}/${language} rendered a missing value`);
+    }
+  }
+});
+
+test('missing names leave no braces behind, so a mail can never ship literal {recipient}', () => {
+  const render = createReminderRenderer(docCopy, 'https://example.test', 'local-secret', mail);
+  const message = render({ code: 'abcdefghijk2', kind: 'start', consentAt: '2026-11-24T01:00:00Z', language: 'zh' });
+  assert.doesNotMatch(message.html + message.text + message.subject, /\{[A-Za-z0-9]+\}/);
+  assert.match(message.html, /第一份驚喜已經在等你囉/);
+  assert.doesNotMatch(message.html, /undefined/);
 });

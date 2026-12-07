@@ -1,0 +1,66 @@
+{
+  "sender_unbound": {
+    "zh": {
+      "subject": "{recipient} 還沒拆開 {sender} 的聖誕禮物 🎁",
+      "heading": "{recipient} 還沒拆開你的禮物",
+      "body": "嗨 {sender}，\n你準備的聖誕倒數日曆，{recipient} 還沒有拆開。\n把收件人連結再傳給他一次，提醒他來看看：",
+      "openLabel": "查看禮物連結",
+      "unsubscribeLabel": "取消訂閱這類提醒"
+    },
+    "en": {
+      "subject": "{recipient} hasn't opened {sender}'s Christmas gift yet 🎁",
+      "heading": "{recipient} hasn't opened your gift yet",
+      "body": "Hi {sender},\nThe Christmas countdown calendar you made is still waiting for {recipient}.\nSend the recipient link again to nudge them:",
+      "openLabel": "View gift link",
+      "unsubscribeLabel": "Unsubscribe from these reminders"
+    }
+  },
+  "start": {
+    "zh": {
+      "subject": "{recipient}，第一份禮物解鎖了 🎄",
+      "heading": "{recipient}，你的日曆開始囉",
+      "body": "嗨 {recipient}，\n{sender} 為你準備的聖誕倒數日曆，從今天開始每天開一格。\n第一份驚喜已經在等你囉：",
+      "openLabel": "打開今天的禮物",
+      "unsubscribeLabel": "取消訂閱這類提醒"
+    },
+    "en": {
+      "subject": "{recipient}, your first gift is unlocked 🎄",
+      "heading": "{recipient}, your calendar starts today",
+      "body": "Hi {recipient},\nThe Christmas countdown calendar from {sender} starts today, with one box to open each day.\nYour first surprise is ready:",
+      "openLabel": "Open today's gift",
+      "unsubscribeLabel": "Unsubscribe from these reminders"
+    }
+  },
+  "catchup": {
+    "zh": {
+      "subject": "{recipient}，還有 {X} 份禮物在等你 🎁",
+      "heading": "{recipient}，有禮物還沒拆",
+      "body": "嗨 {recipient}，\n{sender} 準備的日曆裡，還有 {X} 份禮物沒打開喔。\n回去看看，別讓驚喜等太久：",
+      "openLabel": "打開今天的禮物",
+      "unsubscribeLabel": "取消訂閱這類提醒"
+    },
+    "en": {
+      "subject": "{recipient}, day {N} is still waiting 🎁",
+      "heading": "{recipient}, you have a gift to open",
+      "body": "Hi {recipient},\nIn the calendar {sender} made, day {N} is still unopened.\nCome back so the surprise doesn't have to wait:",
+      "openLabel": "Go open your gift",
+      "unsubscribeLabel": "Unsubscribe from these reminders"
+    }
+  },
+  "final": {
+    "zh": {
+      "subject": "{recipient}，聖誕節快樂 🎄 今天是第 {N} 天",
+      "heading": "{recipient}，聖誕快樂",
+      "body": "嗨 {recipient}，\n今天是聖誕節，也是 {sender} 這份日曆的最後一天。\n希望你喜歡這 7 份小禮物：",
+      "openLabel": "打開最後一份禮物",
+      "unsubscribeLabel": "取消訂閱這類提醒"
+    },
+    "en": {
+      "subject": "Merry Christmas, {recipient} 🎄 Day {N} is here",
+      "heading": "Merry Christmas, {recipient}",
+      "body": "Hi {recipient},\nToday is Christmas, and the last day of the calendar from {sender}.\nWe hope you enjoyed the 7 little gifts:",
+      "openLabel": "Open the last gift",
+      "unsubscribeLabel": "Unsubscribe from these reminders"
+    }
+  }
+}
