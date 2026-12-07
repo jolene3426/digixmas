@@ -140,8 +140,10 @@ export default function WorkshopDashboard({
                 // keeps working, and the server re-checks quota on send anyway.
                 const locked = Boolean(quota && !quota.exempt && quota.remaining !== null && quota.remaining <= 0);
                 const left = quota && !quota.exempt && quota.remaining !== null ? Math.max(0, quota.remaining) : null;
+                // A locked entry must stay clickable so it can open the unlock
+                // dialog; the plus entry only needs the create flag.
                 return <>
-                  <button type="button" className={styles.newCard} disabled={!canCreate}
+                  <button type="button" className={styles.newCard} disabled={!locked && !canCreate}
                     data-locked={locked ? "true" : undefined}
                     onClick={locked ? onUnlock : onCreate}>
                     <Stitch color="#63391f" />
