@@ -2,15 +2,18 @@ import { auth } from "@/auth";
 import { isDbConfigured, sql } from "@/lib/db";
 import { isGiftCode } from "@/lib/gift-code";
 import { readSubmission, registerSubmission, type SubmissionDatabase } from "@/lib/submission-store";
-import { isQuotaExempt, readQuota } from "@/lib/promo-store";
+import { isQuotaExempt, readQuotaLimit } from "@/lib/promo-store";
 
 /**
  * The allowance used by an authenticated account: the plan limit, plus any
  * promo credit, unless the server has exempted the address from limits.
+ *
+ * `readQuotaLimit` composes plan + bonus once. The result is a total and is
+ * passed straight through as `baseLimit`, which the stores treat as inclusive.
  */
 async function quotaRuleFor(db: SubmissionDatabase, email: string) {
   if (isQuotaExempt(process.env, email)) return { baseLimit: 1, exempt: true };
-  return { baseLimit: (await readQuota(db, email)).limit ?? 1, exempt: false };
+  return { baseLimit: await readQuotaLimit(db, email), exempt: false };
 }
 
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });

@@ -1,7 +1,7 @@
 import { auth } from "@/auth";
 import { isDbConfigured, sql } from "@/lib/db";
 import { finalizeWithQuota, type SubmissionDatabase } from "@/lib/submission-store";
-import { isQuotaExempt, readQuota } from "@/lib/promo-store";
+import { isQuotaExempt, readQuotaLimit } from "@/lib/promo-store";
 
 export async function POST(request: Request) {
   const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
   const db = sql() as unknown as SubmissionDatabase;
   const result = await finalizeWithQuota(db, email, body, secret, async () => {
     if (isQuotaExempt(process.env, email)) return { baseLimit: 1, exempt: true };
-    return { baseLimit: (await readQuota(db, email)).limit ?? 1, exempt: false };
+    return { baseLimit: await readQuotaLimit(db, email), exempt: false };
   });
   if (result.status !== 201) return reply(result, result.status);
   return reply({ calendarId: result.giftCode, publicKey: result.giftCode, shareUrl: new URL(`/gift/${encodeURIComponent(result.giftCode)}`, origin.origin).toString() }, 201);

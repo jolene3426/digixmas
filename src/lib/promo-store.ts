@@ -181,6 +181,19 @@ export async function readQuota(db: SubmissionDatabase, email: string, baseLimit
   return { limit, used, bonus, remaining: Math.max(0, limit - used), isAdmin: false, exempt: false };
 }
 
+/**
+ * Total allowance for quota enforcement: plan limit plus promo/admin credit.
+ *
+ * Callers must pass this total as `baseLimit` to registerSubmission /
+ * finalizeSubmission, whose checks treat it as the already-inclusive ceiling.
+ * Never round-trip it back through readQuota -- doing so double-counted the
+ * bonus and let a claimed account send one calendar past its allowance.
+ */
+export async function readQuotaLimit(db: SubmissionDatabase, email: string, planLimit = DEFAULT_CALENDAR_LIMIT): Promise<number> {
+  const { limit } = await readQuota(db, email, planLimit);
+  return limit ?? Number.POSITIVE_INFINITY;
+}
+
 /** Exempt accounts are unlimited; callers only ask for "is there any left". */
 export async function readQuotaRemaining(db: SubmissionDatabase, email: string, baseLimit = DEFAULT_CALENDAR_LIMIT): Promise<number> {
   const { remaining } = await readQuota(db, email, baseLimit);
