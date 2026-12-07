@@ -108,6 +108,54 @@ export async function redeemPromoCode(db: SubmissionDatabase, email: string, tok
   return { outcome: 'claimed', bonusCalendars: Number(credited[0].bonus_calendars) };
 }
 
+/**
+ * What a visitor may be told about a link, and nothing more: never who holds
+ * it. `claimed-by-you` is only computed when the caller passes a session
+ * email, and the comparison stays in SQL against the stored hash.
+ */
+export type PromoStatus = { state: 'valid' | 'expired' | 'claimed' | 'claimed-by-you' | 'invalid' | 'unavailable'; bonusCalendars: number | null };
+
+export async function readPromoStatus(db: SubmissionDatabase, token: unknown, email: string | null, now: Date): Promise<PromoStatus> {
+  if (Number.isNaN(now.getTime())) throw new RangeError('invalid time');
+  const hash = promoTokenHash(token);
+  if (!hash) return { state: 'invalid', bonusCalendars: null };
+  const [row] = await db.query(
+    `SELECT bonus_calendars, expires_at, claimed_by_email,
+            (claimed_by_email IS NOT NULL AND lower(claimed_by_email) = lower($2::text)) AS mine
+       FROM digixmas.promo_codes WHERE token_hash=$1`,
+    [hash, email],
+  );
+  if (!row) return { state: 'invalid', bonusCalendars: null };
+  const bonus = Number(row.bonus_calendars);
+  if (row.claimed_by_email !== null && row.claimed_by_email !== undefined) {
+    return { state: row.mine === true ? 'claimed-by-you' : 'claimed', bonusCalendars: bonus };
+  }
+  if (new Date(String(row.expires_at)).getTime() <= now.getTime()) return { state: 'expired', bonusCalendars: bonus };
+  return { state: 'valid', bonusCalendars: bonus };
+}
+
+/**
+ * 0 rows from the claim CTE means one of several reasons; look again to say
+ * which. Used by the API so the UI can explain a refusal, and by tests.
+ */
+export async function diagnoseClaimFailure(db: SubmissionDatabase, token: unknown, email: string, now: Date): Promise<'invalid' | 'expired' | 'claimed' | 'account-already-used' | 'claimed-by-you'> {
+  const hash = promoTokenHash(token);
+  if (!hash) return 'invalid';
+  const [row] = await db.query('SELECT expires_at, claimed_by_email FROM digixmas.promo_codes WHERE token_hash=$1', [hash]);
+  if (!row) return 'invalid';
+  if (row.claimed_by_email !== null && row.claimed_by_email !== undefined) {
+    return lowerEquals(row.claimed_by_email, email) ? 'claimed-by-you' : 'claimed';
+  }
+  const [owned] = await db.query('SELECT 1 AS taken FROM digixmas.promo_codes WHERE lower(claimed_by_email)=lower($1) LIMIT 1', [email]);
+  if (owned) return 'account-already-used';
+  if (new Date(String(row.expires_at)).getTime() <= now.getTime()) return 'expired';
+  return 'invalid';
+}
+
+function lowerEquals(a: unknown, b: string): boolean {
+  return String(a).trim().toLowerCase() === b.trim().toLowerCase();
+}
+
 export type Quota = { limit: number | null; used: number; bonus: number; remaining: number | null; isAdmin: boolean; exempt: boolean };
 export const DEFAULT_CALENDAR_LIMIT = 1;
 
@@ -135,6 +183,19 @@ export async function readQuota(db: SubmissionDatabase, email: string, baseLimit
   if (await hasActivePaidOrder(db, email)) return { limit: null, used, bonus, remaining: null, isAdmin: false, exempt: false };
   const limit = Math.max(0, Math.floor(baseLimit)) + bonus;
   return { limit, used, bonus, remaining: Math.max(0, limit - used), isAdmin: false, exempt: false };
+}
+
+/**
+ * Total allowance for quota enforcement: plan limit plus promo/admin credit.
+ *
+ * Callers must pass this total as `baseLimit` to registerSubmission /
+ * finalizeSubmission, whose checks treat it as the already-inclusive ceiling.
+ * Never round-trip it back through readQuota -- doing so double-counted the
+ * bonus and let a claimed account send one calendar past its allowance.
+ */
+export async function readQuotaLimit(db: SubmissionDatabase, email: string, planLimit = DEFAULT_CALENDAR_LIMIT): Promise<number> {
+  const { limit } = await readQuota(db, email, planLimit);
+  return limit ?? Number.POSITIVE_INFINITY;
 }
 
 /** Exempt accounts are unlimited; callers only ask for "is there any left". */

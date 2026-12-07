@@ -29,8 +29,8 @@ const burstShapes = [
 ];
 const burstPattern = [0, 1, 2, 3, 4, 1, 3, 4, 0, 2, 4, 3];
 
-export function WrapConfirmation({ onCancel, onConfirm, sending, wrapped, error, onUnlock, unlockPending, unlockError }: {
-  onCancel: () => void; onConfirm: () => void; sending: boolean; wrapped: boolean; error: string;
+export function WrapConfirmation({ onCancel, onConfirm, onBack, sending, wrapped, error, onUnlock, unlockPending, unlockError }: {
+  onCancel: () => void; onConfirm: () => void; onBack: () => void; sending: boolean; wrapped: boolean; error: string;
   /** 免費額度用完時才傳：點了就去 Polar 結帳解鎖無限日曆。 */
   onUnlock?: () => void; unlockPending?: boolean; unlockError?: string;
 }) {
@@ -41,7 +41,7 @@ export function WrapConfirmation({ onCancel, onConfirm, sending, wrapped, error,
     {error && <p role="alert">{error}</p>}
     <div className="wrap-action" data-wrapped={wrapped} aria-busy={sending}>
       <StitchedButton standalone disabled={sending} onClick={onConfirm}>
-        {w("確認打包", "Confirm & wrap")}
+        {error ? w("重試送出", "Try again") : w("確認打包", "Confirm & wrap")}
       </StitchedButton>
       {wrapped && <span className="wrap-burst" aria-hidden="true">
         {Array.from({ length: 24 }, (_, index) => <svg viewBox="0 0 24 24" key={index} style={{
@@ -59,7 +59,7 @@ export function WrapConfirmation({ onCancel, onConfirm, sending, wrapped, error,
         </StitchedButton>
       </div>
     </>}
-    <BackAction label={w("我再看一下", "One last look")} disabled={sending} onClick={onCancel} />
+    <BackAction label={error ? w("返回修改", "Back to edit") : w("我再看一下", "One last look")} disabled={sending} onClick={error ? onBack : onCancel} />
   </GiftDialog>;
 }
 

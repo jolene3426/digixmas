@@ -101,7 +101,7 @@ test('calendar and all seven gifts commit together without a recoverable draft',
 test('one registered submission commits seven gifts once and rejects other owners and changed content', async t => {
   const db = new PGlite();
   t.after(() => db.close());
-  for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql', '008_media_digest.sql', '009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql','012_media_retention.sql','013_submission_failure_reason.sql','021_promo_codes.sql','022_promo_redemptions.sql','023_account_quotas.sql']) {
+  for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql', '008_media_digest.sql', '009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql','012_media_retention.sql','013_submission_failure_reason.sql','021_promo_codes.sql','022_promo_redemptions.sql','023_account_quotas.sql','025_reminder_language.sql']) {
     await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
   }
   const client = {
@@ -122,14 +122,18 @@ test('one registered submission commits seven gifts once and rejects other owner
   assert.equal((await finalizeSubmission(client, 'alice@example.test', { ...payload, recipientName: 'Changed' }, 'local-key')).status, 409);
   const styledCode = 'abcdefghijk9';
   // This account already spent its one free calendar; grant a second credit.
+  // The caller reads the total allowance (plan 1 + bonus 1 = 2) and passes it
+  // in; registerSubmission no longer re-adds the bonus itself.
   await db.query("INSERT INTO digixmas.account_quotas (email, bonus_calendars, source) VALUES ('alice@example.test', 1, 'admin')");
-  assert.equal(await registerSubmission(client, 'alice@example.test', styledCode), true);
+  assert.equal(await registerSubmission(client, 'alice@example.test', styledCode, { baseLimit: 2, exempt: false }), true);
   const styled = structuredClone(payload); styled.idempotencyKey = styledCode; styled.gifts[0].content.paper = 3;
-  assert.equal((await finalizeSubmission(client, 'alice@example.test', styled, 'local-key')).status, 201);
-  assert.equal((await finalizeSubmission(client, 'alice@example.test', styled, 'local-key')).status, 201);
+  // Total allowance is 2; alice has spent 1, so exactly one more may be sent.
+  const allowed = { baseLimit: 2, exempt: false };
+  assert.equal((await finalizeSubmission(client, 'alice@example.test', styled, 'local-key', allowed)).status, 201);
+  assert.equal((await finalizeSubmission(client, 'alice@example.test', styled, 'local-key', allowed)).status, 201);
   assert.equal((await db.query('SELECT details FROM digixmas.gift_content WHERE gift_code=$1 AND day=1',[styledCode])).rows[0].details.paper, 3);
   styled.gifts[0].content.paper = 2;
-  assert.equal((await finalizeSubmission(client, 'alice@example.test', styled, 'local-key')).status, 409);
+  assert.equal((await finalizeSubmission(client, 'alice@example.test', styled, 'local-key', allowed)).status, 409);
   assert.equal((await readSubmission(client, 'alice@example.test', code)).status, 'succeeded');
   assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.gifts WHERE gift_code=$1', [code])).rows[0].n, 1);
   assert.equal((await db.query("SELECT count(*)::int AS n FROM digixmas.reminder_outbox WHERE gift_code=$1 AND kind='sender_done'", [code])).rows[0].n, 0);
@@ -142,8 +146,12 @@ test('one registered submission commits seven gifts once and rejects other owner
   const failed = await finalizeSubmission(client, 'alice@example.test', invalid, 'local-key');
   assert.doesNotMatch(JSON.stringify(failed), /PRIVATE-SECRET-AS-KEY/);
   const failedCode = 'abcdefghijk3';
+  // alice has now completed 2 calendars; one more admin credit makes 3 total,
+  // so this submission is within quota and the fault injection below is what
+  // aborts it (not the allowance guard).
   await db.query("INSERT INTO digixmas.account_quotas (email, bonus_calendars, source) VALUES ('alice@example.test', 1, 'admin')");
-  await registerSubmission(client, 'alice@example.test', failedCode);
+  const room3 = { baseLimit: 3, exempt: false };
+  await registerSubmission(client, 'alice@example.test', failedCode, room3);
   const retryPayload = { ...payload, idempotencyKey: failedCode };
   const fault = { ...client, transaction: build => {
     const requests = build({ query: (text, values = []) => ({ text, values }) });
@@ -154,14 +162,17 @@ test('one registered submission commits seven gifts once and rejects other owner
       }
     });
   } };
-  await assert.rejects(() => finalizeSubmission(fault, 'alice@example.test', retryPayload, 'local-key'), /simulated failure/);
+  await assert.rejects(() => finalizeSubmission(fault, 'alice@example.test', retryPayload, 'local-key', room3), /simulated failure/);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.gifts WHERE gift_code=$1', [failedCode])).rows[0].n, 0);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.reminder_outbox WHERE gift_code=$1', [failedCode])).rows[0].n, 0);
   assert.equal((await readSubmission(client, 'alice@example.test', failedCode)).status, 'preparing');
-  assert.equal((await finalizeSubmission(client, 'alice@example.test', retryPayload, 'local-key')).status, 201);
+  assert.equal((await finalizeSubmission(client, 'alice@example.test', retryPayload, 'local-key', room3)).status, 201);
   const expiredCode = 'abcdefghijk4';
   await db.query("INSERT INTO digixmas.account_quotas (email, bonus_calendars, source) VALUES ('alice@example.test', 1, 'admin')");
-  await registerSubmission(client, 'alice@example.test', expiredCode);
+  // alice has completed 3 now; this fourth credit keeps registration within
+  // the allowance so the expiry path below is what the test exercises.
+  const room4 = { baseLimit: 4, exempt: false };
+  assert.equal(await registerSubmission(client, 'alice@example.test', expiredCode, room4), true);
   assert.equal(await acknowledgeSubmission(client, 'alice@example.test', expiredCode), 'not-terminal');
   assert.equal(await expireSubmission(client, 'bob@example.test', expiredCode), null);
   await db.query("UPDATE digixmas.submissions SET expires_at = now() - interval '1 second' WHERE gift_code = $1", [expiredCode]);
@@ -173,14 +184,14 @@ test('one registered submission commits seven gifts once and rejects other owner
   assert.equal((await finalizeSubmission(client, 'alice@example.test', expiredPayload, 'local-key')).status, 422);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.gifts WHERE gift_code=$1', [expiredCode])).rows[0].n, 0);
   const closedCode = 'abcdefghijk5';
-  await registerSubmission(client, 'alice@example.test', closedCode);
+  await registerSubmission(client, 'alice@example.test', closedCode, room4);
   assert.equal(await closeSubmission(client, 'bob@example.test', closedCode), null);
   assert.equal((await closeSubmission(client, 'alice@example.test', closedCode)).failureReason, 'submission-closed');
   assert.equal((await finalizeSubmission(client, 'alice@example.test', { ...payload, idempotencyKey: closedCode }, 'local-key')).error, 'submission-closed');
   assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.gifts WHERE gift_code=$1', [closedCode])).rows[0].n, 0);
   const raceCode = 'abcdefghijk6';
-  await registerSubmission(client, 'alice@example.test', raceCode);
-  const [closed, submitted] = await Promise.all([closeSubmission(client, 'alice@example.test', raceCode), finalizeSubmission(client, 'alice@example.test', { ...payload, idempotencyKey: raceCode }, 'local-key')]);
+  assert.equal(await registerSubmission(client, 'alice@example.test', raceCode, room4), true);
+  const [closed, submitted] = await Promise.all([closeSubmission(client, 'alice@example.test', raceCode), finalizeSubmission(client, 'alice@example.test', { ...payload, idempotencyKey: raceCode }, 'local-key', room4)]);
   const final = await readSubmission(client, 'alice@example.test', raceCode);
   const count = (await db.query('SELECT count(*)::int AS n FROM digixmas.gifts WHERE gift_code=$1', [raceCode])).rows[0].n;
   assert.ok((final.status === 'failed' && count === 0 && submitted.status === 422 && closed.status === 'failed') || (final.status === 'succeeded' && count === 1 && submitted.status === 201));

@@ -2,12 +2,15 @@ import { upload } from "@vercel/blob/client";
 import type { Gift } from "./gifts";
 
 type Media = { id: string; kind: "photo" | "audio"; blob: Blob; sha256: string; uploaded: boolean };
-type Submission = { idempotencyKey: string; timezone: string; recipientName: string; gifts: Array<{ id: number; date: string; content: Record<string, unknown> }> };
-export type Attempt = { code: string; recipient: string; timezone: string; gifts: Gift[]; media: Map<number, Media>; payload: Submission | null };
-export type SubmissionErrorKind = "connection" | "login" | "media" | "recording" | "rejected" | "closed" | "missing-media" | "unconfirmed" | "quota" | "other";
+type Submission = { idempotencyKey: string; timezone: string; recipientName: string; language: string; gifts: Array<{ id: number; date: string; content: Record<string, unknown> }> };
+export type Attempt = { code: string; recipient: string; timezone: string; language: string; gifts: Gift[]; media: Map<number, Media>; payload: Submission | null };
+export type SubmissionErrorKind = "connection" | "login" | "media" | "recording" | "rejected" | "closed" | "missing-media" | "unconfirmed" | "quota" | "not-found" | "other";
 export class SubmissionError extends Error {
   kind: SubmissionErrorKind;
-  constructor(kind: SubmissionErrorKind, message: string, options?: ErrorOptions) { super(message, options); this.kind = kind; }
+  /** True when the server provably never created the submission row, so there
+   *  is nothing left to close: the caller can drop the attempt safely. */
+  attemptDropped: boolean;
+  constructor(kind: SubmissionErrorKind, message: string, options?: ErrorOptions, attemptDropped = false) { super(message, options); this.kind = kind; this.attemptDropped = attemptDropped; }
 }
 
 /**
@@ -18,10 +21,12 @@ export class SubmissionError extends Error {
  */
 export function submissionErrorKind(status: number, error: unknown): SubmissionErrorKind {
   if (status === 401) return "login";
-  if (error === "quota-exceeded") return "quota";
+  if (status === 402 || error === "quota-exceeded") return "quota";
   if (error === "media-not-ready") return "media";
   if (error === "recording-too-long") return "recording";
   if (error === "submission-closed" || error === "submission-expired") return "closed";
+  if (error === "not-found") return "not-found";
+  if (status === 404) return "not-found";
   if (status >= 500) return "connection";
   return "other";
 }
@@ -39,10 +44,10 @@ export async function startPolarCheckout(): Promise<{ ok: true; url: string } | 
 }
 
 const alphabet = "abcdefghijkmnpqrstuvwxyz23456789";
-export function newAttempt(gifts: (Gift | null)[], recipient: string): Attempt {
+export function newAttempt(gifts: (Gift | null)[], recipient: string, language = "zh"): Attempt {
   if (gifts.length !== 7 || gifts.some(g => !g) || !recipient.trim()) throw new Error("請完成七份禮物並填寫收件人名字。");
   const bytes = crypto.getRandomValues(new Uint8Array(12));
-  return { code: Array.from(bytes, n => alphabet[n % alphabet.length]).join(""), recipient: recipient.trim(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, gifts: gifts.map(g => ({ ...g! })), media: new Map(), payload: null };
+  return { code: Array.from(bytes, n => alphabet[n % alphabet.length]).join(""), recipient: recipient.trim(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, language: language === "en" ? "en" : "zh", gifts: gifts.map(g => ({ ...g! })), media: new Map(), payload: null };
 }
 
 async function request(path: string, method = "GET", body?: unknown) {
@@ -90,10 +95,23 @@ async function mediaFor(attempt: Attempt, index: number, data: string | undefine
 }
 
 export async function submitAttempt(attempt: Attempt, uploadFile: typeof upload = upload): Promise<string> {
-  const registered = await request("/api/gift/submissions", "POST", { idempotencyKey: attempt.code });
-  if (registered.status === "succeeded" && registered.calendarId === attempt.code) return shareLink(attempt.code);
-  if (registered.status === "succeeded") throw new SubmissionError("unconfirmed", "Invalid submission status response");
-  if (registered.status === "failed") throw new SubmissionError("closed", "Submission is closed");
+  try {
+    const registered = await request("/api/gift/submissions", "POST", { idempotencyKey: attempt.code });
+    if (registered.status === "succeeded" && registered.calendarId === attempt.code) return shareLink(attempt.code);
+    if (registered.status === "succeeded") throw new SubmissionError("unconfirmed", "Invalid submission status response");
+    if (registered.status === "failed") throw new SubmissionError("closed", "Submission is closed");
+  } catch (error) {
+    // A quota refusal means the server never registered this attempt, and a
+    // 404 means it no longer knows about it. Either way there is no <code>
+    // submission to close later, so the attempt must not stay "active" -- the
+    // caller clears it and the user goes straight back to editing.
+    //
+    // When registering failed for an unknown reason (connection drop, 5xx)
+    // we cannot tell whether the row exists: the caller keeps the attempt so
+    // the status check / safe retry path still has something to resolve.
+    if (error instanceof SubmissionError && ["quota", "not-found", "login", "closed"].includes(error.kind)) throw new SubmissionError(error.kind, error.message, { cause: error }, true);
+    throw error;
+  }
   if (!attempt.payload) {
     const gifts: Submission["gifts"] = [];
     for (const [index, gift] of attempt.gifts.entries()) {
@@ -104,7 +122,7 @@ export async function submitAttempt(attempt: Attempt, uploadFile: typeof upload 
       if (gift.type === "ginger") content = { kind: "ginger", dough: gift.dough === "巧克力豆" ? "巧克力豆" : "原味" };
       gifts.push({ id: index + 1, date: `2026-12-${19 + index}`, content });
     }
-    attempt.payload = { idempotencyKey: attempt.code, timezone: attempt.timezone, recipientName: attempt.recipient, gifts };
+    attempt.payload = { idempotencyKey: attempt.code, timezone: attempt.timezone, recipientName: attempt.recipient, language: attempt.language, gifts };
   }
   try {
     const result = await request("/api/gift/finalize", "POST", attempt.payload);
@@ -127,8 +145,24 @@ export async function submitAttempt(attempt: Attempt, uploadFile: typeof upload 
 
 function shareLink(code: string): string { return new URL(`/gift/${encodeURIComponent(code)}`, window.location.origin).toString(); }
 
-export async function closeAttempt(attempt: Attempt): Promise<"failed" | "succeeded"> {
-  const result = await request(`/api/gift/submissions/${encodeURIComponent(attempt.code)}`, "PATCH", { action: "close" });
+/**
+ * Ends an in-progress attempt and reports what the server actually has.
+ *
+ * `"missing"` means the submission row does not exist -- typically because the
+ * first registration was refused for quota before anything was written. There
+ * is nothing to close and nothing to duplicate, so the caller can return to
+ * editing without any "unconfirmed" state. A connection failure still throws,
+ * because then the row may exist and the user must not be told it is safe to
+ * start over.
+ */
+export async function closeAttempt(attempt: Attempt): Promise<"failed" | "succeeded" | "missing"> {
+  let result: { status?: string };
+  try {
+    result = await request(`/api/gift/submissions/${encodeURIComponent(attempt.code)}`, "PATCH", { action: "close" });
+  } catch (error) {
+    if (error instanceof SubmissionError && error.kind === "not-found") return "missing";
+    throw error;
+  }
   if (result.status !== "failed" && result.status !== "succeeded") throw new Error("結果尚未確認，請稍後再試。");
   return result.status;
 }

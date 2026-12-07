@@ -10,11 +10,14 @@ import { readFileSync } from 'node:fs';
 const source = readFileSync(new URL('../src/app/studio/unified-submission.ts', import.meta.url), 'utf8');
 
 test('only recording-too-long is mapped to the re-record message', () => {
-  const line = source.split('\n').find(l => l.includes('const kind = response.status === 401'));
-  assert.ok(line, 'request() should still classify errors in one place');
-  assert.match(line, /result\.error === "recording-too-long" \? "recording"/);
+  // The classification lives in one exported helper; the assertion is on its
+  // body so a stray branch cannot be added elsewhere and slip past this test.
+  const helper = source.slice(source.indexOf('export function submissionErrorKind'));
+  const body = helper.slice(0, helper.indexOf('\n}'));
+  assert.ok(body.length > 0, 'request() should still classify errors in one place');
+  assert.match(body, /if \(error === "recording-too-long"\) return "recording";/);
   // A photo that fails hash/format checks is not a too-long recording.
-  assert.doesNotMatch(line, /upload-rejected" \? "recording"/);
+  assert.doesNotMatch(body, /upload-rejected[\s\S]{0,40}record/);
 });
 
 test('a 422 probe reports the rejection instead of uploading again', () => {

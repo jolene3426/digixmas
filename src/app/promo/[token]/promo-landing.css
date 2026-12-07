@@ -1,0 +1,38 @@
+/* The promo page reuses the gift claim layout (r01-* classes and the shared
+   login panel). Only the pieces the gift page doesn't have live here. */
+.promo-content.studio.r01-content {
+  justify-content: flex-start;
+}
+
+.promo-title.r01-title { flex: 0 0 auto; }
+.promo-claim:lang(en) .promo-title.r01-title { height: auto; }
+.promo-claim:lang(zh) .promo-title.r01-title { height: auto; }
+
+.promo-line {
+  margin: 0;
+  max-width: 30ch;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #63391f;
+  overflow-wrap: anywhere;
+}
+.promo-content[data-state="claimed-by-you"] .promo-line { font-weight: 650; }
+
+/* Nothing to draw on the end states, so the spacing keeps the text and the
+   action at the same visual weight as the claimable screens. */
+.promo-content:not([data-state="valid"]) { justify-content: center; }
+
+.promo-art {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-block: clamp(6px, 1.5dvh, 12px);
+}
+.promo-art img { display: block; width: min(100%, 210px, 34dvh); height: auto; }
+
+.promo-status { margin: 0; font-size: 13px; color: #a12f2b; }

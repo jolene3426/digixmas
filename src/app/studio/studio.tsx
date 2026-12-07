@@ -12,6 +12,8 @@ import SenderPreview from "./sender-preview";
 import { ShareCalendar, WrapConfirmation } from "./sender-share";
 import { closeAttempt, newAttempt, startPolarCheckout, submitAttempt, SubmissionError, type Attempt, type SubmissionErrorKind } from "./unified-submission";
 import { GiftEditor, emptyGift, type Gift, type Kind } from "./gifts";
+import { QuotaExceededDialog, useQuota } from "./quota-display";
+import UnlockDialog from "./unlock-dialog";
 function shuffle<T>(items: T[]): T[] { const next = [...items]; for (let i = next.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [next[i], next[j]] = [next[j], next[i]]; } return next; }
 
 type StudioProps = {
@@ -41,6 +43,8 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   const [wrapError, setWrapError] = useState<"incomplete" | SubmissionErrorKind | null>(null);
   const [payPending, setPayPending] = useState(false);
   const [payError, setPayError] = useState("");
+  const [quotaOpen, setQuotaOpen] = useState(false);
+  const [unlockOpen, setUnlockOpen] = useState(false);
   const [recipient, setRecipient] = useState("");
   const [view, setView] = useState<"calendar" | "tree">("calendar");
   const [url, setUrl] = useState(""); const [error, setError] = useState("");
@@ -54,6 +58,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [nameInput, setNameInput] = useState("");
   const [profileError, setProfileError] = useState("");
+  const [quota, refreshQuota] = useQuota(signedIn);
   const hasEdits = gifts.some(Boolean) || editing !== null || recipient.trim().length > 0;
   const editingFlow = step === "edit" || step === "order" || step === "preview";
   useEffect(() => {
@@ -107,13 +112,16 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   }
   useEffect(() => {
     if (step !== "dashboard") return;
+    // Returning to the workshop re-reads the counter, so a promo claimed on the
+    // landing page (or a calendar just sent) is reflected without a reload.
+    refreshQuota();
     let active = true;
     fetch(`/api/dashboard?timezone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`)
       .then(async response => { if (!response.ok) throw new Error(response.status === 401 ? "請先返回首頁登入。" : "無法讀取工作台。"); return response.json(); })
       .then(data => { if (active) { setDashboard(data); setDashboardError(""); } })
       .catch(error => { if (active) { setDashboard(null); setDashboardError(error.message); } });
     return () => { active = false; };
-  }, [step]);
+  }, [step, refreshQuota]);
   const ready = gifts.every(Boolean);
   const startEdit = (i: number, kind: Kind = "letter") => { setNewKind(kind); setEditing(i); setError(""); };
   const addGift = (kind: Kind) => { const i = hintIndex !== null && !gifts[hintIndex] ? hintIndex : gifts.findIndex(g => !g); if (i < 0) { setError(w("七份禮物已填滿；點選圓形可修改。", "All seven gifts are filled. Select one to edit.")); return; } setHintIndex(null); startEdit(i, kind); };
@@ -137,15 +145,26 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
     if (sendLock.current) return;
     if (!attempt.current) {
       if (!recipient.trim() || !ready) { setWrapError("incomplete"); return; }
-      try { attempt.current = newAttempt(gifts, recipient); setAttemptActive(true); }
+      try { attempt.current = newAttempt(gifts, recipient, lang); setAttemptActive(true); }
       catch (error) { console.error("Could not start gift submission:", error); setWrapError("other"); return; }
     }
+    // Keep the confirmation dialog open while the request is in flight so any
+    // failure message has somewhere to appear. Closing it up front (the old
+    // behaviour) hid the alert and left the user staring at a blank preview.
     sendLock.current = true; setSending(true); setWrapError(null);
     let link: string;
     try { link = await submitAttempt(attempt.current); }
     catch (error) {
       console.error("Gift submission failed:", error);
-      setWrapError(error instanceof SubmissionError ? error.kind : "other");
+      const kind = error instanceof SubmissionError ? error.kind : "other";
+      // A quota refusal (or a missing row) means nothing was registered, so the
+      // attempt is dropped: "Back to edit" can return straight to the editor
+      // instead of trying to close a submission the server never had.
+      if (error instanceof SubmissionError && error.attemptDropped) { attempt.current = null; setAttemptActive(false); }
+      setWrapError(kind);
+      // Only an exhausted allowance swaps to its own dedicated dialog; every
+      // other failure keeps this dialog open with the matching retry/back text.
+      if (kind === "quota") { setWrapOpen(false); setQuotaOpen(true); }
       sendLock.current = false; setSending(false); return;
     }
     setUrl(link);
@@ -159,6 +178,9 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
     finally {
       setWrapped(false); setWrapOpen(false); setStep("share");
       sendLock.current = false; setSending(false);
+      // The send just consumed one credit; refresh so the workshop shows the
+      // new "made / left" numbers the moment the user returns to it.
+      refreshQuota();
     }
   }
   async function returnToEditing() {
@@ -170,6 +192,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
       if (result === "succeeded") { setUrl(await submitAttempt(attempt.current)); setStep("share"); }
       else setStep("order");
       attempt.current = null; setAttemptActive(false);
+      setQuotaOpen(false); setWrapError(null);
     } catch (error) { console.error("Could not close gift submission:", error); setError(error instanceof SubmissionError && error.kind === "login" ? w("登入已過期。請使用原帳號重新登入，並到工作台查看送出狀態。", "Your session has expired. Sign in with the same account and check your workshop.") : w("送出狀態尚未確認，請稍後再試。", "The result is not confirmed. Please try again.")); }
     finally { sendLock.current = false; setSending(false); }
   }
@@ -177,10 +200,15 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
     event.preventDefault();
     try {
       const link = new URL(inviteInput.trim(), window.location.origin);
-      if (link.origin !== window.location.origin || !/^\/gift\/[^/]+$/.test(link.pathname)) throw new Error("invalid");
+      if (link.origin !== window.location.origin) throw new Error("invalid");
+      // A promo link belongs to the unlock flow, not the gift flow: send the
+      // visitor to the promo landing page so they claim there (and come back to
+      // a refreshed workshop). Plain gift links keep working exactly as before.
+      if (/^\/promo\/[^/]+\/?$/.test(link.pathname)) { window.location.href = link.pathname + link.search; return; }
+      if (!/^\/gift\/[^/]+$/.test(link.pathname)) throw new Error("invalid");
       window.location.assign(link.pathname + link.search);
     } catch {
-      setInviteError(w("請輸入本站的禮物連結。", "Enter a gift link from this site."));
+      setInviteError(w("請輸入本站的禮物或優惠連結。", "Enter a gift or promo link from this site."));
     }
   }
 
@@ -189,6 +217,8 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
       <WorkshopDashboard name={profileName} dashboard={dashboard} dashboardError={dashboardError}
         canCreate={!signedIn || Boolean(profileName)}
         accountEmail={accountEmail}
+        quota={quota}
+        onUnlock={() => setUnlockOpen(true)}
         signOutControl={signOutControl}
         profileSetup={<>
           {signedIn && profileLoaded && !profileName && <div>
@@ -227,6 +257,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
     {step === "share" && <ShareCalendar url={url} onBack={() => setStep("dashboard")} />}
     {step === "preview" && wrapOpen && <WrapConfirmation
       onCancel={() => { if (!sending) { setWrapOpen(false); setWrapError(null); } }}
+      onBack={() => { if (sending) return; setWrapOpen(false); setWrapError(null); void returnToEditing(); }}
       onConfirm={() => void sendGifts()} sending={sending} wrapped={wrapped}
       onUnlock={wrapError === "quota" ? () => void startUnlock() : undefined} unlockPending={payPending} unlockError={payError}
       error={wrapError === "incomplete" ? w("請完成七份禮物並填寫收件人名字。", "Complete all seven gifts and enter the recipient’s name.")
@@ -241,6 +272,12 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
         : wrapError === "quota" ? w("免費額度已用完。付一次即可無限建立日曆；付款會在新分頁開啟，這份禮物不會不見，付完回來再按一次確認打包。", "You’ve used your free calendar. Pay once for unlimited calendars — payment opens in a new tab, so this gift stays here. Come back and confirm the wrap after paying.")
         : wrapError === "other" ? w("暫時無法完成送出。請稍後重試，或到工作台查看狀態。", "We couldn’t complete the request. Please retry or check your workshop.") : ""}
     />}
+    {quotaOpen && <QuotaExceededDialog
+      onClose={() => { setQuotaOpen(false); setWrapError(null); }}
+      onReturnToEditing={() => { setQuotaOpen(false); void returnToEditing(); }}
+      onUnlock={() => { setQuotaOpen(false); setWrapError(null); setUnlockOpen(true); }} />}
+    {unlockOpen && <UnlockDialog onClose={() => setUnlockOpen(false)}
+      onClaimPromo={token => { window.location.assign(`/promo/${encodeURIComponent(token)}`); }} />}
     {trinketOpen && <GiftDialog title={w("選個小東西", "Pick a trinket")} variant="trinket-menu"
       onClose={() => setTrinketOpen(false)}>
       <p className="v15-editor-line">{w("每個都可以互動，\n點開試試看吧！", "Each has a little trick.\nTap to discover it!")}</p>

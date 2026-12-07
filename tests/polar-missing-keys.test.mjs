@@ -220,5 +220,11 @@ test('真實 Polar Raw payload 形狀（total_amount＋customer.organization_id�
   };
   const outcome = await handlePolarEvent(client, CONFIG, realShape, 'evt_real');
   assert.equal(outcome.outcome, 'unlocked');
-  assert.deepEqual(outcome.giftCodes, ['giftcsqqqqqq']);
+  assert.deepEqual(outcome.giftCodes, [], '付款當下不綁日曆');
+  // 金額與幣別確實照真實 payload 解析正確：訂單本身要被記成 TWD 88。
+  const orders = await db.query('SELECT amount, currency, status FROM digixmas.polar_orders');
+  assert.equal(orders.rows.length, 1);
+  assert.equal(Number(orders.rows[0].amount), 88);
+  assert.equal(String(orders.rows[0].currency).toUpperCase(), 'TWD');
+  assert.equal(orders.rows[0].status, 'paid');
 });

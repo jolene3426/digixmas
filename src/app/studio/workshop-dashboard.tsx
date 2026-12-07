@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import { useWords } from "./controls";
 import styles from "./workshop-dashboard.module.css";
+import { QuotaLine, type QuotaInfo } from "./quota-display";
 
 export type DashboardData = {
   sent: { id: string; status: string; recipientName: string; shareKey: string }[];
@@ -16,12 +17,14 @@ type Props = {
   signOutControl: ReactNode;
   profileSetup: ReactNode;
   notices: ReactNode;
+  quota: QuotaInfo | null;
   dashboard: DashboardData | null;
   dashboardError: string;
   canCreate: boolean;
   inviteInput: string;
   inviteError: string;
   onCreate: () => void;
+  onUnlock: () => void;
   onShare: (key: string) => void;
   onInviteChange: (value: string) => void;
   onClaim: (event: FormEvent<HTMLFormElement>) => void;
@@ -89,8 +92,8 @@ function WorkshopTitle({ title, lang }: { title: string; lang: "zh" | "en" }) {
 }
 
 export default function WorkshopDashboard({
-  name, accountEmail, signOutControl, profileSetup, notices, dashboard, dashboardError, canCreate,
-  inviteInput, inviteError, onCreate, onShare, onInviteChange, onClaim,
+  name, accountEmail, signOutControl, profileSetup, notices, dashboard, dashboardError, canCreate, quota,
+  inviteInput, inviteError, onCreate, onUnlock, onShare, onInviteChange, onClaim,
 }: Props) {
   const { w, lang } = useWords();
   const sent = dashboard?.sent.filter(item => item.status === "shared");
@@ -125,14 +128,45 @@ export default function WorkshopDashboard({
         {dashboardError && <p role="alert">{dashboardError}</p>}
         {!dashboard && !dashboardError && <p role="status">{w("正在讀取日曆…", "Loading calendars…")}</p>}
         <section aria-labelledby="workshop-made">
-          <h2 id="workshop-made">{w("我做的日曆", "Calendars I made:")}</h2>
+          <div className={styles.sectionHead}>
+            <h2 id="workshop-made">{w("我做的日曆", "Calendars I made:")}</h2>
+            {quota && <QuotaLine quota={quota} />}
+          </div>
           <ul className={styles.rail}>
             <li>
-              <button type="button" className={styles.newCard} disabled={!canCreate} onClick={onCreate}>
-                <Stitch color="#63391f" />
-                <span className={styles.plus} aria-hidden="true">＋</span>
-                <span className={styles.caption}>{w("做一個新日曆", "Make a new calendar")}</span>
-              </button>
+              {(() => {
+                // Locked only when we know the exact remaining count is zero.
+                // While the counter is still loading (or unlimited) the card
+                // keeps working, and the server re-checks quota on send anyway.
+                const locked = Boolean(quota && !quota.exempt && quota.remaining !== null && quota.remaining <= 0);
+                const left = quota && !quota.exempt && quota.remaining !== null ? Math.max(0, quota.remaining) : null;
+                // A locked entry must stay clickable so it can open the unlock
+                // dialog; the plus entry only needs the create flag.
+                return <>
+                  <button type="button" className={styles.newCard} disabled={!locked && !canCreate}
+                    data-locked={locked ? "true" : undefined}
+                    onClick={locked ? onUnlock : onCreate}>
+                    <Stitch color="#63391f" />
+                    {locked
+                      ? <span className={styles.lock} aria-hidden="true">
+                          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor"
+                            strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                            <rect x="5" y="10.5" width="14" height="10.5" rx="2.6" />
+                            <path d="M8.4 10.5V7.8a3.6 3.6 0 0 1 7.2 0v2.7" />
+                          </svg>
+                        </span>
+                      : <span className={styles.plus} aria-hidden="true">＋</span>}
+                    <span className={styles.caption}>{locked
+                      ? w("免費額度已用完", "Free slots used up")
+                      : w("做一個新日曆", "Make a new calendar")}</span>
+                  </button>
+                  {locked
+                    ? <p className={styles.quotaNote} data-quota="empty">{w("免費額度已用完", "Free slots used up")}</p>
+                    : left !== null && <p className={styles.quotaNote} data-quota="left">{left === 1
+                        ? w("還能再製作 1 份", "1 more calendar available")
+                        : w(`還能再製作 ${left} 份`, `${left} more calendars available`)}</p>}
+                </>;
+              })()}
             </li>
             {sent?.map(item => (
               <li key={item.id}>

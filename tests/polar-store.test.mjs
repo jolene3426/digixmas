@@ -5,9 +5,11 @@ import { createHmac } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import {
   POLAR_PRICES,
+  bindUnlockForCalendar,
   createCheckout,
   handlePolarEvent,
   hashIp,
+  isUnlockEnabled,
   paidUnlockCount,
   readPolarConfig,
   visitorIp,
@@ -271,50 +273,68 @@ test('支援多個 v1 簽章（金鑰輪替期間）', () => {
 });
 
 // ── 解鎖 ────────────────────────────────────────────────────────────────────
+// 規則（2026-12-07 起）：付款當下「不」綁任何日曆。只有付款之後才建立、
+// 且在打包成功時動用到付費額度的那份日曆，才會綁上訂單。這裡的每個測試
+// 都照這個規則寫，不要退回「付款時挑一份舊日曆綁起來」的舊行為。
 
-test('一筆 order 只解鎖一份日曆（下一份還沒被解鎖的）', async t => {
+test('付款當下不會挑一份既有日曆綁訂單', async t => {
   const { db, client } = await freshDb(t);
   await seedCheckout(db);
-  await seedCalendar(db, 'giftcsaaaaaa');
+  await seedCalendar(db, 'giftcsaaaaaa'); // 付款前就存在的免費日曆
   await seedCalendar(db, 'giftcsbbbbbb');
 
   const outcome = await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_1');
   assert.equal(outcome.outcome, 'unlocked');
-  assert.deepEqual(outcome.giftCodes, ['giftcsaaaaaa'], '只升一份，不是兩份都升');
+  assert.deepEqual(outcome.giftCodes, [], '付款不綁任何日曆');
 
-  assert.equal(await paidUnlockCount(client, ACCOUNT), 1);
+  assert.equal(await paidUnlockCount(client, ACCOUNT), 0);
+  const unlocks = await db.query('SELECT * FROM digixmas.calendar_unlocks');
+  assert.equal(unlocks.rows.length, 0, '付款前就有的日曆不能被追溯綁定');
 });
 
-test('重送同一個 webhook 事件視為 duplicate，日曆只綁一次', async t => {
+test('打包成功時，才把這份日曆綁到那筆已付款訂單', async t => {
   const { db, client } = await freshDb(t);
   await seedCheckout(db);
-  await seedCalendar(db, 'giftcscccccc');
+  await seedCalendar(db, 'giftcseeeeee'); // 付款前存在
+  await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_1');
+
+  // 付款後才建立、打包完成的日曆
+  await seedCalendar(db, 'giftcsffffff');
+  const bound = await bindUnlockForCalendar(client, ACCOUNT, 'giftcsffffff', new Date().toISOString());
+  assert.equal(bound, 'order-0001', '回傳綁上的訂單編號');
+
+  const unlocks = await db.query('SELECT gift_code, order_id, enabled FROM digixmas.calendar_unlocks');
+  assert.equal(unlocks.rows.length, 1);
+  assert.equal(unlocks.rows[0].gift_code, 'giftcsffffff');
+  assert.equal(unlocks.rows[0].enabled, true);
+  assert.equal(unlocks.rows[0].order_id, 'order-0001', '綁的是付款後才建的那份');
+});
+
+test('重送同一個 webhook 事件視為 duplicate，不會重複解鎖', async t => {
+  const { db, client } = await freshDb(t);
+  await seedCheckout(db);
 
   const first = await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_same');
   assert.equal(first.outcome, 'unlocked');
 
-  // 有了 order 之後帳號不會再有「未綁定」的日曆，但事件本身應該被認出是重送。
   const second = await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_same');
   assert.equal(second.outcome, 'duplicate');
 
-  const unlocks = await db.query('SELECT * FROM digixmas.calendar_unlocks');
-  assert.equal(unlocks.rows.length, 1);
+  const orders = await db.query('SELECT * FROM digixmas.polar_orders');
+  assert.equal(orders.rows.length, 1);
 });
 
-test('同一筆 checkout 換了新事件 id 重送，不會產生第二筆 order 或重複解鎖', async t => {
+test('同一筆 checkout 換了新事件 id 重送，不會產生第二筆 order', async t => {
   const { db, client } = await freshDb(t);
   await seedCheckout(db);
-  await seedCalendar(db, 'giftcsdddddd');
 
   await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_1');
   const again = await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_2');
 
   assert.equal(again.outcome, 'unlocked');
-  assert.deepEqual(again.giftCodes, [], '第二次沒有可解鎖的新日曆');
+  assert.deepEqual(again.giftCodes, [], '重送不會多綁日曆');
   const orders = await db.query('SELECT * FROM digixmas.polar_orders');
   assert.equal(orders.rows.length, 1);
-  const unlocks = await db.query('SELECT * FROM digixmas.calendar_unlocks');
-  assert.equal(unlocks.rows.length, 1);
 });
 
 test('金額不符（多收或少收）一律拒收，不解鎖', async t => {
@@ -379,8 +399,9 @@ test('不支援的事件類型一律 ignored', async t => {
 test('全額退款停用該筆 order 解鎖的日曆，不刪任何列', async t => {
   const { db, client } = await freshDb(t);
   await seedCheckout(db);
-  await seedCalendar(db, 'giftcshhhhhh');
+  await seedCalendar(db, 'giftcshhhhhh'); // 付款後才建立
   await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_paid');
+  assert.equal(await bindUnlockForCalendar(client, ACCOUNT, 'giftcshhhhhh', new Date().toISOString()), 'order-0001');
   assert.equal(await paidUnlockCount(client, ACCOUNT), 1);
 
   const refund = await handlePolarEvent(client, CONFIG, refundedEvent(), 'evt_refund');
@@ -398,6 +419,7 @@ test('部分退款只記錄、不停用、不標成已處理', async t => {
   await seedCheckout(db);
   await seedCalendar(db, 'giftcsjjjjjj');
   await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_paid');
+  await bindUnlockForCalendar(client, ACCOUNT, 'giftcsjjjjjj', new Date().toISOString());
 
   const partial = await handlePolarEvent(client, CONFIG, refundedEvent({ refunded_amount: 30 }), 'evt_partial');
   assert.deepEqual(partial, { outcome: 'recorded', orderId: 'order-0001', status: 'partially_refunded' });
@@ -419,6 +441,7 @@ test('refunded_amount 缺漏時判定為部分退款，不會誤停用', async t
   await seedCheckout(db);
   await seedCalendar(db, 'giftcskkkkkk');
   await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_paid');
+  await bindUnlockForCalendar(client, ACCOUNT, 'giftcskkkkkk', new Date().toISOString());
 
   const ambiguous = await handlePolarEvent(client, CONFIG, refundedEvent({ refunded_amount: undefined }), 'evt_amb');
   assert.deepEqual(ambiguous, { outcome: 'recorded', orderId: 'order-0001', status: 'partially_refunded' });
@@ -430,6 +453,7 @@ test('退款後又收到 paid 事件，不會重新解鎖', async t => {
   await seedCheckout(db);
   await seedCalendar(db, 'giftcsmmmmmm');
   await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_1');
+  await bindUnlockForCalendar(client, ACCOUNT, 'giftcsmmmmmm', new Date().toISOString());
   await handlePolarEvent(client, CONFIG, refundedEvent(), 'evt_2');
 
   const replay = await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_3');
@@ -440,15 +464,35 @@ test('退款後又收到 paid 事件，不會重新解鎖', async t => {
 test('免費與親友贈送的日曆（沒有 order）完全不受退款影響', async t => {
   const { db, client } = await freshDb(t);
   await seedCheckout(db);
-  await seedCalendar(db, 'giftcsnnnnnn');
-  await seedCalendar(db, 'giftcspppppp'); // 免費額度送出，從未被解鎖
+  await seedCalendar(db, 'giftcsnnnnnn'); // 免費額度送出，從未被解鎖
+  await seedCalendar(db, 'giftcspppppp'); // 付費後建立的，會被綁
 
   await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_1');
+  await bindUnlockForCalendar(client, ACCOUNT, 'giftcspppppp', new Date().toISOString());
   await handlePolarEvent(client, CONFIG, refundedEvent(), 'evt_2');
 
   const rows = await db.query('SELECT gift_code, enabled FROM digixmas.calendar_unlocks ORDER BY gift_code');
-  // 只有一份被綁到付費 order（最早送出的那份），退款只停用它。
-  assert.equal(rows.rows.length, 1);
-  assert.equal(rows.rows[0].gift_code, 'giftcsnnnnnn');
+  assert.equal(rows.rows.length, 1, '只有付費那份進 calendar_unlocks');
+  assert.equal(rows.rows[0].gift_code, 'giftcspppppp');
   assert.equal(rows.rows[0].enabled, false);
+
+  // 免費那份沒有列，所以退款不影響它 —— 收禮頁的 isUnlockDisabled 會回 false。
+  assert.equal(await isUnlockEnabled(client, 'giftcsnnnnnn'), null);
+});
+
+test('已停用的日曆會被 isUnlockDisabled 擋下；沒被綁的日曆照常可用', async t => {
+  const { db, client } = await freshDb(t);
+  await seedCheckout(db);
+  await seedCalendar(db, 'giftcsqqqqqq');
+  await seedCalendar(db, 'giftcsrrrrrr');
+  await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_1');
+  await bindUnlockForCalendar(client, ACCOUNT, 'giftcsqqqqqq', new Date().toISOString());
+  await handlePolarEvent(client, CONFIG, refundedEvent(), 'evt_2');
+
+  const isEnabled = async code => {
+    const rows = await client.query('SELECT enabled FROM digixmas.calendar_unlocks WHERE gift_code=$1', [code]);
+    return rows.length ? rows[0].enabled !== true : false;
+  };
+  assert.equal(await isEnabled('giftcsqqqqqq'), true, '退款那份視為停用');
+  assert.equal(await isEnabled('giftcsrrrrrr'), false, '沒被綁的照常可用');
 });

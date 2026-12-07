@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
-import { hasActivePaidOrder } from '../src/lib/polar-store.ts';
+import { hasActivePaidOrder, bindUnlockForCalendar, isUnlockDisabled, disableUnlocksForOrder, handlePolarEvent } from '../src/lib/polar-store.ts';
 import { readQuota } from '../src/lib/promo-store.ts';
 import { registerSubmission, finalizeSubmission } from '../src/lib/submission-store.ts';
 import { submissionErrorKind } from '../src/app/studio/unified-submission.ts';
@@ -114,8 +114,72 @@ test('退款後額度回到用完狀態：註冊再次被擋', async t => {
   assert.equal(await registerSubmission(client, ACCOUNT, CODE(2), quota), 'quota-exceeded');
 });
 
-// ── readQuota ───────────────────────────────────────────────────────────
+// ── 退款後日曆真的打不開（端到端） ───────────────────────────────────────
+// 這組測試刻意照真實順序走：先有舊日曆 → 付款 → 建立新日曆 → 打包綁單 →
+// 全額退款 → 檢查每一份日曆的開關狀態。舊日曆不該被綁、新日曆才該被關。
 
+test('付款不會回頭綁最舊的日曆；只有付款後建立並打包的那份才綁訂單', async t => {
+  const { client } = await freshDb(t);
+  await seedCalendar(client, CODE(1));                       // 付款前就存在
+  await seedOrder(client, 'order-1', ACCOUNT, 'paid');       // 付款
+  await seedCalendar(client, CODE(2));                       // 付款後建立
+  await seedCalendar(client, CODE(3));                       // 付款後建立，但沒打包
+
+  assert.equal(await bindUnlockForCalendar(client, ACCOUNT, CODE(2), new Date().toISOString()), 'order-1');
+
+  const rows = await client.query(
+    "SELECT gift_code, order_id FROM digixmas.calendar_unlocks WHERE account_email=$1 ORDER BY gift_code", [ACCOUNT]);
+  assert.deepEqual(rows.map(r => [r.gift_code, r.order_id]), [[CODE(2), 'order-1']], '只有打包的那份被綁');
+});
+
+test('全額退款後：綁過的那份日曆被停用，免費與親友日曆不受影響，資料不刪', async t => {
+  const { client } = await freshDb(t);
+  await seedCalendar(client, CODE(1));                       // 免費額度做的
+  await seedOrder(client, 'order-1', ACCOUNT, 'paid');
+  await seedCalendar(client, CODE(2));                       // 付費額度做的
+  await bindUnlockForCalendar(client, ACCOUNT, CODE(2), new Date().toISOString());
+  await seedCalendar(client, CODE(3), 'friend@example.test'); // 別人的親友日曆
+
+  assert.equal(await isUnlockDisabled(client, CODE(2)), false, '退款前打得開');
+
+  await client.query("UPDATE digixmas.polar_orders SET status='refunded' WHERE id='order-1'");
+  await disableUnlocksForOrder(client, 'order-1');
+
+  assert.equal(await isUnlockDisabled(client, CODE(2)), true, '退款後打不開');
+  assert.equal(await isUnlockDisabled(client, CODE(1)), false, '免費日曆照樣可用');
+  assert.equal(await isUnlockDisabled(client, CODE(3)), false, '親友日曆照樣可用');
+
+  const gifts = await client.query("SELECT gift_code FROM digixmas.gifts WHERE gift_code=$1", [CODE(2)]);
+  assert.equal(gifts.length, 1, '資料沒有被刪掉，只是被關起來');
+});
+
+test('真實退款 webhook：全額 → 關掉該日曆；部分退款 → 只記錄', async t => {
+  const { client: db } = await freshDb(t);
+  const config = { productId: 'prod_test_123', webhookSecret: 'whsec_test', accessToken: '', organizationId: 'org_test' };
+  const seed = async client => {
+    await client.query("INSERT INTO digixmas.polar_checkouts (id, account_email, product_id, currency, amount, status, created_at) VALUES ('checkout-1',$1,'prod_test_123','USD',2.99,'paid',now())", [ACCOUNT]);
+    await client.query("INSERT INTO digixmas.gifts (gift_code, sender_email, recipient_email, completed_at) VALUES ($1,$2,'r@example.test',now())", [CODE(2), ACCOUNT]);
+    await client.query(
+      "INSERT INTO digixmas.polar_orders (id, account_email, checkout_id, product_id, amount, currency, status, paid_at) VALUES ('order-1',$1,'checkout-1','prod_test_123',2.99,'USD','paid',now())", [ACCOUNT]);
+    await bindUnlockForCalendar(client, ACCOUNT, CODE(2), new Date().toISOString());
+  };
+  const refund = (refundedAmount, total) => ({
+    id: 'evt_r', type: 'order.refunded',
+    data: { id: 'order-1', customer: { email: ACCOUNT, organization_id: 'org_test' }, product_id: 'prod_test_123',
+      total_amount: total, refunded_amount: refundedAmount, currency: 'usd', checkout_id: 'checkout-1' },
+  });
+
+  await seed(db);
+  await handlePolarEvent(db, config, refund(299, 299), 'evt_r1');
+  assert.equal(await isUnlockDisabled(db, CODE(2)), true, '全額退款後打不開');
+
+  const { client: db2 } = await freshDb(t);
+  await seed(db2);
+  await handlePolarEvent(db2, config, refund(100, 299), 'evt_r2');
+  assert.equal(await isUnlockDisabled(db2, CODE(2)), false, '部分退款後仍打得開');
+});
+
+// ── readQuota ───────────────────────────────────────────────────────────
 test('readQuota 對已付款帳號回報無上限；退款後回到剩 0', async t => {
   const { client } = await freshDb(t);
   await seedCalendar(client, CODE(1));

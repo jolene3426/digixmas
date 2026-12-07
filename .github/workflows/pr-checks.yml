@@ -31,4 +31,8 @@ jobs:
       - name: Lint
         run: npm run lint
       - name: Run local tests
-        run: node --experimental-strip-types --import ./db/ts-resolve.mjs --test tests/*.test.mjs
+        # Use the package script so CI and local runs share one command. The
+        # route tests rely on `mock.module`, which only exists when
+        # --experimental-test-module-mocks is passed; omitting it let the real
+        # next-auth load and fail on `next/server` resolution.
+        run: npm test

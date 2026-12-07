@@ -1,0 +1,58 @@
+{
+  "sender_unbound": {
+    "zh": {
+      "subject": "{recipient} 還沒拆開你的禮物 🎁",
+      "body": "嗨 {sender}，\n{recipient} 好像還沒領取你準備的聖誕驚喜。\n說不定只是訊息被洗掉了，可以再把連結傳一次給他：\n{cta}\n別擔心，禮物都好好收著，等他準備好隨時可以拆開！",
+      "openLabel": "複製禮物連結",
+      "unsubscribeLabel": "取消訂閱這類提醒"
+    },
+    "en": {
+      "subject": "{recipient} hasn't opened your gift yet 🎁",
+      "body": "Hey {sender},\nLooks like {recipient} hasn't claimed your Christmas surprise yet. In case they missed it, you can send them the link again:\n{cta}\nDon't worry, all their gifts are safe and sound, waiting to be unwrapped whenever they're ready!",
+      "openLabel": "Copy gift link",
+      "unsubscribeLabel": "Unsubscribe from these reminders"
+    }
+  },
+  "start": {
+    "zh": {
+      "subject": "第一份聖誕禮物準備好了 🎁",
+      "body": "嗨 {recipient}，\n{sender} 為你準備的聖誕驚喜，從今天起可以拆開囉！\n七天聖誕倒數，正式開始 🎄\n{cta}",
+      "openLabel": "拆開今天的禮物",
+      "unsubscribeLabel": "取消訂閱這類提醒"
+    },
+    "en": {
+      "subject": "Knock knock! Your first Christmas gift is ready 🎁",
+      "body": "Hi {recipient},\nDrumroll, please… 🥁\nYour surprise from {sender} is ready to be unwrapped!\nLet the 7-day Christmas countdown begin:\n{cta}",
+      "openLabel": "Unwrap today's gift",
+      "unsubscribeLabel": "Unsubscribe from these reminders"
+    }
+  },
+  "catchup": {
+    "zh": {
+      "subject": "你的禮物還在等你 ✨",
+      "body": "嗨 {recipient}，\n好像錯過了一兩份禮物。\n沒關係，之前的都還可以拆開！\n今天的禮物也準備好了。\n{cta}",
+      "openLabel": "去拆我的禮物",
+      "unsubscribeLabel": "取消訂閱這類提醒"
+    },
+    "en": {
+      "subject": "Your gifts are waiting for you ✨",
+      "body": "Hi {recipient},\nSeems like you might've missed a gift or two. No worries, you can still unwrap them!\nToday's gift is ready for you too.\n{cta}",
+      "openLabel": "Go unwrap my gifts",
+      "unsubscribeLabel": "Unsubscribe from these reminders"
+    }
+  },
+  "final": {
+    "zh": {
+      "subject": "聖誕快樂！最後一份禮物解鎖了 🎄",
+      "body": "聖誕快樂，{recipient}！\n{sender} 準備的最後一份禮物，可以拆開囉 ✨\n去拆開它、掛上聖誕樹，看看這棵專屬於你的聖誕樹完整的樣子！\n{cta}",
+      "openLabel": "拆開我的最後一份禮物",
+      "unsubscribeLabel": "取消訂閱這類提醒"
+    },
+    "en": {
+      "subject": "Merry Christmas! Your final gift is unlocked 🎄",
+      "body": "Merry Christmas, {recipient}!\nYour final gift from {sender} is ready to be unwrapped ✨\nLet's go unwrap and hang your last gift to see your Christmas tree in all its glory!\n{cta}",
+      "openLabel": "Unwrap my last gift",
+      "unsubscribeLabel": "Unsubscribe from these reminders"
+    }
+  }
+}

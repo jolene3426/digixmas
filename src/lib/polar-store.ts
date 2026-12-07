@@ -304,37 +304,17 @@ export async function handlePolarEvent(
       [orderId, accountEmail, checkoutId, expectedProduct, Math.round(actualAmount), actualCurrency, eventId],
     );
 
-    // 一筆 order 只解鎖一份日曆。
+    // 付款當下「不」綁任何日曆 —— 這是刻意的。
     //
-    // 這裡不能把所有「未綁定的日曆」一次綁光：免費額度送出的日曆也在
-    // gifts 裡，把它們一起綁到付費 order 上，之後退款就會連免費的那份
-    // 一起停用，正好違反「免費與親友贈送的不受退款影響」。
+    // 舊版在這裡挑「最早一份還沒被解鎖的日曆」綁到訂單上，結果是：使用者
+    // 付完錢，被升級成付費額度的是他很久以前、甚至別人拿到的舊日曆；等他
+    // 真的做完新日曆要打包時，新日曆本身沒有綁訂單，退款就收不回來。
     //
-    // 目前的策略是「解鎖下一份還沒被任何 order 解鎖的日曆」，也就是把
-    // 免費額度之後的那一份升級成付費額度。這在「送出順序」上無法精準對應
-    // 使用者心裡想的那一份，但保證了 1 筆付款 = 1 份可用的額外日曆，
-    // 退款也只收回這 1 份。
+    // 現在改成：付款只記帳（status=paid），真正的綁定發生在新日曆「打包
+    // 成功」那一刻（見 bindUnlockForCalendar），只有「付款之後才建立、且
+    // 是用這筆訂單的額度解鎖」的日曆才會綁上 order_id。
+    // 這樣退款只會收回真的很想要的那一份，也不會誤傷舊的免費日曆。
     const giftCodes: string[] = [];
-    if (alreadyPaidForThisOrder === false) {
-      const [next] = await db.query(
-        `SELECT g.gift_code FROM digixmas.gifts g
-         WHERE lower(g.sender_email)=lower($1)
-           AND g.completed_at IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM digixmas.calendar_unlocks u WHERE u.gift_code=g.gift_code)
-         ORDER BY g.created_at ASC, g.gift_code ASC
-         LIMIT 1`,
-        [accountEmail],
-      );
-      if (next) {
-        const giftCode = String(next.gift_code);
-        await db.query(
-          `INSERT INTO digixmas.calendar_unlocks (gift_code, order_id, account_email, enabled)
-           VALUES ($1,$2,$3,true) ON CONFLICT (gift_code) DO NOTHING`,
-          [giftCode, orderId, accountEmail],
-        );
-        giftCodes.push(giftCode);
-      }
-    }
 
     if (checkoutId) await db.query("UPDATE digixmas.polar_checkouts SET status='paid', updated_at=now() WHERE id=$1", [checkoutId]);
     return { outcome: 'unlocked', orderId, giftCodes };
@@ -358,18 +338,32 @@ export async function handlePolarEvent(
   if (isFull) {
     // 只停用這筆 order 解鎖的日曆；免費／親友贈送的日曆不在表裡，天然不受影響。
     // 不刪任何列，之後要恢復只要把 enabled 改回 true。
-    await db.query(
-      `UPDATE digixmas.calendar_unlocks
-       SET enabled=false, disabled_reason='refunded', disabled_at=now()
-       WHERE order_id=$1 AND enabled=true`,
-      [orderId],
-    );
+    await disableUnlocksForOrder(db, orderId);
     if (checkoutId) await db.query("UPDATE digixmas.polar_checkouts SET status='refunded', updated_at=now() WHERE id=$1", [checkoutId]);
   } else if (checkoutId) {
     await db.query("UPDATE digixmas.polar_checkouts SET status='partially_refunded', updated_at=now() WHERE id=$1", [checkoutId]);
   }
 
   return { outcome: 'recorded', orderId, status };
+}
+
+/**
+ * 全額退款時把某筆訂單解鎖過的日曆全部關掉。
+ *
+ * 只動 calendar_unlocks 這張表，不刪 gifts / 任何內容資料 —— 退款的使用者
+ * 之後補錢就能原樣恢復。免費額度做的與親友贈送的日曆不在這張表裡，所以
+ * 天然不受影響。
+ */
+export async function disableUnlocksForOrder(db: Queryable, orderId: string): Promise<number> {
+  const before = await db.query(
+    "SELECT count(*)::int AS n FROM digixmas.calendar_unlocks WHERE order_id=$1 AND enabled=true", [orderId]);
+  await db.query(
+    `UPDATE digixmas.calendar_unlocks
+     SET enabled=false, disabled_reason='refunded', disabled_at=now()
+     WHERE order_id=$1 AND enabled=true`,
+    [orderId],
+  );
+  return Number(before[0]?.n ?? 0);
 }
 
 /**
@@ -411,4 +405,75 @@ export async function hasActivePaidOrder(db: Queryable, email: string): Promise<
 export async function isUnlockEnabled(db: Queryable, giftCode: string): Promise<boolean | null> {
   const [row] = await db.query('SELECT enabled FROM digixmas.calendar_unlocks WHERE gift_code=$1', [giftCode]);
   return row ? row.enabled === true : null;
+}
+
+/**
+ * 這份日曆是否已被停用（全額退款）。
+ *
+ * 沒被任何訂單解鎖的日曆（免費、親友贈送）不會有列，一律視為可用。
+ * 表不存在（舊資料庫、正式站尚未套用 024）時也視為可用，避免因為缺少
+ * 遷移而讓所有人打不開自己的禮物。
+ */
+export async function isUnlockDisabled(db: Queryable, giftCode: string): Promise<boolean> {
+  try {
+    const [table] = await db.query("SELECT to_regclass('digixmas.calendar_unlocks') IS NOT NULL AS present");
+    if (!table?.present) return false;
+    const [row] = await db.query('SELECT enabled FROM digixmas.calendar_unlocks WHERE gift_code=$1', [giftCode]);
+    return Boolean(row) && row.enabled !== true;
+  } catch (error) {
+    // 查詢失敗時「不」擋：寧可讓一份該關的日曆多活一時，也不要讓所有人的
+    // 禮物因為一次資料庫錯誤而全部打不開。但要留下痕跡，不然退款沒生效
+    // 會完全查不到原因。
+    console.error("[polar] 查不到日曆停用狀態，先當作可用", { giftCode, error: error instanceof Error ? error.message : String(error) });
+    return false;
+  }
+}
+
+/**
+ * 打包成功時，若這份日曆用掉的是「付費額度」，把它綁到那筆訂單上。
+ *
+ * 規則（2026-12 定的）：
+ *  - 只有「付款之後才建立」的日曆才能綁。舊日曆就算還有沒用掉的額度，
+ *    也不會被追溯綁定。
+ *  - 一個 order 只綁一份日曆；已經綁過就沿用，不再搶第二份。
+ *  - 只綁「還有效」的訂單（paid；partially_refunded 依現行規則仍算有效）。
+ *  - 免費日曆與親友贈送的日曆不會走到這裡（它們不需要額度），天生不受退款影響。
+ *
+ * 呼叫端在 finalize 成功、確定這份日曆存在之後呼叫；回傳綁到的 order id 或 null。
+ */
+export async function bindUnlockForCalendar(
+  db: Queryable,
+  email: string,
+  giftCode: string,
+  calendarCreatedAt: string | Date,
+): Promise<string | null> {
+  const [table] = await db.query("SELECT to_regclass('digixmas.polar_orders') IS NOT NULL AS present");
+  if (!table?.present) return null;
+
+  // 已經有解鎖紀錄就直接回傳（重送 finalize 不會重複綁）。
+  const [bound] = await db.query('SELECT order_id FROM digixmas.calendar_unlocks WHERE gift_code=$1', [giftCode]);
+  if (bound) return String(bound.order_id);
+
+  // 找一筆「付款時間早於這份日曆建立時間」、且還沒綁滿一份的有效訂單。
+  // 由舊到新挑，讓最早買的那筆先被用掉。
+  const [order] = await db.query(
+    `SELECT o.id FROM digixmas.polar_orders o
+     WHERE lower(o.account_email)=lower($1)
+       AND o.status IN ('paid', 'partially_refunded')
+       AND o.paid_at IS NOT NULL
+       AND o.paid_at <= $2
+       AND NOT EXISTS (SELECT 1 FROM digixmas.calendar_unlocks u WHERE u.order_id=o.id)
+     ORDER BY o.paid_at ASC
+     LIMIT 1`,
+    [email, calendarCreatedAt],
+  );
+  if (!order) return null;
+
+  const orderId = String(order.id);
+  await db.query(
+    `INSERT INTO digixmas.calendar_unlocks (gift_code, order_id, account_email, enabled)
+     VALUES ($1,$2,$3,true) ON CONFLICT (gift_code) DO NOTHING`,
+    [giftCode, orderId, email],
+  );
+  return orderId;
 }

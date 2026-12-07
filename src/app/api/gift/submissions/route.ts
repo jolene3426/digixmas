@@ -3,7 +3,19 @@ import { isDbConfigured, sql } from "@/lib/db";
 import { isGiftCode } from "@/lib/gift-code";
 import { hasActivePaidOrder } from "@/lib/polar-store";
 import { readSubmission, registerSubmission, type SubmissionDatabase } from "@/lib/submission-store";
-import { isQuotaExempt } from "@/lib/promo-store";
+import { isQuotaExempt, readQuotaLimit } from "@/lib/promo-store";
+
+/**
+ * The allowance used by an authenticated account: the plan limit, plus any
+ * promo credit, unless the server has exempted the address from limits.
+ *
+ * `readQuotaLimit` composes plan + bonus once. The result is a total and is
+ * passed straight through as `baseLimit`, which the stores treat as inclusive.
+ */
+async function quotaRuleFor(db: SubmissionDatabase, email: string) {
+  if (isQuotaExempt(process.env, email)) return { baseLimit: 1, exempt: true };
+  return { baseLimit: await readQuotaLimit(db, email), exempt: false };
+}
 
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -15,11 +27,12 @@ export async function POST(request: Request) {
   const code = typeof body?.idempotencyKey === "string" ? body.idempotencyKey : "";
   if (!isGiftCode(code)) return reply({ error: "invalid-body" }, 400);
   const db = sql() as unknown as SubmissionDatabase;
+  const quotaRule = await quotaRuleFor(db, email);
   // 付過錢的帳號額度無上限：免費額度用完後，第 2 份起的日曆不再被擋。
   // 沒這一行時，付費帳號建立新日曆仍回 402 quota-exceeded，而前端又
   // 沒有任何付費入口，結帳流程等於走不到。
-  const exempt = isQuotaExempt(process.env, email) || (await hasActivePaidOrder(db, email));
-  const registered = await registerSubmission(db, email, code, { baseLimit: 1, exempt });
+  const paid = quotaRule.exempt ? false : await hasActivePaidOrder(db, email);
+  const registered = await registerSubmission(db, email, code, paid ? { ...quotaRule, exempt: true } : quotaRule);
   if (registered === "quota-exceeded") return reply({ error: "quota-exceeded" }, 402);
   if (!registered) return reply({ error: "not-found" }, 404);
   const entry = await readSubmission(db, email, code);
