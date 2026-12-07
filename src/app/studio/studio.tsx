@@ -13,6 +13,7 @@ import { ShareCalendar, WrapConfirmation } from "./sender-share";
 import { closeAttempt, newAttempt, submitAttempt, SubmissionError, type Attempt, type SubmissionErrorKind } from "./unified-submission";
 import { GiftEditor, emptyGift, type Gift, type Kind } from "./gifts";
 import { QuotaExceededDialog, useQuota } from "./quota-display";
+import UnlockDialog from "./unlock-dialog";
 function shuffle<T>(items: T[]): T[] { const next = [...items]; for (let i = next.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [next[i], next[j]] = [next[j], next[i]]; } return next; }
 
 type StudioProps = {
@@ -41,6 +42,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   const [wrapped, setWrapped] = useState(false);
   const [wrapError, setWrapError] = useState<"incomplete" | SubmissionErrorKind | null>(null);
   const [quotaOpen, setQuotaOpen] = useState(false);
+  const [unlockOpen, setUnlockOpen] = useState(false);
   const [recipient, setRecipient] = useState("");
   const [view, setView] = useState<"calendar" | "tree">("calendar");
   const [url, setUrl] = useState(""); const [error, setError] = useState("");
@@ -139,6 +141,10 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
     catch (error) {
       console.error("Gift submission failed:", error);
       const kind = error instanceof SubmissionError ? error.kind : "other";
+      // A quota refusal (or a missing row) means nothing was registered, so the
+      // attempt is dropped: "Back to edit" can return straight to the editor
+      // instead of trying to close a submission the server never had.
+      if (error instanceof SubmissionError && error.attemptDropped) { attempt.current = null; setAttemptActive(false); }
       setWrapError(kind);
       // Only an exhausted allowance swaps to its own dedicated dialog; every
       // other failure keeps this dialog open with the matching retry/back text.
@@ -170,6 +176,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
       if (result === "succeeded") { setUrl(await submitAttempt(attempt.current)); setStep("share"); }
       else setStep("order");
       attempt.current = null; setAttemptActive(false);
+      setQuotaOpen(false); setWrapError(null);
     } catch (error) { console.error("Could not close gift submission:", error); setError(error instanceof SubmissionError && error.kind === "login" ? w("登入已過期。請使用原帳號重新登入，並到工作台查看送出狀態。", "Your session has expired. Sign in with the same account and check your workshop.") : w("送出狀態尚未確認，請稍後再試。", "The result is not confirmed. Please try again.")); }
     finally { sendLock.current = false; setSending(false); }
   }
@@ -177,10 +184,15 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
     event.preventDefault();
     try {
       const link = new URL(inviteInput.trim(), window.location.origin);
-      if (link.origin !== window.location.origin || !/^\/gift\/[^/]+$/.test(link.pathname)) throw new Error("invalid");
+      if (link.origin !== window.location.origin) throw new Error("invalid");
+      // A promo link belongs to the unlock flow, not the gift flow: send the
+      // visitor to the promo landing page so they claim there (and come back to
+      // a refreshed workshop). Plain gift links keep working exactly as before.
+      if (/^\/promo\/[^/]+\/?$/.test(link.pathname)) { window.location.href = link.pathname + link.search; return; }
+      if (!/^\/gift\/[^/]+$/.test(link.pathname)) throw new Error("invalid");
       window.location.assign(link.pathname + link.search);
     } catch {
-      setInviteError(w("請輸入本站的禮物連結。", "Enter a gift link from this site."));
+      setInviteError(w("請輸入本站的禮物或優惠連結。", "Enter a gift or promo link from this site."));
     }
   }
 
@@ -190,6 +202,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
         canCreate={!signedIn || Boolean(profileName)}
         accountEmail={accountEmail}
         quota={quota}
+        onUnlock={() => setUnlockOpen(true)}
         signOutControl={signOutControl}
         profileSetup={<>
           {signedIn && profileLoaded && !profileName && <div>
@@ -242,6 +255,8 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
         : wrapError === "quota" ? "" : wrapError === "other" ? w("暫時無法完成送出。請稍後重試，或到工作台查看狀態。", "We couldn’t complete the request. Please retry or check your workshop.") : ""}
     />}
     {quotaOpen && <QuotaExceededDialog onClose={() => { setQuotaOpen(false); setWrapError(null); }} />}
+    {unlockOpen && <UnlockDialog onClose={() => setUnlockOpen(false)}
+      onClaimPromo={token => { window.location.assign(`/promo/${encodeURIComponent(token)}`); }} />}
     {trinketOpen && <GiftDialog title={w("選個小東西", "Pick a trinket")} variant="trinket-menu"
       onClose={() => setTrinketOpen(false)}>
       <p className="v15-editor-line">{w("每個都可以互動，\n點開試試看吧！", "Each has a little trick.\nTap to discover it!")}</p>
