@@ -311,9 +311,10 @@ export async function handlePolarEvent(
     // 真的做完新日曆要打包時，新日曆本身沒有綁訂單，退款就收不回來。
     //
     // 現在改成：付款只記帳（status=paid），真正的綁定發生在新日曆「打包
-    // 成功」那一刻（見 bindUnlockForCalendar），只有「付款之後才建立、且
-    // 是用這筆訂單的額度解鎖」的日曆才會綁上 order_id。
-    // 這樣退款只會收回真的很想要的那一份，也不會誤傷舊的免費日曆。
+    // 成功」的那一刻、和打包寫在同一筆交易裡（見 paidUnlockBindStatement）：
+    // 只有「超出免費／親友額度、動用到付費額度」的那幾份會綁上 order_id，
+    // 一筆訂單可以綁多份。這樣退款只會收回真的靠付費送出的那幾份，
+    // 也不會誤傷免費與親友額度的日曆。
     const giftCodes: string[] = [];
 
     if (checkoutId) await db.query("UPDATE digixmas.polar_checkouts SET status='paid', updated_at=now() WHERE id=$1", [checkoutId]);
@@ -430,22 +431,63 @@ export async function isUnlockDisabled(db: Queryable, giftCode: string): Promise
 }
 
 /**
+ * 打包交易裡用的綁定語句：只有這份日曆真的動用到「付費額度」才寫入
+ * calendar_unlocks，而且和 gifts 的寫入在同一筆交易裡 —— 打包成功
+ * 就一定有綁定紀錄，打包失敗就什麼都不留，不會再有「日曆建好了、
+ * 訂單卻沒綁上」的漏記。
+ *
+ * 怎麼判斷這份是不是用付費額度：同一帳號已完成的日曆數（含正在打包
+ * 的這一份）超過免費／親友額度（nonPaidLimit = 免費 1 + 親友 bonus），
+ * 超出的那幾份就是付費額度送的。訂單挑最早一筆還有效的（paid /
+ * partially_refunded、paid_at 早於這份日曆完成時間）；一筆訂單可以
+ * 綁多份日曆，退款時全部一起停用。
+ *
+ * 這條語句必須放在 gifts 的 INSERT 之後執行：它要靠 gifts 列做 FK、
+ * 靠 completed_at 判斷付款先後、靠 count(*) 判斷這份是不是超出額度。
+ * finalize 的交易本來就按語句順序執行（Neon 非互動交易、PGlite
+ * 測試同理），順序不能亂。
+ */
+export function paidUnlockBindStatement(
+  owner: string,
+  giftCode: string,
+  nonPaidLimit: number,
+): { text: string; values: unknown[] } {
+  return {
+    text: `INSERT INTO digixmas.calendar_unlocks (gift_code, order_id, account_email, enabled)
+           SELECT $1, o.id, $2, true
+           FROM digixmas.polar_orders o
+           WHERE lower(o.account_email)=lower($2)
+             AND o.status IN ('paid','partially_refunded')
+             AND o.paid_at IS NOT NULL
+             AND o.paid_at <= (SELECT completed_at FROM digixmas.gifts WHERE gift_code=$1)
+             AND (SELECT count(*) FROM digixmas.gifts WHERE lower(sender_email)=lower($2) AND completed_at IS NOT NULL) > $3
+           ORDER BY o.paid_at ASC
+           LIMIT 1
+           ON CONFLICT (gift_code) DO NOTHING`,
+    values: [giftCode, owner, Math.max(0, Math.floor(nonPaidLimit))],
+  };
+}
+
+/**
  * 打包成功時，若這份日曆用掉的是「付費額度」，把它綁到那筆訂單上。
  *
- * 規則（2026-12 定的）：
- *  - 只有「付款之後才建立」的日曆才能綁。舊日曆就算還有沒用掉的額度，
- *    也不會被追溯綁定。
- *  - 一個 order 只綁一份日曆；已經綁過就沿用，不再搶第二份。
+ * 規則：
+ *  - 只有「超出免費／親友額度」的日曆才綁。免費額度與親友贈送的日曆
+ *    不會走到這裡（它們不需要付費額度），天生不受退款影響。
+ *  - 一筆訂單可以綁多份日曆；已經綁過的日曆直接回傳原本的訂單。
  *  - 只綁「還有效」的訂單（paid；partially_refunded 依現行規則仍算有效）。
- *  - 免費日曆與親友贈送的日曆不會走到這裡（它們不需要額度），天生不受退款影響。
+ *  - 付款時間必須早於這份日曆完成時間：舊日曆就算帳號後來付了錢，
+ *    也不會被追溯綁定。
  *
- * 呼叫端在 finalize 成功、確定這份日曆存在之後呼叫；回傳綁到的 order id 或 null。
+ * 正式流程裡這件事是在 finalize 的交易內做的（見
+ * paidUnlockBindStatement）；這個函式只留給測試與補綁的工具呼叫，
+ * 判斷邏輯與交易內用的同一條語句完全一致。回傳綁到的 order id 或 null。
  */
 export async function bindUnlockForCalendar(
   db: Queryable,
   email: string,
   giftCode: string,
-  calendarCreatedAt: string | Date,
+  nonPaidLimit = 1,
 ): Promise<string | null> {
   const [table] = await db.query("SELECT to_regclass('digixmas.polar_orders') IS NOT NULL AS present");
   if (!table?.present) return null;
@@ -454,26 +496,8 @@ export async function bindUnlockForCalendar(
   const [bound] = await db.query('SELECT order_id FROM digixmas.calendar_unlocks WHERE gift_code=$1', [giftCode]);
   if (bound) return String(bound.order_id);
 
-  // 找一筆「付款時間早於這份日曆建立時間」、且還沒綁滿一份的有效訂單。
-  // 由舊到新挑，讓最早買的那筆先被用掉。
-  const [order] = await db.query(
-    `SELECT o.id FROM digixmas.polar_orders o
-     WHERE lower(o.account_email)=lower($1)
-       AND o.status IN ('paid', 'partially_refunded')
-       AND o.paid_at IS NOT NULL
-       AND o.paid_at <= $2
-       AND NOT EXISTS (SELECT 1 FROM digixmas.calendar_unlocks u WHERE u.order_id=o.id)
-     ORDER BY o.paid_at ASC
-     LIMIT 1`,
-    [email, calendarCreatedAt],
-  );
-  if (!order) return null;
-
-  const orderId = String(order.id);
-  await db.query(
-    `INSERT INTO digixmas.calendar_unlocks (gift_code, order_id, account_email, enabled)
-     VALUES ($1,$2,$3,true) ON CONFLICT (gift_code) DO NOTHING`,
-    [giftCode, orderId, email],
-  );
-  return orderId;
+  const statement = paidUnlockBindStatement(email, giftCode, nonPaidLimit);
+  await db.query(statement.text, statement.values);
+  const [after] = await db.query('SELECT order_id FROM digixmas.calendar_unlocks WHERE gift_code=$1', [giftCode]);
+  return after ? String(after.order_id) : null;
 }

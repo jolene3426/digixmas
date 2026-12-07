@@ -186,6 +186,18 @@ export async function readQuota(db: SubmissionDatabase, email: string, baseLimit
 }
 
 /**
+ * 免費／親友額度的總和（免費 1 + promo/admin bonus），不含付款。
+ *
+ * readQuota 對已付款帳號回 limit: null（無上限），但「這份日曆是不是
+ * 用付費額度送的」需要知道不靠付款能送幾份，所以這裡另外算一次。
+ * 付費綁定（paidUnlockBindStatement）與 finalize route 用這個數字。
+ */
+export async function readNonPaidQuotaLimit(db: SubmissionDatabase, email: string, planLimit = DEFAULT_CALENDAR_LIMIT): Promise<number> {
+  const [bonusRow] = await db.query("SELECT COALESCE(sum(bonus_calendars),0)::int AS bonus FROM digixmas.account_quotas WHERE lower(email)=lower($1) AND source IN ('promo','admin')", [email]);
+  return Math.max(0, Math.floor(planLimit)) + Number(bonusRow?.bonus ?? 0);
+}
+
+/**
  * Total allowance for quota enforcement: plan limit plus promo/admin credit.
  *
  * Callers must pass this total as `baseLimit` to registerSubmission /
