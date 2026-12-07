@@ -9,6 +9,17 @@ type Provider = (reminder: Reminder) => Promise<void>;
 type Names = { recipient: string; sender: string; language: 'zh' | 'en' };
 
 /**
+ * consent_at 在 Postgres 是微秒精度（…123456），但 new Date().toISOString() 只保留毫秒（…123）。
+ * 退訂 token 會把這個值原樣帶回去比對 consent_at=$2，精度一被截斷就永遠比不中，
+ * 使用者點「取消提醒」會失敗。所以直接沿用資料庫給的原始時間字串，不重新格式化。
+ */
+function consentStamp(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (value instanceof Date) return value.toISOString();
+  return String(value);
+}
+
+/**
  * Names and language travel with every reminder so the renderer never mails an empty {recipient}.
  * The account profile name wins over the name typed at creation; both fall back to the stored columns.
  */
@@ -43,7 +54,7 @@ export async function dispatchReminder(db: SubmissionDatabase, code: string, kin
     const row = claimed[0];
     try {
       const names = await resolveNames(db, row.address, row.recipient_name, row.sender_name, row.sender_email, row.language);
-      await provider({ code, kind, day, to: String(row.address), idempotencyKey: `digixmas/${code}/${kind}/0`, consentAt: new Date(String(row.consent_at)).toISOString(), language: names.language, recipient: names.recipient, sender: names.sender, remaining: await unopenedCount(db, code, kind, day) });
+      await provider({ code, kind, day, to: String(row.address), idempotencyKey: `digixmas/${code}/${kind}/0`, consentAt: consentStamp(row.consent_at), language: names.language, recipient: names.recipient, sender: names.sender, remaining: await unopenedCount(db, code, kind, day) });
       const saved = await db.query("UPDATE digixmas.reminder_outbox SET status='sent',updated_at=now() WHERE gift_code=$1 AND kind='recipient_confirm' AND day=0 AND status='sending' RETURNING gift_code", [code]);
       return saved.length ? 'sent' : 'unknown';
     } catch (error) {
@@ -81,7 +92,7 @@ export async function dispatchReminder(db: SubmissionDatabase, code: string, kin
     const unbound = kind === 'sender_unbound';
     // sender_unbound is read by the sender, so its language follows the sender; every other kind follows the recipient.
     const names = await resolveNames(db, unbound ? null : row.address, row.recipient_name, row.sender_name, unbound ? row.address : row.sender_email, row.language);
-    await provider({ code, kind, day, to: String(row.address), idempotencyKey: `digixmas/${code}/${kind}/${day}`, consentAt: kind === 'sender_unbound' || kind === 'sender_done' || !row.consent_at ? null : new Date(String(row.consent_at)).toISOString(), language: names.language, recipient: names.recipient, sender: names.sender, remaining: await unopenedCount(db, code, kind, day) });
+    await provider({ code, kind, day, to: String(row.address), idempotencyKey: `digixmas/${code}/${kind}/${day}`, consentAt: kind === 'sender_unbound' || kind === 'sender_done' || !row.consent_at ? null : consentStamp(row.consent_at), language: names.language, recipient: names.recipient, sender: names.sender, remaining: await unopenedCount(db, code, kind, day) });
     const saved = await db.query("UPDATE digixmas.reminder_outbox SET status='sent',updated_at=now() WHERE gift_code=$1 AND kind=$2 AND day=$3 AND status='sending' RETURNING gift_code", [code, kind, day]);
     return saved.length ? 'sent' : 'unknown';
   } catch (error) {
