@@ -4,7 +4,7 @@ export type GiftContent = { kind: "" | "letter" | "photo" | "bear" | "snow" | "g
 
 export type FinalizeIssue = { giftId: number | null; field: string; code: string };
 export type FinalizeGift = { id: number; date: string; content: GiftContent };
-export type FinalizeData = { idempotencyKey: string; timezone: string; recipientName: string; gifts: FinalizeGift[] };
+export type FinalizeData = { idempotencyKey: string; timezone: string; recipientName: string; language: string; gifts: FinalizeGift[] };
 export type FinalizeValidation = { ok: true; value: FinalizeData } | { ok: false; issues: FinalizeIssue[] };
 
 const GIFT_CODE = /^[abcdefghijkmnpqrstuvwxyz2-9]{12}$/;
@@ -17,10 +17,12 @@ export function validateFinalize(input: unknown): FinalizeValidation {
   const issues: FinalizeIssue[] = [];
   const issue = (giftId: number | null, field: string, code: string) => issues.push({ giftId, field, code });
   if (!object(input)) return { ok: false, issues: [{ giftId: null, field: "body", code: "invalid" }] };
-  for (const key of Object.keys(input)) if (!["idempotencyKey", "timezone", "recipientName", "gifts"].includes(key)) issue(null, "body", "unknown-field");
+  for (const key of Object.keys(input)) if (!["idempotencyKey", "timezone", "recipientName", "language", "gifts"].includes(key)) issue(null, "body", "unknown-field");
   const key = typeof input.idempotencyKey === "string" ? input.idempotencyKey : "";
   const timezone = typeof input.timezone === "string" ? input.timezone : "";
   const recipientName = typeof input.recipientName === "string" ? input.recipientName.trim() : "";
+  // Optional: older clients omit it and fall back to Chinese.
+  const language = input.language === "en" ? "en" : "zh";
   if (!GIFT_CODE.test(key)) issue(null, "idempotencyKey", "invalid");
   if (!isValidTimeZone(timezone)) issue(null, "timezone", "invalid");
   if (!recipientName || length(recipientName) > 80) issue(null, "recipientName", "invalid");
@@ -77,5 +79,5 @@ export function validateFinalize(input: unknown): FinalizeValidation {
     gifts.push({ id, date, content: { kind: kind as GiftContent["kind"], title: "", note, signature, caption, frame: typeof frame === "number" ? frame : 0, dough: c.dough === "巧克力豆" ? "巧克力豆" : "原味", image, audio, theme, ...(typeof paper === "number" ? { paper } : {}) } });
   }
   if (issues.length) return { ok: false, issues };
-  return { ok: true, value: { idempotencyKey: key.toLowerCase(), timezone, recipientName, gifts: gifts.sort((a, b) => a.id - b.id) } };
+  return { ok: true, value: { idempotencyKey: key.toLowerCase(), timezone, recipientName, language, gifts: gifts.sort((a, b) => a.id - b.id) } };
 }
