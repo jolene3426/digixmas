@@ -2,7 +2,19 @@ import { auth } from "@/auth";
 import { isDbConfigured, sql } from "@/lib/db";
 import { isGiftCode } from "@/lib/gift-code";
 import { readSubmission, registerSubmission, type SubmissionDatabase } from "@/lib/submission-store";
-import { isQuotaExempt } from "@/lib/promo-store";
+import { isQuotaExempt, readQuotaLimit } from "@/lib/promo-store";
+
+/**
+ * The allowance used by an authenticated account: the plan limit, plus any
+ * promo credit, unless the server has exempted the address from limits.
+ *
+ * `readQuotaLimit` composes plan + bonus once. The result is a total and is
+ * passed straight through as `baseLimit`, which the stores treat as inclusive.
+ */
+async function quotaRuleFor(db: SubmissionDatabase, email: string) {
+  if (isQuotaExempt(process.env, email)) return { baseLimit: 1, exempt: true };
+  return { baseLimit: await readQuotaLimit(db, email), exempt: false };
+}
 
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -14,7 +26,7 @@ export async function POST(request: Request) {
   const code = typeof body?.idempotencyKey === "string" ? body.idempotencyKey : "";
   if (!isGiftCode(code)) return reply({ error: "invalid-body" }, 400);
   const db = sql() as unknown as SubmissionDatabase;
-  const registered = await registerSubmission(db, email, code, { baseLimit: 1, exempt: isQuotaExempt(process.env, email) });
+  const registered = await registerSubmission(db, email, code, await quotaRuleFor(db, email));
   if (registered === "quota-exceeded") return reply({ error: "quota-exceeded" }, 402);
   if (!registered) return reply({ error: "not-found" }, 404);
   const entry = await readSubmission(db, email, code);

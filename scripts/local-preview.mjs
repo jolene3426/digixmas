@@ -16,7 +16,7 @@ const copy=(template,target)=>{const destination=join(dir,target);mkdirSync(join
 copy('db.ts','src/lib/db.ts');copy('auth.ts','src/auth.ts');copy('login.ts','src/app/api/test/login/route.ts');
 copy('upload.ts','src/app/api/gift/media/upload/route.ts');copy('media-status.ts','src/app/api/gift/media/route.ts');
 copy('media-access.ts','src/app/api/gift/media/access/route.ts');copy('blob.ts','src/app/api/test/blob/route.ts');
-copy('clock.ts','src/lib/local-test-clock.ts');
+copy('clock.ts','src/lib/local-test-clock.ts');copy('seed-promo.ts','src/app/api/test/seed-promo/route.ts');
 const clockFile=join(dir,'test-clock.txt');writeFileSync(clockFile,new Date(now).toISOString());
 for(const path of ['src/app/api/gift/media/access/route.ts','src/app/api/test/blob/route.ts']) {
   const file=join(dir,path);

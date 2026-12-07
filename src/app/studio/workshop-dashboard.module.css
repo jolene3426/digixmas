@@ -209,6 +209,30 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   line-height: 1.35;
 }
 
+/* The allowance sits opposite the section heading on wide rows and wraps
+   under it on narrow phones, so the two never overlap or clip. */
+.workshop .sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+.workshop .sectionHead > h2 { margin: 26px 0 10px; }
+
+.workshop .quota {
+  position: relative;
+  z-index: 5;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.workshop .quota[data-quota="empty"] { color: #a12f2b; }
+
 .rail {
   display: grid;
   grid-auto-flow: column;
@@ -350,3 +374,103 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
 .claimRow button .stitch { inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); }
 .workshop .claimRow button:active { transform: translate(1px, 2px); box-shadow: 1px 2px 3px rgb(99 57 31 / 18%); }
 .workshop :is(a, button, input):focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+
+
+/* --- Locked "make a new calendar" entry -------------------------------- */
+/* The plus becomes a padlock when the allowance is spent, and the note under
+   the card states the real remaining count so the limit is visible before the
+   user builds a whole calendar. Sizes stay inside the existing card metrics
+   (124px card, 12px caption, 44px touch target on the button itself). */
+.newCard .lock {
+  position: absolute;
+  left: 50%;
+  top: 41%;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  color: var(--ink);
+}
+.newCard .lock svg { width: 26px; height: 26px; }
+
+.workshop .newCard[data-locked="true"] { background: #efe4d2; }
+.workshop .newCard[data-locked="true"] .caption { inset: 68% 8px 6px; }
+
+.quotaNote {
+  margin: 6px 2px 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: #795b46;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.quotaNote[data-quota="empty"] { color: #a12f2b; }
+
+/* --- Paid option inside the unlock dialog ------------------------------ */
+/* Inert on purpose: this PR must not charge or fake an unlock. The button is
+   focusable so the "coming soon" text can be read by keyboard users too. */
+.unlockPaid {
+  position: relative;
+  z-index: 5;
+  margin: 14px 0 0;
+  padding: 12px;
+  border: 1.2px solid var(--ink);
+  border-radius: 17px;
+  background: var(--ivory);
+}
+.unlockPaid p { margin: 0 0 8px; }
+
+.paidButton {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  margin: 4px 0 0;
+  padding: 10px 14px;
+  border: 1.2px dashed var(--ink);
+  border-radius: 12px;
+  background: #f8f6f1;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  /* This is a placeholder until the Polar PR wires real payment: it must
+     read as unavailable, not as a second working CTA beside 解鎖. */
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+/* Secondary, non-destructive action inside a dialog (e.g. "Back to editing").
+   Distinct from .paidButton, which is a dimmed not-yet-available placeholder. */
+.secondaryButton {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1.2px solid var(--ink);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.secondaryButton:hover { background: rgba(0,0,0,0.04); }
+.secondaryButton:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* A global button rule sets inline-flex/row, which put the price and the
+   "Coming soon" caption side by side and clipped the caption at 393px. */
+.paidButton small {
+  display: block;
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.1;
+  color: #957e61;
+  white-space: nowrap;
+}

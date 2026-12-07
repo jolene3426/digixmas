@@ -57,10 +57,15 @@ const giftBody = (code) => ({
   gifts: Array.from({ length: 7 }, (_, index) => ({ id: index + 1, date: `2026-12-${19 + index}`, content: { kind: 'snow' } })),
 });
 
-/** Register then finalize one calendar for an account. */
-async function sendCalendar(client, email, code, quota = { baseLimit: 1, exempt: false }) {
-  await registerSubmission(client, email, code, quota);
-  return finalizeSubmission(client, email, giftBody(code), SECRET, quota);
+/**
+ * Register then finalize one calendar the way the real routes do: the caller
+ * reads the account's total allowance (plan + bonus) and passes that in, so the
+ * store never adds the bonus a second time.
+ */
+async function sendCalendar(client, email, code, { exempt = false } = {}) {
+  const rule = { baseLimit: (await readQuota(client, email)).limit, exempt };
+  await registerSubmission(client, email, code, rule);
+  return finalizeSubmission(client, email, giftBody(code), SECRET, rule);
 }
 
 test('promo token format and hashing are plain sha256 over the raw 32 bytes', () => {
@@ -183,8 +188,9 @@ test('quotas add up from real sent calendars and never go negative', async t => 
   await client.query("INSERT INTO digixmas.account_quotas (email,source,bonus_calendars) VALUES ('alice@example.test','admin',5)");
   assert.equal((await readQuota(client, 'alice@example.test')).bonus, 7);
 
-  await sendCalendar(client, 'alice@example.test', CODE(2), { baseLimit: 1, exempt: false });
-  await sendCalendar(client, 'alice@example.test', CODE(3), { baseLimit: 1, exempt: false });
+  // alice has 7 bonus credits, so two calendars go through within the limit of 8.
+  assert.equal((await sendCalendar(client, 'alice@example.test', CODE(2))).status, 201);
+  assert.equal((await sendCalendar(client, 'alice@example.test', CODE(3))).status, 201);
   const quota = await readQuota(client, 'alice@example.test');
   assert.equal(quota.used, 2);
   assert.equal(quota.limit, 8);
@@ -285,7 +291,7 @@ test('exempt accounts are never blocked and are matched case-insensitively', asy
   assert.equal(isQuotaExempt(env, 'mallory@example.test'), false);
   assert.equal(isQuotaExempt({}, 'jolene@example.test'), false);
 
-  const exempt = { baseLimit: 1, exempt: isQuotaExempt(env, 'jolene@example.test') };
+  const exempt = { exempt: isQuotaExempt(env, 'jolene@example.test') };
   for (const n of [2, 3, 4]) assert.equal((await sendCalendar(client, 'jolene@example.test', CODE(n), exempt)).status, 201);
   assert.equal((await client.query('SELECT count(*)::int AS n FROM digixmas.gifts'))[0].n, 3);
   // The quota API reports exempt accounts as unlimited, not as exhausted.

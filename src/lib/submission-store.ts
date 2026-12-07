@@ -34,20 +34,14 @@ export async function registerSubmission(
   return rows.length === 1;
 }
 
-/** Allowance left = base limit + bonus credits - calendars already completed. */
+/** Allowance left = base limit - calendars already completed. */
 async function countRemaining(db: SubmissionDatabase, owner: string, baseLimit: number): Promise<number> {
-  // TEMPORARY COMPATIBILITY SHIM. If migration 021-023 has not been applied,
-  // digixmas.account_quotas does not exist and this falls back to the plain
-  // free allowance, which makes a missing migration look like normal
-  // operation. Before launch 021-023 MUST be applied to every environment;
-  // once they are, this check and the `bonusSql` branch below can be deleted
-  // and the bonus subquery used unconditionally.
-  const hasQuotaTable = await db.query("SELECT to_regclass('digixmas.account_quotas') IS NOT NULL AS present");
-  const bonusSql = Array.isArray(hasQuotaTable) && hasQuotaTable[0]?.present
-    ? "COALESCE((SELECT sum(bonus_calendars) FROM digixmas.account_quotas WHERE lower(email)=lower($1) AND source IN ('promo','admin')),0)"
-    : '0';
+  // `baseLimit` is the *total* allowance the caller read, which already
+  // includes any promo/admin credit (see readQuota: plan + bonus). Adding the
+  // bonus again here used to double-count it, letting a claimed account send
+  // one calendar past its allowance.
   const [row] = await db.query(
-    `SELECT (($2 + ${bonusSql}) - (SELECT count(*) FROM digixmas.gifts WHERE lower(sender_email)=lower($1) AND completed_at IS NOT NULL))::int AS remaining`,
+    "SELECT (($2) - (SELECT count(*) FROM digixmas.gifts WHERE lower(sender_email)=lower($1) AND completed_at IS NOT NULL))::int AS remaining",
     [owner, Math.max(0, Math.floor(baseLimit))],
   );
   return Number(row?.remaining ?? 0);
@@ -75,6 +69,8 @@ export async function acknowledgeSubmission(db: SubmissionDatabase, owner: strin
   return await readSubmission(db, owner, code) ? "not-terminal" : "not-found";
 }
 
+export type QuotaRule = { baseLimit: number; exempt: boolean };
+
 /** One atomic transaction locks and commits the registered calendar and seven gifts. */
 export async function finalizeSubmission(
   db: SubmissionDatabase,
@@ -82,6 +78,32 @@ export async function finalizeSubmission(
   input: unknown,
   secret: string,
   quota: { baseLimit: number; exempt: boolean } = { baseLimit: 1, exempt: false },
+) {
+  return finalizeCore(db, owner, input, secret, async () => quota);
+}
+
+/**
+ * Same finalize, but the allowance is looked up only at the moment the merge
+ * happens, when the submission row is already locked. Reading it earlier
+ * (e.g. to show the studio counter) can race a promo claim between the read
+ * and the write; deferring it keeps the guard and the balance consistent.
+ */
+export function finalizeWithQuota(
+  db: SubmissionDatabase,
+  owner: string,
+  input: unknown,
+  secret: string,
+  readQuota: () => Promise<QuotaRule>,
+) {
+  return finalizeCore(db, owner, input, secret, readQuota);
+}
+
+async function finalizeCore(
+  db: SubmissionDatabase,
+  owner: string,
+  input: unknown,
+  secret: string,
+  readQuota: () => Promise<QuotaRule>,
 ) {
   const parsed = validateFinalize(input);
   if (!parsed.ok) return { status: 400 as const, error: "invalid-body", issues: parsed.issues };
@@ -92,14 +114,10 @@ export async function finalizeSubmission(
   if (!before) return { status: 404 as const, error: "not-found" };
   if (before.status === "succeeded") return before.payloadHmac === hash ? { status: 201 as const, giftCode: data.idempotencyKey } : { status: 409 as const, error: "idempotency-conflict" };
   if (before.status === "failed") return { status: 422 as const, error: before.failureReason ?? "submission-expired" };
+  const quota = await readQuota();
   const media = data.gifts.flatMap(gift => gift.content.kind === "photo" ? [{ id: gift.content.image, kind: "photo" }] : gift.content.kind === "bear" ? [{ id: gift.content.audio, kind: "audio" }] : []);
   // Promo quotas live in a table added after the original schema; when it is
   // absent (older databases, fixed-limit tests) the free allowance still applies.
-  const quotaTables = await db.query("SELECT to_regclass('digixmas.account_quotas') IS NOT NULL AS present");
-  const hasQuotaTable = Boolean(Array.isArray(quotaTables) && quotaTables[0]?.present);
-  const bonusExpression = hasQuotaTable
-    ? "COALESCE((SELECT sum(bonus_calendars) FROM digixmas.account_quotas WHERE lower(email)=lower($1) AND source IN ('promo','admin')),0)"
-    : '0';
   const statements: Statement[] = [
     { text: "SELECT gift_code FROM digixmas.submissions WHERE gift_code = $1 AND sender_email = $2 FOR UPDATE", values: [data.idempotencyKey, owner] },
     { text: "SELECT 1 / ((EXISTS (SELECT 1 FROM digixmas.submissions WHERE gift_code = $1 AND sender_email = $2 AND status = 'preparing' AND expires_at > now()))::int)", values: [data.idempotencyKey, owner] },
@@ -110,7 +128,8 @@ export async function finalizeSubmission(
     // transaction and is distinguished from a missing/expired submission by
     // re-reading state in the catch block below.
     ...(quota.exempt ? [] : [{
-      text: `SELECT 1 / CASE WHEN ($2 + ${bonusExpression} - (SELECT count(*) FROM digixmas.gifts WHERE lower(sender_email)=lower($1) AND completed_at IS NOT NULL)) > 0 THEN 1 ELSE 0 END`,
+      // $2 already includes any promo/admin credit -- it must not be added again.
+      text: "SELECT 1 / CASE WHEN ($2 - (SELECT count(*) FROM digixmas.gifts WHERE lower(sender_email)=lower($1) AND completed_at IS NOT NULL)) > 0 THEN 1 ELSE 0 END",
       values: [owner, Math.max(0, Math.floor(quota.baseLimit))],
     }]),
     ...media.map(item => ({ text: "SELECT 1 / ((EXISTS (SELECT 1 FROM digixmas.submission_media WHERE media_id=$1 AND gift_code=$2 AND sender_email=$3 AND kind=$4 AND status='ready' AND sha256 IS NOT NULL AND now() < timestamptz '2027-01-31 16:00:00+00'))::int)", values: [item.id, data.idempotencyKey, owner, item.kind] })),
