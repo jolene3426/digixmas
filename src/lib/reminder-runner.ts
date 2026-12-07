@@ -1,3 +1,4 @@
+import 'server-only';
 import { dispatchReminder } from './reminder-dispatch';
 import { queueDueReminders } from './reminder-queue';
 import type { SubmissionDatabase } from './submission-store';

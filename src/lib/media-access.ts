@@ -1,3 +1,4 @@
+import 'server-only';
 import { isGiftCode } from './gift-code';
 import { isDayOpen, isValidTimeZone } from './progress';
 import { mediaPath } from './submission-media';

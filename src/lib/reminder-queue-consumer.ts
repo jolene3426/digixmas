@@ -1,3 +1,4 @@
+import 'server-only';
 import { consumeReminderSchedule } from './reminder-schedule-consumer';
 import { runReminderScheduler } from './reminder-scheduler';
 import type { ReminderProvider } from './reminder-runner';

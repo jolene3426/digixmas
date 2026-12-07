@@ -1,3 +1,4 @@
+import 'server-only';
 
 import { logEmail, type Mail } from "./email-rules";
 import { giftUrl } from './gift-url';

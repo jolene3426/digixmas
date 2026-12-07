@@ -1,3 +1,4 @@
+import 'server-only';
 import type { SubmissionDatabase } from './submission-store';
 
 export async function getEventConsent(db: SubmissionDatabase, email: string): Promise<boolean> {

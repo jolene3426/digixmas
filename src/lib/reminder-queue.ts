@@ -1,3 +1,4 @@
+import 'server-only';
 import { recipientReminder, senderReminderDue } from './reminder-rules.mjs';
 import { isGiftCode } from './gift-code';
 import type { SubmissionDatabase } from './submission-store';

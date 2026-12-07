@@ -1,3 +1,4 @@
+import 'server-only';
 import { isGiftCode } from './gift-code';
 import type { SubmissionDatabase } from './submission-store';
 import { MailNotAcceptedError } from './resend-provider';

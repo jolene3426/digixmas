@@ -1,3 +1,4 @@
+import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { runReminderBatch, type ReminderProvider } from './reminder-runner';
 import type { SubmissionDatabase } from './submission-store';

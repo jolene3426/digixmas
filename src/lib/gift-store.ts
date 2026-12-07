@@ -1,3 +1,4 @@
+import 'server-only';
 import { sql } from "./db";
 import { isGiftCode, makeGiftCode } from "./gift-code";
 

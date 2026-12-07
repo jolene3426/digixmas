@@ -1,3 +1,4 @@
+import 'server-only';
 type Reminder = { code: string; kind: string; day: number; to: string; idempotencyKey: string; consentAt: string | null; language?: 'zh' | 'en'; recipient?: string; sender?: string };
 type Copy = { subject: string; html: string; text: string; from: string; replyTo: string };
 export class MailNotAcceptedError extends Error {}

@@ -1,3 +1,4 @@
+import 'server-only';
 import { isDayOpen } from "./progress";
 import type { GiftDay, DayContent } from "./gift-store";
 import type { Progress } from "./progress";

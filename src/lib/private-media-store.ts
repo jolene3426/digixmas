@@ -1,3 +1,4 @@
+import 'server-only';
 const MARKER = 'digixmas-private-store-check';
 type Metadata = { pathname: string; url: string };
 

@@ -1,3 +1,4 @@
+import 'server-only';
 import { isValidTimeZone } from './progress';
 import type { SubmissionDatabase } from './submission-store';
 

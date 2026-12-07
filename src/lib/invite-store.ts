@@ -1,3 +1,4 @@
+import 'server-only';
 import {createHmac} from 'node:crypto';
 import {getProfile} from './account-store';
 import {isGiftCode} from './gift-code';

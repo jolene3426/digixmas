@@ -1,3 +1,4 @@
+import 'server-only';
 import type { SubmissionDatabase } from './submission-store';
 
 export async function saveFeedback(db: SubmissionDatabase, email: string, input: unknown) {
