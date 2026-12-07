@@ -89,6 +89,30 @@ const confirmationEntry = (english: boolean, reminder: Reminder, values: Placeho
   unsubscribeLabel: english ? 'Unsubscribe' : '取消訂閱',
 });
 
+/**
+ * 信件裡的中文字型（手寫體）。只有支援 webfont 的客戶端（Apple Mail 等）會用到，
+ * Gmail／Outlook 會直接落到後面的 fallback，所以宣告本身不會弄壞任何一封信。
+ */
+const zhDisplayFont = "'LXGW Marker Gothic', 'Huninn'";
+const enDisplayFont = "'Comic CAT', 'Manrope'";
+/** 內文字型：中文用 Huninn、英文用 Manrope，後面都掛 Arial 當保險。 */
+const zhBodyFont = "'Huninn', Arial, Helvetica, sans-serif";
+const enBodyFont = "'Manrope', Arial, Helvetica, sans-serif";
+/** 標題字型堆疊，沒有 webfont 時退回 Arial，不要讓標題變成 Times。 */
+const zhTitleStack = `${zhDisplayFont}, Arial, Helvetica, sans-serif`;
+const enTitleStack = `${enDisplayFont}, Arial, Helvetica, sans-serif`;
+
+/** 標題與按鈕用品牌字型；宣告了但客戶端不支援時會自動落到 Arial。 */
+const fontFaceHtml = (origin: string) => {
+  const base = origin.replace(/\/$/, '');
+  return `<style type="text/css">`
+    + `@font-face{font-family:'LXGW Marker Gothic';src:url('${base}/fonts/LXGWMarkerGothic.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap;}`
+    + `@font-face{font-family:'Huninn';src:url('${base}/fonts/Huninn.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap;}`
+    + `@font-face{font-family:'Comic CAT';src:url('${base}/fonts/Comic_CAT.otf') format('opentype');font-weight:400;font-style:normal;font-display:swap;}`
+    + `@font-face{font-family:'Manrope';src:url('${base}/fonts/Manrope.woff2') format('woff2');font-weight:200 800;font-style:normal;font-display:swap;}`
+    + `</style>`;
+};
+
 /** Requires explicitly configured copy for all reminder types; no draft is a default. */
 export function createReminderRenderer(copyJson: string, origin: string, secret: string, mail: { from: string; replyTo?: string } = { from: '' }) {
   const base = new URL(origin);
@@ -152,12 +176,16 @@ export function createReminderRenderer(copyJson: string, origin: string, secret:
     const usesCtaMarker = ctaMark >= 0;
     const paragraphs = usesCtaMarker ? bodyLines.filter(line => line !== ctaMarker) : bodyLines;
     const ctaIndex = usesCtaMarker ? ctaMark : paragraphs.length;
+    // Brand fonts are declared per language. Clients that ignore webfonts fall back to the Arial
+    // family already named last in each stack, so the mail degrades to plain system type.
+    const titleFont = english ? enTitleStack : zhTitleStack;
+    const bodyFont = english ? enBodyFont : zhBodyFont;
     // Two nested cells: the outer one paints the 2px white seam, the inner one fills wine red.
     // A border on a single cell is dropped by Gmail and Outlook, so the seam must be its own element.
     const buttonHtml = `<tr><td align="center" style="padding:16px 0 24px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto;border-collapse:separate;">`
       + `<tr><td align="center" bgcolor="#ffffff" data-digixmas-cta="1" style="background-color:#ffffff;border-radius:999px;padding:2px;">`
       + `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr>`
-      + `<td align="center" bgcolor="#a12f2b" style="background-color:#a12f2b;border-radius:999px;padding:12px 30px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:bold;line-height:20px;"><a href="${openHref}" style="display:inline-block;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:bold;line-height:20px;text-decoration:none;">${escapeHtml(resolved.openLabel)}</a></td>`
+      + `<td align="center" bgcolor="#a12f2b" style="background-color:#a12f2b;border-radius:999px;padding:12px 30px;font-family:${bodyFont};font-size:16px;font-weight:bold;line-height:20px;"><a href="${openHref}" style="display:inline-block;color:#ffffff;font-family:${bodyFont};font-size:16px;font-weight:bold;line-height:20px;text-decoration:none;">${escapeHtml(resolved.openLabel)}</a></td>`
       + '</tr></table></td></tr></table></td></tr>';
     // Splicing the same button markup in at one position keeps HTML and plain text in the same order.
     const orderedBlocks: string[] = [];
@@ -169,17 +197,19 @@ export function createReminderRenderer(copyJson: string, origin: string, secret:
     const signature = signatureLine;
     const headingHtml = escapeHtml(heading);
     const html = [
+      // The @font-face block is additive: clients that strip <style> simply keep the Arial fallback.
+      fontFaceHtml(origin),
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f8f6f1" style="width:100%;margin:0;padding:0;border-collapse:collapse;background-color:#f8f6f1;">',
-      '<tr><td align="center" style="padding:32px 16px;background-color:#f8f6f1;font-family:Arial,Helvetica,sans-serif;">',
+      '<tr><td align="center" style="padding:32px 16px;background-color:#f8f6f1;font-family:' + bodyFont + ';">',
       '<table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" align="center" style="width:100%;max-width:560px;margin:0 auto;border-collapse:collapse;">',
-      '<tr><td align="center" style="padding:0 0 24px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;font-weight:bold;letter-spacing:1px;color:#a12f2b;">DigiXmas</td></tr>',
-      `<tr><td align="center" style="padding:0 0 24px;font-family:Arial,Helvetica,sans-serif;font-size:28px;line-height:1.3;font-weight:bold;color:#63391f;word-break:keep-all;overflow-wrap:break-word;">${headingHtml}</td></tr>`,
+      '<tr><td align="center" style="padding:0 0 24px;font-family:' + bodyFont + ';font-size:13px;line-height:20px;font-weight:bold;letter-spacing:1px;color:#a12f2b;">DigiXmas</td></tr>',
+      `<tr><td align="center" style="padding:0 0 24px;font-family:${titleFont};font-size:28px;line-height:1.3;font-weight:bold;color:#63391f;word-break:keep-all;overflow-wrap:break-word;">${headingHtml}</td></tr>`,
       ...orderedBlocks.map(block => (block === 'cta'
         ? buttonHtml
-        : `<tr><td align="center" style="padding:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:17px;line-height:1.6;color:#63391f;">${escapeHtml(block.slice(2))}</td></tr>`)),
-      signature ? `<tr><td align="center" style="padding:0 0 8px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#63391f;">${escapeHtml(signature)}</td></tr>` : '',
+        : `<tr><td align="center" style="padding:0 0 16px;font-family:${bodyFont};font-size:17px;line-height:1.6;color:#63391f;">${escapeHtml(block.slice(2))}</td></tr>`)),
+      signature ? `<tr><td align="center" style="padding:0 0 8px;font-family:${bodyFont};font-size:15px;line-height:1.5;color:#63391f;">${escapeHtml(signature)}</td></tr>` : '',
       '<tr><td align="center" style="padding:8px 0 48px;height:48px;"></td></tr>',
-      `<tr><td align="center" style="padding:0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;"><a href="${stopHref}" style="color:#987e6c;font-size:12px;text-decoration:underline;">${escapeHtml(resolved.unsubscribeLabel)}</a></td></tr>`,
+      `<tr><td align="center" style="padding:0;font-family:${bodyFont};font-size:12px;line-height:18px;"><a href="${stopHref}" style="color:#987e6c;font-size:12px;text-decoration:underline;">${escapeHtml(resolved.unsubscribeLabel)}</a></td></tr>`,
       '</table></td></tr></table>',
     ].filter(Boolean).join('');
     const senderName = cleanSenderName(String(reminder.sender ?? ''));

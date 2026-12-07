@@ -48,7 +48,8 @@ test('every mail kind uses the same inline-only layout with centred max-width co
   const render = createReminderRenderer(withHeadings, 'https://example.test', 'local-secret', mail);
   for (const kind of ['sender_unbound', 'start', 'catchup', 'final']) {
     const message = render({ code: 'abcdefghijk2', kind, consentAt: kind === 'sender_unbound' ? null : '2026-11-24T01:00:00Z', language: 'en', recipient: '<Bob>', sender: 'Alice' });
-    assert.match(message.html, /^<table role="presentation" width="100%"/);
+    // The body must open with the layout table. Only the font declaration may precede it.
+    assert.match(message.html, /^(?:<style[^>]*>[\s\S]*?<\/style>)?<table role="presentation" width="100%"/);
     assert.match(message.html, /bgcolor="#f8f6f1"/);
     assert.match(message.html, /max-width:560px;margin:0 auto/);
     assert.match(message.html, /color:#a12f2b;">DigiXmas</);
@@ -59,7 +60,19 @@ test('every mail kind uses the same inline-only layout with centred max-width co
     assert.match(message.html, /border-radius:999px;padding:12px 30px/);
     assert.match(message.html, /font-size:16px;font-weight:bold;line-height:20px;"><a href="https:\/\/example\.test\/gift\/abcdefghijk2\?from=email"/);
     assert.ok(message.html.indexOf('/api/gift/unsubscribe?token=') > message.html.indexOf('/gift/abcdefghijk2?from=email'), 'unsubscribe link comes after the open button');
-    assert.doesNotMatch(message.html, /class=|<style|<link|<script/i);
+    // Layout stays inline-only: no classes, no <link>, no <script>. A single <style> block is allowed
+    // and may only hold @font-face rules, because clients that strip it just fall back to Arial.
+    assert.doesNotMatch(message.html, /class=|<link|<script/i);
+    const styleBlocks = message.html.match(/<style[^>]*>[\s\S]*?<\/style>/gi) ?? [];
+    assert.equal(styleBlocks.length, 1, 'exactly one style block');
+    const stripped = styleBlocks[0].replace(/<style[^>]*>/i, '').replace(/<\/style>/i, '');
+    assert.equal(stripped.replace(/@font-face\{[^}]*\}/g, '').trim(), '', 'the style block only declares fonts');
+    assert.equal((styleBlocks[0].match(/@font-face\{/g) ?? []).length, 4, 'four font faces declared');
+    // Fonts must be absolute https URLs on the configured origin, otherwise Apple Mail cannot load them.
+    assert.match(styleBlocks[0], /url\('https:\/\/example\.test\/fonts\/LXGWMarkerGothic\.woff2'\)/);
+    assert.match(styleBlocks[0], /url\('https:\/\/example\.test\/fonts\/Huninn\.woff2'\)/);
+    assert.match(styleBlocks[0], /url\('https:\/\/example\.test\/fonts\/Comic_CAT\.otf'\)/);
+    assert.match(styleBlocks[0], /url\('https:\/\/example\.test\/fonts\/Manrope\.woff2'\)/);
     assert.doesNotMatch(message.html, /--[\w-]+:/, 'no CSS variables');
     assert.match(message.html, /font-size:12px;text-decoration:underline;">(Stop|Unsubscribe)</);
     assert.match(message.html, /Open &lt;gift&gt; &amp; go/);
