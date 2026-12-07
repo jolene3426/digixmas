@@ -54,7 +54,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [nameInput, setNameInput] = useState("");
   const [profileError, setProfileError] = useState("");
-  const quota = useQuota(signedIn);
+  const [quota, refreshQuota] = useQuota(signedIn);
   const hasEdits = gifts.some(Boolean) || editing !== null || recipient.trim().length > 0;
   const editingFlow = step === "edit" || step === "order" || step === "preview";
   useEffect(() => {
@@ -108,13 +108,16 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   }
   useEffect(() => {
     if (step !== "dashboard") return;
+    // Returning to the workshop re-reads the counter, so a promo claimed on the
+    // landing page (or a calendar just sent) is reflected without a reload.
+    refreshQuota();
     let active = true;
     fetch(`/api/dashboard?timezone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`)
       .then(async response => { if (!response.ok) throw new Error(response.status === 401 ? "請先返回首頁登入。" : "無法讀取工作台。"); return response.json(); })
       .then(data => { if (active) { setDashboard(data); setDashboardError(""); } })
       .catch(error => { if (active) { setDashboard(null); setDashboardError(error.message); } });
     return () => { active = false; };
-  }, [step]);
+  }, [step, refreshQuota]);
   const ready = gifts.every(Boolean);
   const startEdit = (i: number, kind: Kind = "letter") => { setNewKind(kind); setEditing(i); setError(""); };
   const addGift = (kind: Kind) => { const i = hintIndex !== null && !gifts[hintIndex] ? hintIndex : gifts.findIndex(g => !g); if (i < 0) { setError(w("七份禮物已填滿；點選圓形可修改。", "All seven gifts are filled. Select one to edit.")); return; } setHintIndex(null); startEdit(i, kind); };
@@ -127,13 +130,19 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
       try { attempt.current = newAttempt(gifts, recipient); setAttemptActive(true); }
       catch (error) { console.error("Could not start gift submission:", error); setWrapError("other"); return; }
     }
-    sendLock.current = true; setSending(true); setWrapOpen(false); setWrapError(null);
+    // Keep the confirmation dialog open while the request is in flight so any
+    // failure message has somewhere to appear. Closing it up front (the old
+    // behaviour) hid the alert and left the user staring at a blank preview.
+    sendLock.current = true; setSending(true); setWrapError(null);
     let link: string;
     try { link = await submitAttempt(attempt.current); }
     catch (error) {
       console.error("Gift submission failed:", error);
-      setWrapError(error instanceof SubmissionError ? error.kind : "other");
-      if (error instanceof SubmissionError && error.kind === "quota") { setWrapOpen(false); setQuotaOpen(true); }
+      const kind = error instanceof SubmissionError ? error.kind : "other";
+      setWrapError(kind);
+      // Only an exhausted allowance swaps to its own dedicated dialog; every
+      // other failure keeps this dialog open with the matching retry/back text.
+      if (kind === "quota") { setWrapOpen(false); setQuotaOpen(true); }
       sendLock.current = false; setSending(false); return;
     }
     setUrl(link);
@@ -147,6 +156,9 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
     finally {
       setWrapped(false); setWrapOpen(false); setStep("share");
       sendLock.current = false; setSending(false);
+      // The send just consumed one credit; refresh so the workshop shows the
+      // new "made / left" numbers the moment the user returns to it.
+      refreshQuota();
     }
   }
   async function returnToEditing() {
@@ -216,6 +228,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
     {step === "share" && <ShareCalendar url={url} onBack={() => setStep("dashboard")} />}
     {step === "preview" && wrapOpen && <WrapConfirmation
       onCancel={() => { if (!sending) { setWrapOpen(false); setWrapError(null); } }}
+      onBack={() => { if (sending) return; setWrapOpen(false); setWrapError(null); void returnToEditing(); }}
       onConfirm={() => void sendGifts()} sending={sending} wrapped={wrapped}
       error={wrapError === "incomplete" ? w("請完成七份禮物並填寫收件人名字。", "Complete all seven gifts and enter the recipient’s name.")
         : wrapError === "login" ? w("登入已過期。請使用原帳號重新登入，並到工作台查看送出狀態。", "Your session has expired. Sign in with the same account and check your workshop.")

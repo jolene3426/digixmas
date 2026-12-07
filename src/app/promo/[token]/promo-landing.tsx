@@ -14,7 +14,7 @@ import "./promo-landing.css";
 
 // Mirrors the API's answer. `bonusCalendars` is what the link is worth, shown
 // before it is claimed so the visitor knows what they're getting.
-type State = "valid" | "expired" | "claimed" | "claimed-by-you" | "invalid" | "account-already-used";
+type State = "valid" | "expired" | "claimed" | "claimed-by-you" | "invalid" | "unavailable" | "account-already-used";
 type Status = { state: State; bonusCalendars: number | null };
 
 const BONUS = 2;
@@ -47,10 +47,15 @@ function PromoContent({ token, initial, environment }: {
       const response = await fetch("/api/promo/status", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }),
       });
-      if (!response.ok) return;
+      if (!response.ok) {
+        // A 503 (database unreachable) is transient, not a bad link; show the
+        // retry state rather than keeping a stale "invalid"/old status.
+        if (response.status === 503) setStatus({ state: "unavailable", bonusCalendars: null });
+        return;
+      }
       const next = await response.json();
       if (next?.state) setStatus({ state: next.state, bonusCalendars: next.bonusCalendars ?? null });
-    } catch { /* Keep the server-rendered state. */ }
+    } catch { setStatus({ state: "unavailable", bonusCalendars: null }); }
   }, [token]);
 
   // Session is read once so a signed-in visitor sees the claim action without
@@ -82,6 +87,9 @@ function PromoContent({ token, initial, environment }: {
         return;
       }
       if (response.status === 401) { setWho(null); confirm.current?.close(); setMessage(w("登入已過期，請重新登入。", "Your session expired. Please sign in again.")); return; }
+      // 503 means the claim could not be completed right now -- not that the
+      // link is invalid. Keep the link state and invite a retry.
+      if (response.status === 503) { confirm.current?.close(); setMessage(w("暫時無法完成領取，請稍後再試一次。", "We couldn't claim it right now. Please try again shortly.")); return; }
       setStatus({ state: result.state ?? "invalid", bonusCalendars: status.bonusCalendars });
       confirm.current?.close();
     } catch {
@@ -117,6 +125,11 @@ function PromoContent({ token, initial, environment }: {
     heading = <><span>{w("這個帳號已經領過優惠", "This account already claimed a bonus")}</span></>;
     body = <p className="promo-line">{w("每個 Google 帳號只能領取一次 promo。", "Each Google account can claim a promo once.")}</p>;
     action = <StitchedButton onClick={() => router.push("/studio")}>{w("前往我的工作坊", "Go to my workshop")}</StitchedButton>;
+  } else if (status.state === "unavailable") {
+    // Transient: the link may well be fine. Invite a retry, not a "bad link".
+    heading = <><span>{w("暫時無法確認這個連結", "We can't check this link right now")}</span></>;
+    body = <p className="promo-line">{w("連線或伺服器暫時不通，連結本身可能沒有問題。請稍後再試一次。", "The connection or server is briefly unavailable -- the link itself may be fine. Please try again shortly.")}</p>;
+    action = <StitchedButton disabled={busy} onClick={() => void reload()}>{w("重新確認", "Try again")}</StitchedButton>;
   } else if (status.state === "invalid") {
     heading = <><span>{w("找不到這個連結", "This link doesn't work")}</span></>;
     body = <p className="promo-line">{w("請確認網址是否完整，或向分享的人索取新連結。", "Check that the address is complete, or ask for a fresh link.")}</p>;

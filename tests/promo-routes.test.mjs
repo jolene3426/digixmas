@@ -32,8 +32,9 @@ const giftBody = code => ({
   recipientName: 'Friend',
   gifts: Array.from({ length: 7 }, (_, index) => ({ id: index + 1, date: `2026-12-${19 + index}`, content: { kind: 'snow' } })),
 });
-/** The base allowance the routes read; the promo credit is added on top of it. */
-const rule = () => async () => ({ baseLimit: DEFAULT_CALENDAR_LIMIT, exempt: false });
+/** Total allowance an account gets after claiming the 2-calendar promo: 1 + 2.
+ *  The routes pass this sum down and the store must NOT add the bonus again. */
+const claimedRule = () => async () => ({ baseLimit: DEFAULT_CALENDAR_LIMIT + 2, exempt: false });
 
 // --- /api/promo/status -----------------------------------------------------
 
@@ -189,10 +190,10 @@ test('the claimed credit lets the account send 3 calendars, then stops at 402', 
   const { tokens } = await issuePromo(client);
   assert.equal((await claimRoute(t, { email: ALICE, client }, { token: tokens[0] })).status, 200);
   for (const n of [2, 3, 4]) {
-    assert.equal(await registerSubmission(client, ALICE, CODE(n), await rule()()), true);
-    assert.equal((await finalizeWithQuota(client, ALICE, giftBody(CODE(n)), SECRET, rule(client))).status, 201);
+    assert.equal(await registerSubmission(client, ALICE, CODE(n), await claimedRule()()), true);
+    assert.equal((await finalizeWithQuota(client, ALICE, giftBody(CODE(n)), SECRET, claimedRule(client))).status, 201);
   }
-  assert.equal(await registerSubmission(client, ALICE, CODE(5), await rule()()), 'quota-exceeded');
+  assert.equal(await registerSubmission(client, ALICE, CODE(5), await claimedRule()()), 'quota-exceeded');
   assert.equal((await readQuota(client, ALICE)).remaining, 0);
 });
 
@@ -201,29 +202,34 @@ test('the allowance is re-read at send time, so a just-claimed link counts', asy
   const { tokens } = await issuePromo(client);
   await registerSubmission(client, ALICE, CODE(2), { baseLimit: 1, exempt: false });
   await finalizeWithQuota(client, ALICE, giftBody(CODE(2)), SECRET, async () => ({ baseLimit: DEFAULT_CALENDAR_LIMIT, exempt: false }));
-  // The studio still believed the allowance was used up, so this registration
-  // happens only because the link is claimed a moment before the send. The
-  // live read inside finalize must win.
+  // The studio still believed the allowance was used up (it had not refreshed),
+  // so this send only succeeds because the link is claimed a moment before it.
+  // The live allowance read inside finalize must win, mirroring the route's
+  // readQuota() callback -- not a stale number captured by the studio.
   await claimRoute(t, { email: ALICE, client }, { token: tokens[0] });
-  assert.equal(await registerSubmission(client, ALICE, CODE(3), { baseLimit: DEFAULT_CALENDAR_LIMIT, exempt: false }), true);
   let reads = 0;
-  const result = await finalizeWithQuota(client, ALICE, giftBody(CODE(3)), SECRET, async () => {
+  const liveRule = async () => {
     reads += 1;
-    return { baseLimit: DEFAULT_CALENDAR_LIMIT, exempt: false };
-  });
+    return { baseLimit: (await readQuota(client, ALICE)).limit ?? DEFAULT_CALENDAR_LIMIT, exempt: false };
+  };
+  assert.equal(await registerSubmission(client, ALICE, CODE(3), await liveRule()), true);
+  const result = await finalizeWithQuota(client, ALICE, giftBody(CODE(3)), SECRET, liveRule);
   assert.equal(result.status, 201);
-  assert.equal(reads, 1);
+  assert.equal(reads, 2);
 });
 
 test('register allows exactly the base plus promo credit and then answers quota-exceeded', async t => {
   const { client } = await freshPromoDb(t);
-  const one = await issuePromo(client, { batch: 'one', bonus: 2 });
-  assert.equal((await claimRoute(t, { email: ALICE, client }, { token: one.tokens[0] })).status, 200);
+  const { tokens } = await issuePromo(client, { batch: 'one', bonus: 2 });
+  assert.equal((await claimRoute(t, { email: ALICE, client }, { token: tokens[0] })).status, 200);
+  // The route passes the *total* allowance it read (plan 1 + bonus 2 = 3); the
+  // store must not add the bonus again, or the 4th send would slip through.
+  assert.equal((await readQuota(client, ALICE)).limit, 3);
   for (const n of [2, 3, 4]) {
-    assert.equal(await registerSubmission(client, ALICE, CODE(n), await rule()()), true);
-    await finalizeWithQuota(client, ALICE, giftBody(CODE(n)), SECRET, rule(client));
+    assert.equal(await registerSubmission(client, ALICE, CODE(n), await claimedRule()()), true);
+    await finalizeWithQuota(client, ALICE, giftBody(CODE(n)), SECRET, claimedRule(client));
   }
-  assert.equal(await registerSubmission(client, ALICE, CODE(5), await rule()()), 'quota-exceeded');
+  assert.equal(await registerSubmission(client, ALICE, CODE(5), await claimedRule()()), 'quota-exceeded');
 });
 
 // --- storage and logging ---------------------------------------------------

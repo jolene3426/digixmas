@@ -6,7 +6,7 @@ import type { SubmissionDatabase } from '@/lib/submission-store';
 const MAX_TOKEN_LENGTH = 128;
 // Only these states may leave the server; a claimed-by-you link must never be
 // reported as a bare "claimed", or the owner would think someone else got it.
-const PUBLIC_STATES = new Set(['valid', 'expired', 'claimed', 'claimed-by-you', 'invalid']);
+const PUBLIC_STATES = new Set(['valid', 'expired', 'claimed', 'claimed-by-you', 'invalid', 'unavailable']);
 
 const reply = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex' } });

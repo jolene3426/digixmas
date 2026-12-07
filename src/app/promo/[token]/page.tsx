@@ -10,10 +10,15 @@ import "../../studio/studio.css";
 // and never prerendered or cached with a token in it.
 async function Content({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  let status: PromoStatus = { state: "invalid", bonusCalendars: null };
+  // A transient database failure must not look like a bad link; keep them apart
+  // so the visitor is invited to retry instead of being told the URL is wrong.
+  let status: PromoStatus = { state: "unavailable", bonusCalendars: null };
   if (isDbConfigured()) {
     try { status = await readPromoStatus(sql() as unknown as SubmissionDatabase, token, null, new Date()); }
-    catch { status = { state: "invalid", bonusCalendars: null }; }
+    catch (error) {
+      console.error("Promo status lookup failed:", error instanceof Error ? error.message : "unknown");
+      status = { state: "unavailable", bonusCalendars: null };
+    }
   }
   return <PromoLanding token={token} initial={status}
     environment={displayEnvironment(process.env.VERCEL_ENV)} />;

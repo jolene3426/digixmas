@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import GiftDialog from "./gift-dialog";
 import StitchedButton from "./stitched-button";
 import { useWords } from "./controls";
@@ -26,19 +26,23 @@ export function QuotaLine({ quota }: { quota: QuotaInfo }) {
   </p>;
 }
 
-/** Loads the account's allowance once; null while loading or when signed out. */
-export function useQuota(signedIn: boolean) {
+/** Loads the account's allowance; null while loading or when signed out.
+ *  Returns a [quota, refresh] pair so callers can re-read the counter after a
+ *  send or a promo claim instead of waiting for the sign-in state to change. */
+export function useQuota(signedIn: boolean): [QuotaInfo | null, () => void] {
   const [quota, setQuota] = useState<QuotaInfo | null>(null);
+  const [nonce, setNonce] = useState(0);
   useEffect(() => {
     if (!signedIn) return;
     let active = true;
-    fetch("/api/account/quota")
+    fetch("/api/account/quota", { cache: "no-store" })
       .then(response => response.ok ? response.json() : null)
       .then(data => { if (active && data && typeof data === "object") setQuota({ limit: data.limit ?? null, used: Number(data.used ?? 0), remaining: data.remaining ?? null, exempt: Boolean(data.exempt) }); })
       .catch(() => { /* The studio still works without the counter. */ });
     return () => { active = false; };
-  }, [signedIn]);
-  return quota;
+  }, [signedIn, nonce]);
+  const refresh = useCallback(() => setNonce(value => value + 1), []);
+  return [quota, refresh];
 }
 
 export function QuotaExceededDialog({ onClose }: { onClose: () => void }) {

@@ -112,7 +112,7 @@ export async function redeemPromoCode(db: SubmissionDatabase, email: string, tok
  * it. `claimed-by-you` is only computed when the caller passes a session
  * email, and the comparison stays in SQL against the stored hash.
  */
-export type PromoStatus = { state: 'valid' | 'expired' | 'claimed' | 'claimed-by-you' | 'invalid'; bonusCalendars: number | null };
+export type PromoStatus = { state: 'valid' | 'expired' | 'claimed' | 'claimed-by-you' | 'invalid' | 'unavailable'; bonusCalendars: number | null };
 
 export async function readPromoStatus(db: SubmissionDatabase, token: unknown, email: string | null, now: Date): Promise<PromoStatus> {
   if (Number.isNaN(now.getTime())) throw new RangeError('invalid time');
