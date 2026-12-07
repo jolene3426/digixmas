@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { receiverSubtitle } from "../src/app/gift/[token]/tree-state.ts";
 
 // 假的 i18n 取詞器：直接回傳中文，方便斷言。
-const zh = (cn, _en) => cn;
+const zh = (cn) => cn;
 const en = (_cn, english) => english;
 
 test("12/25 當天顯示聖誕快樂，不是『明天記得也要回來哦』", () => {
