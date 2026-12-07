@@ -444,6 +444,25 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   opacity: 0.55;
   cursor: not-allowed;
 }
+/* Secondary, non-destructive action inside a dialog (e.g. "Back to editing").
+   Distinct from .paidButton, which is a dimmed not-yet-available placeholder. */
+.secondaryButton {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1.2px solid var(--ink);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.secondaryButton:hover { background: rgba(0,0,0,0.04); }
+.secondaryButton:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
 /* A global button rule sets inline-flex/row, which put the price and the
    "Coming soon" caption side by side and clipped the caption at 393px. */
 .paidButton small {

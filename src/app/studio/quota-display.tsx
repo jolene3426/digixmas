@@ -45,10 +45,27 @@ export function useQuota(signedIn: boolean): [QuotaInfo | null, () => void] {
   return [quota, refresh];
 }
 
-export function QuotaExceededDialog({ onClose }: { onClose: () => void }) {
+/**
+ * Shown when the server refuses a send with quota-exceeded. The user has two
+ * ways out and neither may strand them: unlock now (promo link), or go back
+ * and edit the calendar they already have open. Saying only "Got it" left
+ * people staring at a preview they could not leave.
+ */
+export function QuotaExceededDialog({ onClose, onReturnToEditing, onUnlock }: {
+  onClose: () => void;
+  onReturnToEditing: () => void;
+  onUnlock: () => void;
+}) {
   const { w } = useWords();
   return <GiftDialog title={w("免費額度已用完", "Free slots used up")} variant="quota" onClose={onClose} dismissOutside>
-    <p className="v15-editor-line">{w("免費額度已用完，付費方案即將推出", "You've used your free calendars. Paid plans are coming soon.")}</p>
-    <div className="wrap-action"><StitchedButton standalone onClick={onClose}>{w("知道了", "Got it")}</StitchedButton></div>
+    <p className="v15-editor-line">{w("這份日曆還在你手上，只是目前沒有額度可以送出。用優惠連結解鎖，或先返回修改。", "This calendar is still yours — you're just out of slots right now. Unlock with a promo link, or go back and edit.")}</p>
+    <div className="wrap-action">
+      <StitchedButton standalone onClick={onUnlock}>{w("優惠連結解鎖", "Unlock with a link")}</StitchedButton>
+    </div>
+    <div className="wrap-action">
+      <button type="button" className={styles.secondaryButton} onClick={onReturnToEditing}>
+        {w("返回修改", "Back to editing")}
+      </button>
+    </div>
   </GiftDialog>;
 }

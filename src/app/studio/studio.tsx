@@ -254,7 +254,10 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
         : wrapError === "unconfirmed" ? w("送出結果尚未確認。請稍後重試，或到工作台查看狀態。", "The result is not yet confirmed. Please retry or check your workshop.")
         : wrapError === "quota" ? "" : wrapError === "other" ? w("暫時無法完成送出。請稍後重試，或到工作台查看狀態。", "We couldn’t complete the request. Please retry or check your workshop.") : ""}
     />}
-    {quotaOpen && <QuotaExceededDialog onClose={() => { setQuotaOpen(false); setWrapError(null); }} />}
+    {quotaOpen && <QuotaExceededDialog
+      onClose={() => { setQuotaOpen(false); setWrapError(null); }}
+      onReturnToEditing={() => { setQuotaOpen(false); void returnToEditing(); }}
+      onUnlock={() => { setQuotaOpen(false); setWrapError(null); setUnlockOpen(true); }} />}
     {unlockOpen && <UnlockDialog onClose={() => setUnlockOpen(false)}
       onClaimPromo={token => { window.location.assign(`/promo/${encodeURIComponent(token)}`); }} />}
     {trinketOpen && <GiftDialog title={w("選個小東西", "Pick a trinket")} variant="trinket-menu"
