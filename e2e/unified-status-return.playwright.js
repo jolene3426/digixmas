@@ -15,8 +15,8 @@ async page => {
    await route.fulfill({response});
   } else await route.continue();
  });
- await page.goto('http://127.0.0.1:4388/login-test');
- await page.getByRole('button',{name:'用這個身分登入'}).click();
+ await page.request.post('http://127.0.0.1:4388/api/test/login',{data:{user:'alice'}});
+ await page.goto('http://127.0.0.1:4388/');
  const name=page.getByLabel('你的名字');
  if(await name.isVisible()){await name.fill('Alice 測試');await page.getByRole('button',{name:'儲存名字'}).click();}
  await page.getByRole('button',{name:'新增日曆'}).click();
