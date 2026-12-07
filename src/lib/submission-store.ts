@@ -36,8 +36,12 @@ export async function registerSubmission(
 
 /** Allowance left = base limit + bonus credits - calendars already completed. */
 async function countRemaining(db: SubmissionDatabase, owner: string, baseLimit: number): Promise<number> {
-  // Older schemas (and the fixed-limit tests) predate promo quotas; with no
-  // account_quotas table every account simply gets the free allowance.
+  // TEMPORARY COMPATIBILITY SHIM. If migration 021-023 has not been applied,
+  // digixmas.account_quotas does not exist and this falls back to the plain
+  // free allowance, which makes a missing migration look like normal
+  // operation. Before launch 021-023 MUST be applied to every environment;
+  // once they are, this check and the `bonusSql` branch below can be deleted
+  // and the bonus subquery used unconditionally.
   const hasQuotaTable = await db.query("SELECT to_regclass('digixmas.account_quotas') IS NOT NULL AS present");
   const bonusSql = Array.isArray(hasQuotaTable) && hasQuotaTable[0]?.present
     ? "COALESCE((SELECT sum(bonus_calendars) FROM digixmas.account_quotas WHERE lower(email)=lower($1) AND source IN ('promo','admin')),0)"
@@ -132,11 +136,14 @@ export async function finalizeSubmission(
     }
     if (current?.status === "failed") return { status: 422 as const, error: current.failureReason ?? "submission-expired" };
     if (current?.status === "succeeded") return current.payloadHmac === hash ? { status: 201 as const, giftCode: data.idempotencyKey } : { status: 409 as const, error: "idempotency-conflict" };
-    if (current?.status === "preparing" && media.length) return { status: 503 as const, error: "media-not-ready" };
+    // Quota is checked before media: a sender who is already out of allowance
+    // should see `quota-exceeded`, not `media-not-ready`, even though almost
+    // every calendar carries a photo or a recording.
     if (current?.status === "preparing" && !quota.exempt) {
       const remaining = await countRemaining(db, owner, quota.baseLimit);
       if (remaining <= 0) return { status: 402 as const, error: "quota-exceeded" };
     }
+    if (current?.status === "preparing" && media.length) return { status: 503 as const, error: "media-not-ready" };
     throw error;
   }
 }

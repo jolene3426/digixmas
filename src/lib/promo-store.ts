@@ -107,7 +107,7 @@ export async function redeemPromoCode(db: SubmissionDatabase, email: string, tok
   return { outcome: 'claimed', bonusCalendars: Number(credited[0].bonus_calendars) };
 }
 
-export type Quota = { limit: number; used: number; bonus: number; remaining: number; isAdmin: boolean };
+export type Quota = { limit: number | null; used: number; bonus: number; remaining: number | null; isAdmin: boolean; exempt: boolean };
 export const DEFAULT_CALENDAR_LIMIT = 1;
 
 /** Accounts listed in QUOTA_EXEMPT_EMAILS get unlimited calendars. */
@@ -126,10 +126,15 @@ export async function readQuota(db: SubmissionDatabase, email: string, baseLimit
   const [usedRow] = await db.query('SELECT count(*)::int AS used FROM digixmas.gifts WHERE lower(sender_email)=lower($1) AND completed_at IS NOT NULL', [email]);
   const bonus = Number(bonusRow?.bonus ?? 0);
   const used = Number(usedRow?.used ?? 0);
+  // Exempt accounts are never limited: report no ceiling and no remainder
+  // rather than numbers the UI would draw as an exhausted allowance.
+  if (isQuotaExempt(process.env, email)) return { limit: null, used, bonus, remaining: null, isAdmin: false, exempt: true };
   const limit = Math.max(0, Math.floor(baseLimit)) + bonus;
-  return { limit, used, bonus, remaining: Math.max(0, limit - used), isAdmin: false };
+  return { limit, used, bonus, remaining: Math.max(0, limit - used), isAdmin: false, exempt: false };
 }
 
+/** Exempt accounts are unlimited; callers only ask for "is there any left". */
 export async function readQuotaRemaining(db: SubmissionDatabase, email: string, baseLimit = DEFAULT_CALENDAR_LIMIT): Promise<number> {
-  return (await readQuota(db, email, baseLimit)).remaining;
+  const { remaining } = await readQuota(db, email, baseLimit);
+  return remaining ?? Number.POSITIVE_INFINITY;
 }

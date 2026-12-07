@@ -207,6 +207,44 @@ test('finalize refuses a second calendar once the free allowance is used', async
   assert.equal((await client.query('SELECT count(*)::int AS n FROM digixmas.gifts'))[0].n, 1);
 });
 
+test('an exhausted allowance says quota-exceeded even when calendar 2 carries ready media', async t => {
+  const { client } = await freshDb(t);
+  const quota = { baseLimit: 1, exempt: false };
+  const withMedia = code => ({
+    ...giftBody(code),
+    gifts: [
+      { id: 1, date: '2026-12-19', content: { kind: 'photo', image: `media-${code}-photo-0001` } },
+      ...giftBody(code).gifts.slice(1),
+    ],
+  });
+  const withAudio = code => ({
+    ...giftBody(code),
+    gifts: [
+      { id: 1, date: '2026-12-19', content: { kind: 'snow' } },
+      { id: 2, date: '2026-12-20', content: { kind: 'bear', audio: `media-${code}-audio-0001` } },
+      ...giftBody(code).gifts.slice(2),
+    ],
+  });
+  assert.equal(await registerSubmission(client, 'alice@example.test', CODE(2), quota), true);
+  assert.equal(await registerSubmission(client, 'alice@example.test', CODE(3), quota), true);
+  // Give calendar 2 both a photo and a recording, uploaded and verified.
+  for (const [id, kind, contentType] of [
+    [`media-${CODE(3)}-photo-0001`, 'photo', 'image/jpeg'],
+    [`media-${CODE(3)}-audio-0001`, 'audio', 'audio/mpeg'],
+  ]) {
+    await client.query(
+      'INSERT INTO digixmas.submission_media (media_id,gift_code,sender_email,kind,content_type,status,size_bytes,sha256) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      [id, CODE(3), 'alice@example.test', kind, contentType, 'ready', 1024, 'a'.repeat(64)],
+    );
+  }
+  assert.equal((await finalizeSubmission(client, 'alice@example.test', giftBody(CODE(2)), SECRET, quota)).status, 201);
+  // Media is ready and valid — the only thing standing in the way is the allowance.
+  for (const body of [withMedia(CODE(3)), withAudio(CODE(3))]) {
+    assert.deepEqual(await finalizeSubmission(client, 'alice@example.test', body, SECRET, quota), { status: 402, error: 'quota-exceeded' });
+  }
+  assert.equal((await client.query('SELECT count(*)::int AS n FROM digixmas.gifts'))[0].n, 1);
+});
+
 test('registering a second calendar is refused before any submission row is created', async t => {
   const { client } = await freshDb(t);
   await sendCalendar(client, 'alice@example.test', CODE(2));
@@ -250,6 +288,23 @@ test('exempt accounts are never blocked and are matched case-insensitively', asy
   const exempt = { baseLimit: 1, exempt: isQuotaExempt(env, 'jolene@example.test') };
   for (const n of [2, 3, 4]) assert.equal((await sendCalendar(client, 'jolene@example.test', CODE(n), exempt)).status, 201);
   assert.equal((await client.query('SELECT count(*)::int AS n FROM digixmas.gifts'))[0].n, 3);
+  // The quota API reports exempt accounts as unlimited, not as exhausted.
+  const previous = process.env.QUOTA_EXEMPT_EMAILS;
+  process.env.QUOTA_EXEMPT_EMAILS = env.QUOTA_EXEMPT_EMAILS;
+  try {
+    const shown = await readQuota(client, 'Jolene@Example.test');
+    assert.equal(shown.exempt, true);
+    assert.equal(shown.remaining, null);
+    assert.equal(shown.limit, null);
+    assert.equal(shown.used, 3);
+    process.env.QUOTA_EXEMPT_EMAILS = '';
+    const limited = await readQuota(client, 'jolene@example.test');
+    assert.equal(limited.exempt, false);
+    assert.equal(limited.remaining, 0);
+  } finally {
+    if (previous === undefined) delete process.env.QUOTA_EXEMPT_EMAILS;
+    else process.env.QUOTA_EXEMPT_EMAILS = previous;
+  }
   // A normal account still gets cut off at its limit, at finalize time.
   const normal = { baseLimit: 1, exempt: false };
   assert.equal(await registerSubmission(client, 'mallory@example.test', CODE(8), normal), true);

@@ -10,6 +10,9 @@
 //
 // Only PROMO_DATABASE_URL is read -- never the app's DATABASE_URL -- so a
 // mistyped command can only ever reach the database you named explicitly.
+//
+// This script is deliberately outside the app's dependencies, so install the
+// driver once before using it:  npm install --no-save pg
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -78,7 +81,8 @@ async function create() {
   const base = arg('origin') ?? 'https://digi-xmas.com';
   const { host } = assertTargetDatabase();
   const rows = Array.from({ length: count }, () => makeToken());
-  // A fixed 7-day life, measured by the database clock, not by this machine.
+  // A fixed 7-day life, stamped from this machine's clock as an absolute
+  // timestamp; the database only compares it, it never generates it.
   const expiresAt = new Date(Date.now() + VALID_DAYS * 24 * 60 * 60 * 1000).toISOString();
   const createdBy = process.env.USER ? `${process.env.USER}@cli` : 'cli';
 
@@ -101,10 +105,21 @@ async function create() {
 
   const dir = resolve(ROOT, 'promo-out');
   mkdirSync(dir, { recursive: true });
-  const file = resolve(dir, `${batch}.csv`);
+  const file = resolve(arg('out') ?? resolve(dir, `${batch}.csv`));
   const lines = ['token,url,expires_at', ...rows.map(row => `${row.token},${base.replace(/\/$/, '')}/promo/${row.token},${expiresAt}`)];
   // 0600: the raw links are the only copy that will ever exist.
-  writeFileSync(file, `${lines.join('\n')}\n`, { mode: 0o600 });
+  // 'wx' refuses to overwrite: a re-run with the same batch name would
+  // otherwise silently destroy the only copy of the previous batch's links.
+  try {
+    writeFileSync(file, `${lines.join('\n')}\n`, { mode: 0o600, flag: 'wx' });
+  } catch (error) {
+    await client.end().catch(() => {});
+    fail(
+      error.code === 'EEXIST'
+        ? `${file} already exists; ${rows.length} link(s) for batch "${batch}" are already in the database but were NOT saved. Re-run with --out <new-path> to keep both, or revoke batch "${batch}" first.`
+        : `could not write ${file}: ${error.message}. The ${rows.length} link(s) for batch "${batch}" exist in the database but were NOT saved.`,
+    );
+  }
   console.log(`created ${rows.length} promo links in batch "${batch}" (expires ${expiresAt})`);
   console.log(`links written to ${file} (0600) -- copy them now, they cannot be recovered later`);
   console.log(`database host: ${host}`);
@@ -116,9 +131,15 @@ async function revoke() {
   assertTargetDatabase();
   const client = await connect();
   try {
-    const result = await client.query(`DELETE FROM ${SCHEMA}.promo_codes WHERE batch=$1 AND claimed_by_email IS NULL`, [batch]);
+    // Expire rather than delete: the row (and its batch history) stays for
+    // auditing, it simply stops being redeemable. Already-claimed links are
+    // left exactly as they are.
+    const result = await client.query(
+      `UPDATE ${SCHEMA}.promo_codes SET expires_at = now() WHERE batch=$1 AND claimed_by_email IS NULL AND expires_at > now()`,
+      [batch],
+    );
     await client.query('COMMIT');
-    console.log(`revoked ${result.rowCount} unclaimed link(s) in batch "${batch}"; claimed links are left untouched`);
+    console.log(`revoked ${result.rowCount} unclaimed link(s) in batch "${batch}" (expired, not deleted); claimed links are left untouched`);
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
     await client.end().catch(() => {});
@@ -130,4 +151,4 @@ async function revoke() {
 const command = process.argv[2];
 if (command === 'create') await create();
 else if (command === 'revoke') await revoke();
-else fail('usage: promo-admin.mjs <create|revoke> --batch <name> --confirm-host <db-host> [--count N] [--label L] [--origin URL]');
+else fail('usage: promo-admin.mjs <create|revoke> --batch <name> --confirm-host <db-host> [--count N] [--label L] [--origin URL] [--out CSV path]');
