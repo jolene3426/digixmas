@@ -42,7 +42,11 @@ export async function POST(request: Request) {
 
   if (!result.ok) {
     if (result.reason === 'config') return reply({ error: 'payment-unavailable' }, 503);
-    return reply({ error: 'checkout-failed', retryable: true }, 502);
+    if (result.reason === 'record') return reply({ error: 'checkout-record-failed', retryable: true }, 502);
+    // 上游狀態碼只是一個數字，不含任何敏感資訊；把它帶回前端，瀏覽器
+    // 測試才能直接看到 Polar 拒絕的原因（401 金鑰、403 scope、404 商品、
+    // 422 格式），不用每次都去翻 Vercel log。
+    return reply({ error: 'checkout-failed', retryable: true, upstreamStatus: result.status ?? null }, 502);
   }
 
   return reply({

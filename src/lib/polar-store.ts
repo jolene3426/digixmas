@@ -102,7 +102,12 @@ export function checkoutPayload(input: {
     // 使用者從 Polar 回來時，我們只顯示「確認中」，真正解鎖等 webhook。
     // 這裡不帶 customer_id，因為 DigiXmas 帳號不是 Polar customer。
     customer_ip_address: input.customerIp ?? undefined,
-    metadata: { account_email: input.accountEmail, ip_hash: input.ipHash ?? '' },
+    // Polar 的 metadata 字串值最短 1 個字元：ip_hash 沒有值時不要送空字串，
+    // 否則整個請求會被當成格式錯誤（422）退回。
+    metadata: {
+      account_email: input.accountEmail,
+      ...(input.ipHash ? { ip_hash: input.ipHash } : {}),
+    },
     external_customer_id: input.accountEmail,
   };
 }
@@ -118,7 +123,7 @@ type PolarCheckoutResponse = {
 
 export type CreateCheckoutResult =
   | { ok: true; checkoutId: string; url: string }
-  | { ok: false; reason: 'config' | 'upstream'; status?: number; detail?: string };
+  | { ok: false; reason: 'config' | 'upstream' | 'record'; status?: number; detail?: string };
 
 /**
  * 呼叫 Polar 建立 Checkout 並寫入 polar_checkouts。
@@ -159,6 +164,9 @@ export async function createCheckout(
 
   if (!response.ok) {
     // 不要把上游回應原文寫進 log：裡面可能夾帶金鑰片段或使用者資料。
+    // 只留狀態碼：401 通常是金鑰無效、403 是 scope 不足、404 是商品 ID
+    // 不在這個環境、422 是請求格式被拒；沒有這個數字，線上失敗完全無從查。
+    console.error('polar checkout upstream failed', response.status);
     return { ok: false, reason: 'upstream', status: response.status };
   }
 
@@ -169,12 +177,19 @@ export async function createCheckout(
 
   const amount = Number(body?.amount ?? 0);
   const currency = String(body?.currency ?? '').toUpperCase();
-  await db.query(
-    `INSERT INTO digixmas.polar_checkouts (id, account_email, product_id, currency, amount, ip_hash, status)
-     VALUES ($1,$2,$3,$4,$5,$6,'created')
-     ON CONFLICT (id) DO NOTHING`,
-    [checkoutId, input.accountEmail, config.productId, currency === 'TWD' ? 'TWD' : 'USD', Number.isFinite(amount) ? Math.round(amount) : 0, input.ipHash],
-  );
+  try {
+    await db.query(
+      `INSERT INTO digixmas.polar_checkouts (id, account_email, product_id, currency, amount, ip_hash, status)
+       VALUES ($1,$2,$3,$4,$5,$6,'created')
+       ON CONFLICT (id) DO NOTHING`,
+      [checkoutId, input.accountEmail, config.productId, currency === 'TWD' ? 'TWD' : 'USD', Number.isFinite(amount) ? Math.round(amount) : 0, input.ipHash],
+    );
+  } catch {
+    // Polar 已經建好 checkout，但寫不進資料庫：不要假裝是 Polar 失敗，
+    // 否則下次查 log 會往錯誤的方向找。呼叫端回一個不同的錯誤碼。
+    console.error('polar checkout record failed', checkoutId);
+    return { ok: false, reason: 'record', detail: 'insert-failed' };
+  }
 
   return { ok: true, checkoutId, url };
 }

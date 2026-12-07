@@ -165,6 +165,54 @@ test('Polar 上游失敗時不留下 checkout 紀錄，讓使用者能重試', a
   assert.equal(rows.rows.length, 0);
 });
 
+test('Polar 上游拒絕時把狀態碼帶回來，線上才查得到是金鑰、scope、商品還是格式問題', async t => {
+  const { client } = await freshDb(t);
+  const denied = async () => new Response('forbidden', { status: 403 });
+  const result = await createCheckout(
+    client,
+    CONFIG,
+    { accountEmail: ACCOUNT, ipHash: null, customerIp: null, appUrl: 'https://preview.test' },
+    denied,
+  );
+  assert.deepEqual(result, { ok: false, reason: 'upstream', status: 403 });
+});
+
+test('沒有訪客 IP 時 metadata 不送空字串 ip_hash（Polar 規定字串值至少 1 字元，否則整單 422）', async t => {
+  const { client } = await freshDb(t);
+  let capturedBody = null;
+  const fakeFetch = async (_url, init) => {
+    capturedBody = JSON.parse(init.body);
+    return Response.json({ id: 'checkout-abc', url: 'https://sandbox.polar.sh/c/abc', amount: 88, currency: 'TWD' });
+  };
+  const result = await createCheckout(
+    client,
+    CONFIG,
+    { accountEmail: ACCOUNT, ipHash: null, customerIp: null, appUrl: 'https://preview.test' },
+    fakeFetch,
+  );
+  assert.equal(result.ok, true);
+  assert.equal('ip_hash' in capturedBody.metadata, false);
+  assert.equal(capturedBody.metadata.account_email, ACCOUNT);
+});
+
+test('Polar 建好 checkout 但寫不進資料庫時回 record，不假裝是 Polar 失敗', async t => {
+  const { client } = await freshDb(t);
+  const breakingDb = {
+    query: async (text, values = []) => {
+      if (String(text).includes('INSERT INTO digixmas.polar_checkouts')) throw new Error('insert boom');
+      return client.query(text, values);
+    },
+  };
+  const fakeFetch = async () => Response.json({ id: 'checkout-abc', url: 'https://sandbox.polar.sh/c/abc', amount: 88, currency: 'TWD' });
+  const result = await createCheckout(
+    breakingDb,
+    CONFIG,
+    { accountEmail: ACCOUNT, ipHash: null, customerIp: null, appUrl: 'https://preview.test' },
+    fakeFetch,
+  );
+  assert.deepEqual(result, { ok: false, reason: 'record', detail: 'insert-failed' });
+});
+
 test('網路中斷時回傳可重試，不會拋錯', async t => {
   const { client } = await freshDb(t);
   const offline = async () => {
