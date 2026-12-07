@@ -55,20 +55,37 @@ export function splitCopyLines(body: string) {
   return body.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
 }
 
-const renderPlainText = (lines: string[], footer: string[], unsubscribeLabel: string, stopUrl: string) =>
-  [...lines.map(escapeHtml), '', ...footer.map(escapeHtml), '', `${unsubscribeLabel}: ${escapeHtml(stopUrl)}`].join('\n');
+const renderPlainText = (
+  lines: string[],
+  footer: string[],
+  unsubscribeLabel: string,
+  stopUrl: string,
+  openHref: string,
+  openLabel: string,
+  ctaIndex: number,
+) => {
+  const head = escapeHtml(lines[0]);
+  const rest = lines.slice(1);
+  const flow: string[] = [];
+  rest.forEach((line, index) => {
+    if (index === ctaIndex) flow.push(`${escapeHtml(openLabel)}: ${openHref}`, '');
+    flow.push(escapeHtml(line));
+  });
+  if (ctaIndex >= rest.length) flow.push(`${escapeHtml(openLabel)}: ${openHref}`, '');
+  return [head, '', ...flow, '', ...footer.map(escapeHtml), '', `${unsubscribeLabel}: ${escapeHtml(stopUrl)}`].join('\n');
+};
 
 const isLanguagePair = (value: unknown): value is { zh: Entry; en: Entry } =>
   Boolean(value) && typeof value === 'object' && 'zh' in (value as object) && 'en' in (value as object);
 
 /** Built-in confirmation copy, kept verbatim from 信件草稿 v2（2026/12/06）① 提醒設定確認信. */
+const ctaMarker = '{cta}';
 const confirmationEntry = (english: boolean, reminder: Reminder, values: Placeholders): Entry => ({
-  subject: english ? 'Got it! See you on December 19 🎄' : '收到！12 月 19 日見 🎄',
-  heading: english ? `${values.recipient}, your gift is not able to open yet 🎁` : `${values.recipient}，你的禮物還不能打開 🎁`,
+  subject: english ? 'Got it! See you on Dec. 19th! 🎄' : '收到！12 月 19 日見！🎄',
   body: english
-    ? `Hi ${values.recipient},\nWe’re keeping your Christmas surprise from ${values.sender} safe and sound! 🎁\nYou'll receive an email reminder on December 19, when it’s time to unwrap your first gift.\nSee you then!\n\nDigi Xmas Team`
-    : `嗨 ${values.recipient}，你來得太早啦～${values.sender} 為你準備的聖誕禮物還在包裝中 🎁\n我們會在 12 月 19 日寫信提醒你，第一份驚喜一解鎖就叫你來拆。\n在那之前先別偷看喔，到時候見！\n\nDigi Xmas Team`,
-  openLabel: english ? 'Peek at my gift calendar' : '先去看看我的禮物日曆',
+    ? `Hi ${values.recipient},\nYour Christmas surprise from ${values.sender} is safe and sound! 🎁\nYou'll receive an email reminder on December 19 when it's time to unwrap your first gift.\n{cta}\nSee you then!`
+    : `嗨 ${values.recipient}，\n${values.sender} 為你準備的聖誕驚喜，已經好好收著了 🎁\n12 月 19 日那天我們會寄信提醒你，第一份禮物就可以拆開囉。\n{cta}\n到時候見！`,
+  openLabel: english ? 'Peek at my Christmas workshop' : '偷看一下我的聖誕工作坊',
   unsubscribeLabel: english ? 'Unsubscribe' : '取消訂閱',
 });
 
@@ -105,12 +122,19 @@ export function createReminderRenderer(copyJson: string, origin: string, secret:
       openLabel: fillPlaceholders(authored.openLabel, values),
     };
     // Mailing an unfilled {name} is worse than failing loudly here, where the caller can mark the row unknown.
+    // {cta} is a layout marker, not a value to fill, so it is removed before the leftover check.
     const leftovers = [resolved.subject, resolved.heading ?? '', resolved.body, resolved.openLabel]
+      .map(value => value.split(ctaMarker).join(''))
       .flatMap(findLeftoverPlaceholders);
     if (leftovers.length) throw new Error(`Unfilled reminder placeholder: ${Array.from(new Set(leftovers)).join(',')}`);
     // Every reminder kind shares one layout; a type without its own approved heading falls back to the subject.
     const heading = resolved.heading || resolved.subject;
-    const openUrl = new URL(reminder.kind === 'sender_done' ? '/studio' : `/gift/${encodeURIComponent(reminder.code)}?from=email`, base);
+    // The confirmation mail is read by a recipient who cannot open the calendar yet, so its button
+    // returns them to their own workshop instead of a locked gate. sender_done belongs to the sender.
+    const openPath = reminder.kind === 'sender_done' || reminder.kind === 'recipient_confirm'
+      ? '/studio'
+      : `/gift/${encodeURIComponent(reminder.code)}?from=email`;
+    const openUrl = new URL(openPath, base);
     const token = makeUnsubscribeToken(reminder.code, reminder.consentAt, secret);
     const stopUrl = new URL('/api/gift/unsubscribe', base);
     stopUrl.searchParams.set('token', token);
@@ -121,7 +145,27 @@ export function createReminderRenderer(copyJson: string, origin: string, secret:
     // ends with a signature line we drop it and re-add ours, so no mail can ship unsigned or doubled.
     const lastLine = allLines[allLines.length - 1] ?? '';
     const signedByDraft = /^\s*Digi\s*Xmas\s+Team\s*$/i.test(lastLine);
-    const paragraphs = signedByDraft ? allLines.slice(0, -1) : allLines;
+    const bodyLines = signedByDraft ? allLines.slice(0, -1) : allLines;
+    const ctaMark = bodyLines.findIndex(line => line === ctaMarker);
+    // Every mail keeps one button. An author-placed {cta} line decides where it sits in the reading
+    // order; without one it stays after the copy, which is right when the copy already leads to it.
+    const usesCtaMarker = ctaMark >= 0;
+    const paragraphs = usesCtaMarker ? bodyLines.filter(line => line !== ctaMarker) : bodyLines;
+    const ctaIndex = usesCtaMarker ? ctaMark : paragraphs.length;
+    // Two nested cells: the outer one paints the 2px white seam, the inner one fills wine red.
+    // A border on a single cell is dropped by Gmail and Outlook, so the seam must be its own element.
+    const buttonHtml = `<tr><td align="center" style="padding:16px 0 24px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto;border-collapse:separate;">`
+      + `<tr><td align="center" bgcolor="#ffffff" data-digixmas-cta="1" style="background-color:#ffffff;border-radius:999px;padding:2px;">`
+      + `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr>`
+      + `<td align="center" bgcolor="#a12f2b" style="background-color:#a12f2b;border-radius:999px;padding:12px 30px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:bold;line-height:20px;"><a href="${openHref}" style="display:inline-block;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:bold;line-height:20px;text-decoration:none;">${escapeHtml(resolved.openLabel)}</a></td>`
+      + '</tr></table></td></tr></table></td></tr>';
+    // Splicing the same button markup in at one position keeps HTML and plain text in the same order.
+    const orderedBlocks: string[] = [];
+    paragraphs.forEach((line, index) => {
+      if (index === ctaIndex) orderedBlocks.push('cta');
+      orderedBlocks.push(`p:${line}`);
+    });
+    if (ctaIndex >= paragraphs.length) orderedBlocks.push('cta');
     const signature = signatureLine;
     const headingHtml = escapeHtml(heading);
     const html = [
@@ -129,11 +173,10 @@ export function createReminderRenderer(copyJson: string, origin: string, secret:
       '<tr><td align="center" style="padding:32px 16px;background-color:#f8f6f1;font-family:Arial,Helvetica,sans-serif;">',
       '<table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" align="center" style="width:100%;max-width:560px;margin:0 auto;border-collapse:collapse;">',
       '<tr><td align="center" style="padding:0 0 24px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;font-weight:bold;letter-spacing:1px;color:#a12f2b;">DigiXmas</td></tr>',
-      `<tr><td align="center" style="padding:0 0 24px;font-family:Arial,Helvetica,sans-serif;font-size:28px;line-height:1.3;font-weight:bold;color:#63391f;">${headingHtml}</td></tr>`,
-      ...paragraphs.map(line => `<tr><td align="center" style="padding:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:17px;line-height:1.6;color:#63391f;">${escapeHtml(line)}</td></tr>`),
-      '<tr><td align="center" style="padding:16px 0 24px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto;border-collapse:collapse;">',
-      `<tr><td align="center" bgcolor="#a12f2b" style="background-color:#a12f2b;border:2px solid #ffffff;border-radius:999px;padding:14px 32px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:bold;line-height:20px;"><a href="${openHref}" style="display:inline-block;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:bold;line-height:20px;text-decoration:none;">${escapeHtml(resolved.openLabel)}</a></td></tr>`,
-      '</table></td></tr>',
+      `<tr><td align="center" style="padding:0 0 24px;font-family:Arial,Helvetica,sans-serif;font-size:28px;line-height:1.3;font-weight:bold;color:#63391f;word-break:keep-all;overflow-wrap:break-word;">${headingHtml}</td></tr>`,
+      ...orderedBlocks.map(block => (block === 'cta'
+        ? buttonHtml
+        : `<tr><td align="center" style="padding:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:17px;line-height:1.6;color:#63391f;">${escapeHtml(block.slice(2))}</td></tr>`)),
       signature ? `<tr><td align="center" style="padding:0 0 8px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#63391f;">${escapeHtml(signature)}</td></tr>` : '',
       '<tr><td align="center" style="padding:8px 0 48px;height:48px;"></td></tr>',
       `<tr><td align="center" style="padding:0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;"><a href="${stopHref}" style="color:#987e6c;font-size:12px;text-decoration:underline;">${escapeHtml(resolved.unsubscribeLabel)}</a></td></tr>`,
@@ -148,7 +191,7 @@ export function createReminderRenderer(copyJson: string, origin: string, secret:
       subject: resolved.subject,
       from: `${label} <${fromAddress}>`,
       replyTo: mail.replyTo?.trim() || fromAddress,
-      text: renderPlainText([heading, ...paragraphs], [signature].filter(Boolean), resolved.unsubscribeLabel, stopUrl.toString()),
+      text: renderPlainText([heading, ...paragraphs], [signature].filter(Boolean), resolved.unsubscribeLabel, stopUrl.toString(), openHref, resolved.openLabel, ctaIndex),
       html,
     };
   };
