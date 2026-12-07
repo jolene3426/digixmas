@@ -2,8 +2,8 @@ import { upload } from "@vercel/blob/client";
 import type { Gift } from "./gifts";
 
 type Media = { id: string; kind: "photo" | "audio"; blob: Blob; sha256: string; uploaded: boolean };
-type Submission = { idempotencyKey: string; timezone: string; recipientName: string; gifts: Array<{ id: number; date: string; content: Record<string, unknown> }> };
-export type Attempt = { code: string; recipient: string; timezone: string; gifts: Gift[]; media: Map<number, Media>; payload: Submission | null };
+type Submission = { idempotencyKey: string; timezone: string; recipientName: string; language: string; gifts: Array<{ id: number; date: string; content: Record<string, unknown> }> };
+export type Attempt = { code: string; recipient: string; timezone: string; language: string; gifts: Gift[]; media: Map<number, Media>; payload: Submission | null };
 export type SubmissionErrorKind = "connection" | "login" | "media" | "recording" | "rejected" | "closed" | "missing-media" | "unconfirmed" | "quota" | "not-found" | "other";
 export class SubmissionError extends Error {
   kind: SubmissionErrorKind;
@@ -14,10 +14,10 @@ export class SubmissionError extends Error {
 }
 
 const alphabet = "abcdefghijkmnpqrstuvwxyz23456789";
-export function newAttempt(gifts: (Gift | null)[], recipient: string): Attempt {
+export function newAttempt(gifts: (Gift | null)[], recipient: string, language = "zh"): Attempt {
   if (gifts.length !== 7 || gifts.some(g => !g) || !recipient.trim()) throw new Error("請完成七份禮物並填寫收件人名字。");
   const bytes = crypto.getRandomValues(new Uint8Array(12));
-  return { code: Array.from(bytes, n => alphabet[n % alphabet.length]).join(""), recipient: recipient.trim(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, gifts: gifts.map(g => ({ ...g! })), media: new Map(), payload: null };
+  return { code: Array.from(bytes, n => alphabet[n % alphabet.length]).join(""), recipient: recipient.trim(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, language: language === "en" ? "en" : "zh", gifts: gifts.map(g => ({ ...g! })), media: new Map(), payload: null };
 }
 
 async function request(path: string, method = "GET", body?: unknown) {
@@ -93,7 +93,7 @@ export async function submitAttempt(attempt: Attempt, uploadFile: typeof upload 
       if (gift.type === "ginger") content = { kind: "ginger", dough: gift.dough === "巧克力豆" ? "巧克力豆" : "原味" };
       gifts.push({ id: index + 1, date: `2026-12-${19 + index}`, content });
     }
-    attempt.payload = { idempotencyKey: attempt.code, timezone: attempt.timezone, recipientName: attempt.recipient, gifts };
+    attempt.payload = { idempotencyKey: attempt.code, timezone: attempt.timezone, recipientName: attempt.recipient, language: attempt.language, gifts };
   }
   try {
     const result = await request("/api/gift/finalize", "POST", attempt.payload);
