@@ -209,6 +209,30 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   line-height: 1.35;
 }
 
+/* The allowance sits opposite the section heading on wide rows and wraps
+   under it on narrow phones, so the two never overlap or clip. */
+.workshop .sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+.workshop .sectionHead > h2 { margin: 26px 0 10px; }
+
+.workshop .quota {
+  position: relative;
+  z-index: 5;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.workshop .quota[data-quota="empty"] { color: #a12f2b; }
+
 .rail {
   display: grid;
   grid-auto-flow: column;

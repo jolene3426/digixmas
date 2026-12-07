@@ -12,6 +12,7 @@ import SenderPreview from "./sender-preview";
 import { ShareCalendar, WrapConfirmation } from "./sender-share";
 import { closeAttempt, newAttempt, submitAttempt, SubmissionError, type Attempt, type SubmissionErrorKind } from "./unified-submission";
 import { GiftEditor, emptyGift, type Gift, type Kind } from "./gifts";
+import { QuotaExceededDialog, useQuota } from "./quota-display";
 function shuffle<T>(items: T[]): T[] { const next = [...items]; for (let i = next.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [next[i], next[j]] = [next[j], next[i]]; } return next; }
 
 type StudioProps = {
@@ -39,6 +40,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   const [wrapOpen, setWrapOpen] = useState(false);
   const [wrapped, setWrapped] = useState(false);
   const [wrapError, setWrapError] = useState<"incomplete" | SubmissionErrorKind | null>(null);
+  const [quotaOpen, setQuotaOpen] = useState(false);
   const [recipient, setRecipient] = useState("");
   const [view, setView] = useState<"calendar" | "tree">("calendar");
   const [url, setUrl] = useState(""); const [error, setError] = useState("");
@@ -52,6 +54,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [nameInput, setNameInput] = useState("");
   const [profileError, setProfileError] = useState("");
+  const quota = useQuota(signedIn);
   const hasEdits = gifts.some(Boolean) || editing !== null || recipient.trim().length > 0;
   const editingFlow = step === "edit" || step === "order" || step === "preview";
   useEffect(() => {
@@ -124,12 +127,13 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
       try { attempt.current = newAttempt(gifts, recipient); setAttemptActive(true); }
       catch (error) { console.error("Could not start gift submission:", error); setWrapError("other"); return; }
     }
-    sendLock.current = true; setSending(true); setWrapError(null);
+    sendLock.current = true; setSending(true); setWrapOpen(false); setWrapError(null);
     let link: string;
     try { link = await submitAttempt(attempt.current); }
     catch (error) {
       console.error("Gift submission failed:", error);
       setWrapError(error instanceof SubmissionError ? error.kind : "other");
+      if (error instanceof SubmissionError && error.kind === "quota") { setWrapOpen(false); setQuotaOpen(true); }
       sendLock.current = false; setSending(false); return;
     }
     setUrl(link);
@@ -173,6 +177,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
       <WorkshopDashboard name={profileName} dashboard={dashboard} dashboardError={dashboardError}
         canCreate={!signedIn || Boolean(profileName)}
         accountEmail={accountEmail}
+        quota={quota}
         signOutControl={signOutControl}
         profileSetup={<>
           {signedIn && profileLoaded && !profileName && <div>
@@ -221,8 +226,9 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
         : wrapError === "missing-media" ? w("找不到照片或錄音，請結束這次送出後重新選擇。", "We couldn’t find your photo or recording. Close this attempt and select it again.")
         : wrapError === "connection" ? w("連線暫時不穩，送出結果尚未確認。請稍後重試，或到工作台查看狀態。", "The connection is unavailable and the result is not yet confirmed. Please retry or check your workshop.")
         : wrapError === "unconfirmed" ? w("送出結果尚未確認。請稍後重試，或到工作台查看狀態。", "The result is not yet confirmed. Please retry or check your workshop.")
-        : wrapError === "other" ? w("暫時無法完成送出。請稍後重試，或到工作台查看狀態。", "We couldn’t complete the request. Please retry or check your workshop.") : ""}
+        : wrapError === "quota" ? "" : wrapError === "other" ? w("暫時無法完成送出。請稍後重試，或到工作台查看狀態。", "We couldn’t complete the request. Please retry or check your workshop.") : ""}
     />}
+    {quotaOpen && <QuotaExceededDialog onClose={() => { setQuotaOpen(false); setWrapError(null); }} />}
     {trinketOpen && <GiftDialog title={w("選個小東西", "Pick a trinket")} variant="trinket-menu"
       onClose={() => setTrinketOpen(false)}>
       <p className="v15-editor-line">{w("每個都可以互動，\n點開試試看吧！", "Each has a little trick.\nTap to discover it!")}</p>

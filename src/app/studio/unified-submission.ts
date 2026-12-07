@@ -4,7 +4,7 @@ import type { Gift } from "./gifts";
 type Media = { id: string; kind: "photo" | "audio"; blob: Blob; sha256: string; uploaded: boolean };
 type Submission = { idempotencyKey: string; timezone: string; recipientName: string; gifts: Array<{ id: number; date: string; content: Record<string, unknown> }> };
 export type Attempt = { code: string; recipient: string; timezone: string; gifts: Gift[]; media: Map<number, Media>; payload: Submission | null };
-export type SubmissionErrorKind = "connection" | "login" | "media" | "recording" | "rejected" | "closed" | "missing-media" | "unconfirmed" | "other";
+export type SubmissionErrorKind = "connection" | "login" | "media" | "recording" | "rejected" | "closed" | "missing-media" | "unconfirmed" | "quota" | "other";
 export class SubmissionError extends Error {
   kind: SubmissionErrorKind;
   constructor(kind: SubmissionErrorKind, message: string, options?: ErrorOptions) { super(message, options); this.kind = kind; }
@@ -23,7 +23,7 @@ async function request(path: string, method = "GET", body?: unknown) {
   catch (error) { throw new SubmissionError("connection", "Request failed", { cause: error }); }
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const kind = response.status === 401 ? "login" : result.error === "media-not-ready" ? "media" : result.error === "recording-too-long" ? "recording" : ["submission-closed", "submission-expired"].includes(result.error) ? "closed" : response.status >= 500 ? "connection" : "other";
+    const kind = response.status === 401 ? "login" : response.status === 402 || result.error === "quota-exceeded" ? "quota" : result.error === "media-not-ready" ? "media" : result.error === "recording-too-long" ? "recording" : ["submission-closed", "submission-expired"].includes(result.error) ? "closed" : response.status >= 500 ? "connection" : "other";
     throw new SubmissionError(kind, `Request failed: ${response.status} ${result.error ?? ""}`);
   }
   return result;

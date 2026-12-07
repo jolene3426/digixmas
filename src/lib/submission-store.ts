@@ -75,6 +75,8 @@ export async function acknowledgeSubmission(db: SubmissionDatabase, owner: strin
   return await readSubmission(db, owner, code) ? "not-terminal" : "not-found";
 }
 
+export type QuotaRule = { baseLimit: number; exempt: boolean };
+
 /** One atomic transaction locks and commits the registered calendar and seven gifts. */
 export async function finalizeSubmission(
   db: SubmissionDatabase,
@@ -82,6 +84,32 @@ export async function finalizeSubmission(
   input: unknown,
   secret: string,
   quota: { baseLimit: number; exempt: boolean } = { baseLimit: 1, exempt: false },
+) {
+  return finalizeCore(db, owner, input, secret, async () => quota);
+}
+
+/**
+ * Same finalize, but the allowance is looked up only at the moment the merge
+ * happens, when the submission row is already locked. Reading it earlier
+ * (e.g. to show the studio counter) can race a promo claim between the read
+ * and the write; deferring it keeps the guard and the balance consistent.
+ */
+export function finalizeWithQuota(
+  db: SubmissionDatabase,
+  owner: string,
+  input: unknown,
+  secret: string,
+  readQuota: () => Promise<QuotaRule>,
+) {
+  return finalizeCore(db, owner, input, secret, readQuota);
+}
+
+async function finalizeCore(
+  db: SubmissionDatabase,
+  owner: string,
+  input: unknown,
+  secret: string,
+  readQuota: () => Promise<QuotaRule>,
 ) {
   const parsed = validateFinalize(input);
   if (!parsed.ok) return { status: 400 as const, error: "invalid-body", issues: parsed.issues };
@@ -92,6 +120,7 @@ export async function finalizeSubmission(
   if (!before) return { status: 404 as const, error: "not-found" };
   if (before.status === "succeeded") return before.payloadHmac === hash ? { status: 201 as const, giftCode: data.idempotencyKey } : { status: 409 as const, error: "idempotency-conflict" };
   if (before.status === "failed") return { status: 422 as const, error: before.failureReason ?? "submission-expired" };
+  const quota = await readQuota();
   const media = data.gifts.flatMap(gift => gift.content.kind === "photo" ? [{ id: gift.content.image, kind: "photo" }] : gift.content.kind === "bear" ? [{ id: gift.content.audio, kind: "audio" }] : []);
   // Promo quotas live in a table added after the original schema; when it is
   // absent (older databases, fixed-limit tests) the free allowance still applies.

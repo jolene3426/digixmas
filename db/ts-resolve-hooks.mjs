@@ -2,7 +2,29 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+// `@/…` 是 tsconfig 的 path alias，指向 repo 根目錄的 src/。
+const SRC_ROOT = new URL("../src/", import.meta.url);
+
+/** `@/lib/db` → `<repo>/src/lib/db`,加上 Next.js 允許的副檔名補齊。 */
+function aliasCandidates(specifier) {
+  const relative = specifier.slice(2);
+  const exact = new URL(relative, SRC_ROOT);
+  const out = [exact];
+  if (!/\.[a-z]+$/i.test(relative)) {
+    out.push(new URL(relative + ".ts", SRC_ROOT), new URL(relative + ".tsx", SRC_ROOT));
+    out.push(new URL(relative + "/index.ts", SRC_ROOT), new URL(relative + "/index.tsx", SRC_ROOT));
+  }
+  return out;
+}
+
 export async function resolve(specifier, context, nextResolve) {
+  if (specifier.startsWith("@/")) {
+    for (const candidate of aliasCandidates(specifier)) {
+      if (existsSync(fileURLToPath(candidate))) {
+        return nextResolve(candidate.href, context);
+      }
+    }
+  }
   if (specifier.startsWith(".") && !/\.[a-z]+$/i.test(specifier)) {
     for (const ext of [".ts", ".tsx"]) {
       const candidate = new URL(specifier + ext, context.parentURL);

@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import { useWords } from "./controls";
 import styles from "./workshop-dashboard.module.css";
+import { QuotaLine, type QuotaInfo } from "./quota-display";
 
 export type DashboardData = {
   sent: { id: string; status: string; recipientName: string; shareKey: string }[];
@@ -16,6 +17,7 @@ type Props = {
   signOutControl: ReactNode;
   profileSetup: ReactNode;
   notices: ReactNode;
+  quota: QuotaInfo | null;
   dashboard: DashboardData | null;
   dashboardError: string;
   canCreate: boolean;
@@ -89,7 +91,7 @@ function WorkshopTitle({ title, lang }: { title: string; lang: "zh" | "en" }) {
 }
 
 export default function WorkshopDashboard({
-  name, accountEmail, signOutControl, profileSetup, notices, dashboard, dashboardError, canCreate,
+  name, accountEmail, signOutControl, profileSetup, notices, dashboard, dashboardError, canCreate, quota,
   inviteInput, inviteError, onCreate, onShare, onInviteChange, onClaim,
 }: Props) {
   const { w, lang } = useWords();
@@ -125,7 +127,10 @@ export default function WorkshopDashboard({
         {dashboardError && <p role="alert">{dashboardError}</p>}
         {!dashboard && !dashboardError && <p role="status">{w("正在讀取日曆…", "Loading calendars…")}</p>}
         <section aria-labelledby="workshop-made">
-          <h2 id="workshop-made">{w("我做的日曆", "Calendars I made:")}</h2>
+          <div className={styles.sectionHead}>
+            <h2 id="workshop-made">{w("我做的日曆", "Calendars I made:")}</h2>
+            {quota && <QuotaLine quota={quota} />}
+          </div>
           <ul className={styles.rail}>
             <li>
               <button type="button" className={styles.newCard} disabled={!canCreate} onClick={onCreate}>
