@@ -75,9 +75,12 @@ export async function PATCH(request: Request) {
   });
   if (confirmationLanguage && settings?.email_consent) {
     try {
-      const provider = configuredReminderProvider(process.env);
-      if (provider) await dispatchReminder(sql() as unknown as SubmissionDatabase, gift.gift_code, 'recipient_confirm', 0, new Date(), provider);
-    } catch { console.error('recipient-confirm-dispatch-failed'); }
+      const confirmProvider = configuredReminderProvider(process.env);
+      if (confirmProvider) await dispatchReminder(sql() as unknown as SubmissionDatabase, gift.gift_code, 'recipient_confirm', 0, new Date(), confirmProvider);
+      else console.error('recipient-confirm-not-sent', { giftCode: gift.gift_code, reason: 'reminder-provider-not-configured' });
+    } catch (error) {
+      console.error('recipient-confirm-dispatch-failed', { giftCode: gift.gift_code, reason: error instanceof Error ? error.message : String(error) });
+    }
   }
   return Response.json({ settings });
 }
