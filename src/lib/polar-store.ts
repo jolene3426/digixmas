@@ -23,6 +23,13 @@ export const POLAR_PRICES = {
 
 export type CheckoutMode = 'sandbox' | 'production';
 
+/**
+ * Digi Xmas 在 Polar 的組織 ID。不是金鑰，只是 webhook 白名單：
+ * 收到的 order 事件組織不是這串就拒收。寫死在程式裡當最後一道防線，
+ * 即使環境變數沒填組織 ID，驗證也不會被悄悄關掉。
+ */
+export const POLAR_ORGANIZATION_ID = 'e8b24b36-64cc-4e52-8f43-6f36b1b88dd4';
+
 export type PolarConfig = {
   mode: CheckoutMode;
   /** 這個模式實際要用的 access token 與 product id。 */
@@ -38,15 +45,19 @@ export type PolarConfig = {
  * 刻意把 sandbox 與 production 的變數完全分開：一旦誤把正式金鑰放進 Preview，
  * POLAR_MODE 仍會是 sandbox，於是拿不到 sandbox 金鑰就不會發出請求，
  * 而不是拿正式金鑰去建立假訂單。
+ *
+ * 另外接受不帶前綴的舊名字（POLAR_ACCESS_TOKEN / POLAR_PRODUCT_ID /
+ * POLAR_ORGANIZATION_ID）當備援：帶前綴的優先，沒填才退回舊名字，
+ * 所以 Jolene 照任一組說明填都不會拿到 missing-config。
  */
 export function readPolarConfig(env: Record<string, string | undefined>): PolarConfig | { error: 'missing-config'; missing: string[] } {
   const rawMode = (env.POLAR_MODE ?? 'sandbox').trim().toLowerCase();
   if (rawMode !== 'sandbox' && rawMode !== 'production') return { error: 'missing-config', missing: ['POLAR_MODE (sandbox|production)'] };
   const mode = rawMode as CheckoutMode;
   const prefix = mode === 'sandbox' ? 'POLAR_SANDBOX' : 'POLAR_PRODUCTION';
-  const accessToken = (env[`${prefix}_ACCESS_TOKEN`] ?? '').trim();
-  const productId = (env[`${prefix}_PRODUCT_ID`] ?? '').trim();
-  const organizationId = (env[`${prefix}_ORGANIZATION_ID`] ?? '').trim() || null;
+  const accessToken = (env[`${prefix}_ACCESS_TOKEN`] ?? env.POLAR_ACCESS_TOKEN ?? '').trim();
+  const productId = (env[`${prefix}_PRODUCT_ID`] ?? env.POLAR_PRODUCT_ID ?? '').trim();
+  const organizationId = (env[`${prefix}_ORGANIZATION_ID`] ?? env.POLAR_ORGANIZATION_ID ?? '').trim() || null;
   const missing: string[] = [];
   if (!accessToken) missing.push(`${prefix}_ACCESS_TOKEN`);
   if (!productId) missing.push(`${prefix}_PRODUCT_ID`);
@@ -176,11 +187,15 @@ export type PolarEvent = {
     checkout_id?: string | null;
     product_id?: string;
     amount?: number;
+    /** Polar Raw 格式的 order 實際上用 total_amount，不是 amount。 */
+    total_amount?: number;
     refunded_amount?: number;
     currency?: string;
     status?: string;
     metadata?: Record<string, string> | null;
-    customer?: { external_id?: string | null; email?: string | null } | null;
+    customer?: { external_id?: string | null; email?: string | null; organization_id?: string | null } | null;
+    product?: { id?: string | null; organization_id?: string | null } | null;
+    organization_id?: string | null;
     organization?: { id?: string } | null;
   } | null;
 };
@@ -211,9 +226,20 @@ export async function handlePolarEvent(
   const orderId = typeof data.id === 'string' ? data.id : '';
   if (!orderId) return { outcome: 'rejected', reason: 'missing-order-id', status: 400 };
 
-  // 組織比對：只有在設定組織 id 時才檢查，避免收到別人組織的訂單。
-  const orgId = data.organization?.id;
-  if (config.organizationId && orgId && orgId !== config.organizationId) {
+  // 組織比對（白名單）：Polar Raw 格式的 order 本身沒有 organization 欄位，
+  // 組織 ID 藏在 customer.organization_id 與 product.organization_id；
+  // 另外也接受 data.organization_id 與 data.organization.id 兩種寫法。
+  // 預期值是設定裡的組織 ID，沒設定就退回程式內建的 Digi Xmas 組織 ID，
+  // 所以驗證永遠不會因為「忘記填環境變數」而被悄悄關掉。
+  // payload 沒帶組織 ID 也算不符，一律拒收（不能用「沒寫」繞過檢查）。
+  const payloadOrgId =
+    (typeof data.organization_id === 'string' ? data.organization_id : null) ??
+    data.organization?.id ??
+    data.customer?.organization_id ??
+    data.product?.organization_id ??
+    null;
+  const expectedOrgId = config.organizationId ?? POLAR_ORGANIZATION_ID;
+  if (payloadOrgId !== expectedOrgId) {
     return { outcome: 'rejected', reason: 'organization-mismatch', status: 400 };
   }
 
@@ -232,7 +258,8 @@ export async function handlePolarEvent(
   const accountEmail = String(checkout?.account_email ?? data.metadata?.account_email ?? data.customer?.external_id ?? '').trim().toLowerCase();
   const expectedProduct = String(checkout?.product_id ?? config.productId);
   const actualProduct = typeof data.product_id === 'string' ? data.product_id : '';
-  const actualAmount = Number(data.amount ?? 0);
+  // 金額以 Polar Raw 格式的 total_amount 為準，舊測試用的 amount 當備援。
+  const actualAmount = Number(data.total_amount ?? data.amount ?? 0);
   const actualCurrency = String(data.currency ?? '').toUpperCase();
 
   if (!accountEmail) return { outcome: 'rejected', reason: 'unknown-account', status: 400 };
@@ -299,7 +326,7 @@ export async function handlePolarEvent(
   }
 
   // order.refunded
-  const total = Number(data.amount ?? 0);
+  const total = Number(data.total_amount ?? data.amount ?? 0);
   const refunded = Number(data.refunded_amount ?? 0);
   // 判不出全額或部分時（refunded_amount 缺漏、或 total 不明），一律當部分退款：
   // 記錄、不停用、不標成已處理，等人工確認。

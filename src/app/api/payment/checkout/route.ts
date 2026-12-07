@@ -1,4 +1,3 @@
-import { auth } from '@/auth';
 import { isDbConfigured, sql } from '@/lib/db';
 import { createCheckout, hashIp, readPolarConfig, visitorIp } from '@/lib/polar-store';
 import { POLAR_PRICES } from '@/lib/polar-store';
@@ -14,15 +13,22 @@ const reply = (body: unknown, status = 200) =>
  */
 export async function POST(request: Request) {
   if (!isDbConfigured()) return reply({ error: 'database-unavailable' }, 503);
-  const email = (await auth())?.user?.email;
-  if (!email) return reply({ error: 'unauthenticated' }, 401);
 
+  // 設定檢查放在登入檢查之前：金鑰沒填時，未登入的使用者也該拿到明確的
+  // 503 payment-unavailable，而不是先被擋在 401 或在 auth() 裡爆掉。
+  // 錯誤訊息是通用的，不會透露缺哪個變數。
   const config = readPolarConfig(process.env);
   if ('error' in config) {
     // 設定不完整時不要把缺哪個變數的完整名字回給前端，只留在 server log。
     console.error('polar checkout misconfigured', config.missing.join(','));
     return reply({ error: 'payment-unavailable' }, 503);
   }
+
+  // auth 用動態 import：金鑰沒填時不載入 auth 模組（它依賴 next/server），
+  // 所以沒設定也能乾淨地回 503；也讓本地測試不靠瀏覽器就能驗這條路。
+  const { auth } = await import('@/auth');
+  const email = (await auth())?.user?.email;
+  if (!email) return reply({ error: 'unauthenticated' }, 401);
 
   const ip = visitorIp(request.headers);
   const appUrl = process.env.NEXTAUTH_URL?.replace(/\/$/, '') || new URL(request.url).origin;
