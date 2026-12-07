@@ -4,7 +4,7 @@ import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
 import { isDbConfigured, sql } from '@/lib/db';
 import { MAX_AUDIO_BYTES, MAX_MEDIA_BYTES, markMediaReady, mediaPath, registerMedia } from '@/lib/submission-media';
 import { privateBlobToken, verifyPrivateStore } from '@/lib/private-media-store';
-import { verifyPrivateMedia } from '@/lib/verify-private-media';
+import { inspectPrivateMedia } from '@/lib/verify-private-media';
 import { mediaTokenExpiry, retireLateUpload } from '@/lib/media-retention';
 import type { SubmissionDatabase } from '@/lib/submission-store';
 
@@ -39,13 +39,21 @@ export async function POST(request: Request) {
         if (url.protocol !== 'https:' || url.hostname !== `${storeId}.private.blob.vercel-storage.com`) throw new Error('invalid-store');
         if (await retireLateUpload(db, path => del(path, { token }), data.code, data.id, new Date())) return;
         const metadata = await head(blob.pathname, { token });
-        if (metadata.pathname !== blob.pathname || !await verifyPrivateMedia(metadata.pathname, storeId, token, data.sha256, metadata.contentType, metadata.size, data.kind) || !await markMediaReady(db, data.code, data.id, metadata.pathname, metadata.contentType, metadata.size, data.sha256)) throw new Error('invalid-upload');
+        if (metadata.pathname !== blob.pathname) throw new Error('invalid-upload');
+        const rejection = await inspectPrivateMedia(metadata.pathname, storeId, token, data.sha256, metadata.contentType, metadata.size, data.kind);
+        // `content-rejected` is final: the file itself is unusable (wrong format
+        // or longer than the limit), so retrying the same bytes cannot help.
+        if (rejection === 'content-rejected') throw new Error(data.kind === 'audio' ? 'recording-too-long' : 'upload-rejected');
+        if (rejection) throw new Error('invalid-upload');
+        if (!await markMediaReady(db, data.code, data.id, metadata.pathname, metadata.contentType, metadata.size, data.sha256)) throw new Error('invalid-upload');
       },
     });
     return reply(result);
   } catch (error) {
-    if (body.type === 'blob.upload-completed') return reply({ error: 'upload-verification-failed' }, 503);
     const message = error instanceof Error ? error.message : '';
+    if (message === 'recording-too-long') return reply({ error: 'recording-too-long' }, 422);
+    if (message === 'upload-rejected') return reply({ error: 'upload-rejected' }, 422);
+    if (body.type === 'blob.upload-completed') return reply({ error: 'upload-verification-failed' }, 503);
     if (message === 'unauthenticated') return reply({ error: message }, 401);
     if (message === 'private-store-unavailable') return reply({ error: 'media-unavailable' }, 503);
     return reply({ error: message === 'unavailable' ? 'media-unavailable' : 'invalid-body' }, message === 'unavailable' ? 409 : 400);

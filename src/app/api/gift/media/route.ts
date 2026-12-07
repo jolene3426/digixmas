@@ -2,7 +2,7 @@ import { auth } from '@/auth';
 import { BlobNotFoundError, head } from '@vercel/blob';
 import { isDbConfigured, sql } from '@/lib/db';
 import { markMediaReady, mediaPath, readMedia } from '@/lib/submission-media';
-import { verifyPrivateMedia } from '@/lib/verify-private-media';
+import { inspectPrivateMedia } from '@/lib/verify-private-media';
 import { privateBlobToken } from '@/lib/private-media-store';
 import type { SubmissionDatabase } from '@/lib/submission-store';
 
@@ -25,7 +25,12 @@ export async function GET(request: Request) {
       const path = mediaPath(code, id);
       const metadata = await head(path, { token });
       const url = new URL(metadata.url);
-      if (!entry.sha256 || url.protocol !== 'https:' || url.hostname !== `${storeId}.private.blob.vercel-storage.com` || metadata.pathname !== path || !await verifyPrivateMedia(path, storeId, token, entry.sha256, metadata.contentType, metadata.size, entry.kind) || !await markMediaReady(db, code, id, path, metadata.contentType, metadata.size, entry.sha256)) return reply({ error: 'upload-verification-failed' }, 503);
+      if (!entry.sha256 || url.protocol !== 'https:' || url.hostname !== `${storeId}.private.blob.vercel-storage.com` || metadata.pathname !== path) return reply({ error: 'upload-verification-failed' }, 422);
+      const rejection = await inspectPrivateMedia(path, storeId, token, entry.sha256, metadata.contentType, metadata.size, entry.kind);
+      // A rejected file (wrong format, or audio longer than allowed) will never
+      // become ready: say so instead of asking the client to retry a 5xx.
+      if (rejection) return reply({ error: rejection === 'content-rejected' && entry.kind === 'audio' ? 'recording-too-long' : 'upload-rejected', reason: rejection }, 422);
+      if (!await markMediaReady(db, code, id, path, metadata.contentType, metadata.size, entry.sha256)) return reply({ error: 'media-unavailable' }, 503);
       entry = await readMedia(db, email, code, id);
     } catch (error) {
       if (!(error instanceof BlobNotFoundError)) return reply({ error: 'media-unavailable' }, 503);

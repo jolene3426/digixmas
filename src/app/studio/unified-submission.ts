@@ -4,7 +4,7 @@ import type { Gift } from "./gifts";
 type Media = { id: string; kind: "photo" | "audio"; blob: Blob; sha256: string; uploaded: boolean };
 type Submission = { idempotencyKey: string; timezone: string; recipientName: string; gifts: Array<{ id: number; date: string; content: Record<string, unknown> }> };
 export type Attempt = { code: string; recipient: string; timezone: string; gifts: Gift[]; media: Map<number, Media>; payload: Submission | null };
-export type SubmissionErrorKind = "connection" | "login" | "media" | "closed" | "missing-media" | "unconfirmed" | "other";
+export type SubmissionErrorKind = "connection" | "login" | "media" | "recording" | "rejected" | "closed" | "missing-media" | "unconfirmed" | "other";
 export class SubmissionError extends Error {
   kind: SubmissionErrorKind;
   constructor(kind: SubmissionErrorKind, message: string, options?: ErrorOptions) { super(message, options); this.kind = kind; }
@@ -23,7 +23,7 @@ async function request(path: string, method = "GET", body?: unknown) {
   catch (error) { throw new SubmissionError("connection", "Request failed", { cause: error }); }
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const kind = response.status === 401 ? "login" : result.error === "media-not-ready" ? "media" : ["submission-closed", "submission-expired"].includes(result.error) ? "closed" : response.status >= 500 ? "connection" : "other";
+    const kind = response.status === 401 ? "login" : result.error === "media-not-ready" ? "media" : result.error === "recording-too-long" ? "recording" : ["submission-closed", "submission-expired"].includes(result.error) ? "closed" : response.status >= 500 ? "connection" : "other";
     throw new SubmissionError(kind, `Request failed: ${response.status} ${result.error ?? ""}`);
   }
   return result;
@@ -40,7 +40,18 @@ async function mediaFor(attempt: Attempt, index: number, data: string | undefine
   }
   if (!entry.uploaded) {
     const query = `/api/gift/media?code=${encodeURIComponent(attempt.code)}&id=${encodeURIComponent(entry.id)}`;
-    const status = await fetch(query).then(async r => r.ok ? r.json() : null).catch(() => null);
+    // A 422 means the server already judged these exact bytes: the file is too
+    // long, or it can't be uploaded at all. Retrying the same path can't fix
+    // that (the blob path is not overwritable), so fail immediately and let the
+    // UI ask for a fresh recording/photo instead of looping into "unconfirmed".
+    const probe = await fetch(query).catch(() => null);
+    if (probe?.status === 422) {
+      const body = await probe.json().catch(() => ({}));
+      throw body.error === "recording-too-long"
+        ? new SubmissionError("recording", "Recording is too long")
+        : new SubmissionError("rejected", `Media rejected: ${body.error ?? "unknown"}`);
+    }
+    const status = probe?.ok ? await probe.json().catch(() => null) : null;
     if (status?.status !== "ready") {
       await uploadFile(`digixmas/${attempt.code}/${entry.id}`, entry.blob, { access: "private", handleUploadUrl: "/api/gift/media/upload", clientPayload: JSON.stringify({ code: attempt.code, id: entry.id, kind: entry.kind, contentType: entry.blob.type, sha256: entry.sha256 }) });
       const checked = await request(query);
