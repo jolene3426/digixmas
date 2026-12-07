@@ -104,7 +104,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
         }
         sessionStorage.removeItem("digixmas-pending-name");
         if (!profile.name) { if (active) { setNeedsName(true); setMessage("請填寫你的名字，繼續開啟禮物。"); } return; }
-        const response = await fetch("/api/gift/recipient", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: id, timezone: zone() }) });
+        const response = await fetch("/api/gift/recipient", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: id, timezone: zone(), language: lang }) });
         if (response.status === 401) { if (active) { setLogin(true); setMessage("請使用原本的 Google 帳號登入。"); } return; }
         if (response.status === 403) { if (active) setSwitchAccount(true); throw new Error("Oh no！這份禮物已經綁定其他帳號，請使用原本的 Google 帳號登入。"); }
         if (!response.ok) throw new Error("無法開啟這份禮物。");
@@ -121,7 +121,8 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
 
   async function changeConsent(consent: boolean, early = false) {
     if (!calendar) return;
-    const response = await fetch("/api/gift/recipient", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: calendar.id, emailConsent: consent, timezone: zone(), ...(early && consent ? { confirmationLanguage: lang } : {}) }) }).catch(() => null);
+    // language 每次都送：之後 12/19 起的所有排程提醒信會跟著收件人選的介面語言。
+    const response = await fetch("/api/gift/recipient", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: calendar.id, emailConsent: consent, timezone: zone(), language: lang, ...(early && consent ? { confirmationLanguage: lang } : {}) }) }).catch(() => null);
     if (!response?.ok) { setMessage("無法儲存提醒設定，請再試一次。"); return; }
     setEmailConsent(consent); setMessage("");
   }

@@ -121,7 +121,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
     if (sendLock.current) return;
     if (!attempt.current) {
       if (!recipient.trim() || !ready) { setWrapError("incomplete"); return; }
-      try { attempt.current = newAttempt(gifts, recipient); setAttemptActive(true); }
+      try { attempt.current = newAttempt(gifts, recipient, lang); setAttemptActive(true); }
       catch (error) { console.error("Could not start gift submission:", error); setWrapError("other"); return; }
     }
     sendLock.current = true; setSending(true); setWrapError(null);

@@ -6,7 +6,7 @@ import {runReminderBatch} from '../src/lib/reminder-runner.ts';
 
 test('local reminder batch sends eligible once and never sends without consent', async t => {
   const db = new PGlite(); t.after(() => db.close());
-  for (const file of ['001_init.sql','002_progress_view.sql','003_fix_gift_code_check.sql','004_allow_multiple_received_calendars.sql','005_submission_state.sql','006_private_media.sql','007_media_cleanup.sql','008_media_digest.sql','009_reminder_outbox.sql','010_sender_reminder_preference.sql','020_recipient_confirmation.sql','011_sender_confirmation.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`,import.meta.url),'utf8'));
+  for (const file of ['001_init.sql','002_progress_view.sql','003_fix_gift_code_check.sql','004_allow_multiple_received_calendars.sql','005_submission_state.sql','006_private_media.sql','007_media_cleanup.sql','008_media_digest.sql','009_reminder_outbox.sql','010_sender_reminder_preference.sql','020_recipient_confirmation.sql','011_sender_confirmation.sql' ,'024_reminder_language.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`,import.meta.url),'utf8'));
   const client = {query:async(text,values=[]) => (await db.query(text,values)).rows, transaction:build=>{const requests=build({query:(text,values=[])=>({text,values})});return db.transaction(async tx=>{const rows=[];for(const q of requests) rows.push((await tx.query(q.text,q.values)).rows);return rows;});}};
   for (const [code,consent] of [['abcdefghijk2',true],['abcdefghijk3',false]]) {
     await db.query("INSERT INTO digixmas.gifts (gift_code,sender_email,recipient_email,completed_at,sender_timezone) VALUES ($1,'sender@example.test','recipient@example.test',now(),'Asia/Taipei')",[code]);

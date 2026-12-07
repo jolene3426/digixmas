@@ -65,13 +65,17 @@ export async function PATCH(request: Request) {
   if (!gift) return Response.json({ error: "找不到這份禮物。" }, { status: 404 });
   if (gift.recipient_email !== session.user.email) return Response.json({ error: "只有收件人可以修改設定。" }, { status: 403 });
   if (body?.confirmationLanguage !== undefined && !['zh', 'en'].includes(body.confirmationLanguage)) return Response.json({ error: 'invalid-language' }, { status: 400 });
+  if (body?.language !== undefined && !['zh', 'en'].includes(body.language)) return Response.json({ error: 'invalid-language' }, { status: 400 });
   const confirmationLanguage = earlyConfirmationLanguage(body?.emailConsent, body?.confirmationLanguage, body?.timezone, new Date());
+  // 使用者當下在畫面上選的介面語言。之後所有排程提醒信都跟著它，沒有紀錄時才在寫 outbox 那步回退中文。
+  const language = body?.language === 'zh' || body?.language === 'en' ? body.language : undefined;
 
   const settings = await saveSettings(gift.gift_code, {
     name: typeof body.name === "string" ? body.name.slice(0, 40) : undefined,
     timezone: typeof body.timezone === "string" ? body.timezone.slice(0, 64) : undefined,
     emailConsent: typeof body.emailConsent === "boolean" ? body.emailConsent : undefined,
     confirmationLanguage,
+    language,
   });
   if (confirmationLanguage && settings?.email_consent) {
     try {

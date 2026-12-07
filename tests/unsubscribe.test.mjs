@@ -13,6 +13,7 @@ test('unsubscribe requires an authentic token for the current consent', async t 
   await db.exec(readFileSync(new URL('../db/migrations/010_sender_reminder_preference.sql', import.meta.url), 'utf8'));
   await db.exec(readFileSync(new URL('../db/migrations/011_sender_confirmation.sql', import.meta.url), 'utf8'));
   await db.exec(readFileSync(new URL('../db/migrations/020_recipient_confirmation.sql', import.meta.url), 'utf8'));
+  await db.exec(readFileSync(new URL('../db/migrations/024_reminder_language.sql', import.meta.url), 'utf8'));
   const code='abcdefghijk2', secret='local-only', first='2026-11-24T01:00:00.000Z', renewed='2026-11-24T02:00:00.000Z';
   await db.query("INSERT INTO digixmas.gifts (gift_code,sender_email) VALUES ($1,'sender@example.test')", [code]);
   await db.query('INSERT INTO digixmas.recipient_settings (gift_code,email_consent,consent_at) VALUES ($1,true,$2)', [code,first]);

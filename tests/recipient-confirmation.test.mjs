@@ -16,7 +16,7 @@ test('only early opt-in gets a confirmation, using local calendar date', () => {
 
 test('confirmation is recorded after consent, sent once, and not revived by toggles', async t => {
   const db = new PGlite(); t.after(() => db.close());
-  for (const file of ['001_init.sql','003_fix_gift_code_check.sql','009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql','014_account_profiles.sql','020_recipient_confirmation.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url),'utf8'));
+  for (const file of ['001_init.sql','003_fix_gift_code_check.sql','009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql','014_account_profiles.sql','020_recipient_confirmation.sql' ,'024_reminder_language.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url),'utf8'));
   const code='abcdefghijk2', client={query:async(text,values=[]) => (await db.query(text,values)).rows};
   await db.query("INSERT INTO digixmas.gifts (gift_code,sender_email,recipient_email,recipient_name,completed_at) VALUES ($1,'sender@example.test','recipient@example.test','Bob',now())",[code]);
   await db.query("INSERT INTO digixmas.account_profiles (email,name) VALUES ('sender@example.test','Alice'),('recipient@example.test','Bob')");
@@ -40,7 +40,7 @@ test('confirmation is recorded after consent, sent once, and not revived by togg
 
 test('provider rejection stays queued; uncertain delivery is never automatically retried', async t => {
   const db = new PGlite(); t.after(() => db.close());
-  for (const file of ['001_init.sql','003_fix_gift_code_check.sql','009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql','014_account_profiles.sql','020_recipient_confirmation.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url),'utf8'));
+  for (const file of ['001_init.sql','003_fix_gift_code_check.sql','009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql','014_account_profiles.sql','020_recipient_confirmation.sql' ,'024_reminder_language.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url),'utf8'));
   const code='abcdefghijk2', client={query:async(text,values=[]) => (await db.query(text,values)).rows};
   await db.query("INSERT INTO digixmas.gifts (gift_code,sender_email,recipient_email,completed_at) VALUES ($1,'sender@example.test','recipient@example.test',now())",[code]);
   await saveSettingsWithQuery(client.query,code,{emailConsent:true,timezone:'Asia/Taipei',confirmationLanguage:'zh'});
