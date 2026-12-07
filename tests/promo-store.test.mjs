@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
-import { createPromoBatch, makePromoToken, promoTokenHash, readQuota, readQuotaRemaining, redeemPromoCode, DEFAULT_CALENDAR_LIMIT } from '../src/lib/promo-store.ts';
+import { makePromoToken, promoTokenHash, readQuota, redeemPromoCode, DEFAULT_CALENDAR_LIMIT, isQuotaExempt } from '../src/lib/promo-store.ts';
+import { registerSubmission, finalizeSubmission } from '../src/lib/submission-store.ts';
 
 const ALL = readdirSync(new URL('../db/migrations/', import.meta.url)).filter(file => file.endsWith('.sql')).sort();
 
@@ -14,29 +16,63 @@ async function freshDb(t) {
     db,
     client: {
       query: async (text, values = []) => (await db.query(text, values)).rows,
-      transaction: build => {
-        const requests = build({ query: (text, values = []) => ({ text, values }) });
-        return db.transaction(async tx => { const rows = []; for (const request of requests) rows.push((await tx.query(request.text, request.values)).rows); return rows; });
-      },
+      // The store builds its statements synchronously, then awaits them.
+      transaction: async build => db.transaction(tx => runStatements(build, tx, false)),
     },
   };
 }
 
-const NOW = new Date(Date.now() + 60 * 1000); // one minute after issuing
-const EXPIRY = new Date(Date.now() + 30 * 24 * 3600 * 1000); // always in the future, so issuing is valid
+const NOW = new Date(Date.now() + 60 * 1000);
+const EXPIRY = new Date(Date.now() + 30 * 24 * 3600 * 1000);
 const LATER = new Date(Date.now() + 365 * 24 * 3600 * 1000);
+const SECRET = 'test-secret-not-a-real-one';
 
-test('promo token format and hashing', () => {
+/** Insert a batch straight into the table, mirroring what the CLI script does. */
+async function issue(client, { batch = 'friends', count = 1, bonus = 2, expiresAt = EXPIRY, label = null } = {}) {
+  const tokens = [];
+  for (let index = 0; index < count; index += 1) {
+    const bytes = randomBytes(32);
+    const token = bytes.toString('base64url');
+    await client.query('INSERT INTO digixmas.promo_codes (token_hash,batch,label,created_by,bonus_calendars,expires_at) VALUES ($1,$2,$3,$4,$5,$6)',
+      [createHash('sha256').update(bytes).digest('hex'), batch, label, 'jolene@example.test', bonus, expiresAt.toISOString()]);
+    tokens.push(token);
+  }
+  return { tokens };
+}
+
+/** The store hands back either a list of promises or one promise of results. */
+async function runStatements(build, tx, stringifyId) {
+  const query = (text, values = []) => tx.query(text, values);
+  const built = build({ query });
+  const results = Array.isArray(built) ? await Promise.all(built) : await built;
+  const rows = Array.isArray(results) ? results : [results];
+  return rows.map(result => (result?.rows ?? []).map(row => (stringifyId && Object.hasOwn(row, 'id') && !Array.isArray(row)) ? { ...row, id: String(row.id) } : row));
+}
+
+const CODE = (n) => `abcdefghijk${n}`;
+const giftBody = (code) => ({
+  idempotencyKey: code,
+  timezone: 'Asia/Taipei',
+  recipientName: 'Friend',
+  gifts: Array.from({ length: 7 }, (_, index) => ({ id: index + 1, date: `2026-12-${19 + index}`, content: { kind: 'snow' } })),
+});
+
+/** Register then finalize one calendar for an account. */
+async function sendCalendar(client, email, code, quota = { baseLimit: 1, exempt: false }) {
+  await registerSubmission(client, email, code, quota);
+  return finalizeSubmission(client, email, giftBody(code), SECRET, quota);
+}
+
+test('promo token format and hashing are plain sha256 over the raw 32 bytes', () => {
   const token = makePromoToken();
   assert.match(token, /^[A-Za-z0-9_-]{43}$/);
-  assert.equal(token.length, 43);
   assert.equal(new Set(Array.from({ length: 50 }, makePromoToken)).size, 50);
   assert.equal(promoTokenHash(token).length, 64);
   assert.match(promoTokenHash(token), /^[0-9a-f]{64}$/);
-  // Deterministic, and never the raw token.
+  // Plain sha256 of the decoded bytes: reproducible by any other script.
+  assert.equal(promoTokenHash(token), createHash('sha256').update(Buffer.from(token, 'base64url')).digest('hex'));
   assert.equal(promoTokenHash(token), promoTokenHash(token));
   assert.notEqual(promoTokenHash(token), token);
-  // Rejected shapes: wrong length, non-base64url chars, bad padding, non-strings.
   assert.equal(promoTokenHash(token.slice(1)), null);
   assert.equal(promoTokenHash(`${token}A`), null);
   assert.equal(promoTokenHash('*'.repeat(43)), null);
@@ -48,19 +84,10 @@ test('promo token format and hashing', () => {
 
 test('a valid token can be claimed exactly once, by exactly one account', async t => {
   const { client } = await freshDb(t);
-  const { tokens } = await createPromoBatch(client, { batch: 'friends-1', label: '初代好友', count: 1, createdBy: 'jolene@example.test', expiresAt: EXPIRY });
-  const token = tokens[0];
-
-  const first = await redeemPromoCode(client, 'alice@example.test', token, NOW);
-  assert.deepEqual(first, { outcome: 'claimed', bonusCalendars: 2 });
-
-  // Same token, different account -> already-claimed, no extra credit.
-  const second = await redeemPromoCode(client, 'bob@example.test', token, NOW);
-  assert.equal(second.outcome, 'already-claimed');
-  // Same token, same account (double click) -> already-claimed, still 2 credits total.
-  const again = await redeemPromoCode(client, 'alice@example.test', token, NOW);
-  assert.equal(again.outcome, 'already-claimed');
-
+  const { tokens } = await issue(client, { count: 1 });
+  assert.deepEqual(await redeemPromoCode(client, 'alice@example.test', tokens[0], NOW), { outcome: 'claimed', bonusCalendars: 2 });
+  assert.equal((await redeemPromoCode(client, 'bob@example.test', tokens[0], NOW)).outcome, 'already-claimed');
+  assert.equal((await redeemPromoCode(client, 'alice@example.test', tokens[0], NOW)).outcome, 'already-claimed');
   const quota = await readQuota(client, 'alice@example.test');
   assert.equal(quota.bonus, 2);
   assert.equal(quota.limit, DEFAULT_CALENDAR_LIMIT + 2);
@@ -68,98 +95,165 @@ test('a valid token can be claimed exactly once, by exactly one account', async 
   assert.equal((await readQuota(client, 'bob@example.test')).bonus, 0);
 });
 
-test('two accounts racing the same token: only one wins', async t => {
+test('claiming works when the database returns the promo id as a string (Neon)', async t => {
+  const { db, client } = await freshDb(t);
+  const { tokens } = await issue(client, { count: 1 });
+  // Neon returns bigint columns as strings; PGlite returns numbers. Force the
+  // string shape so a number-only check cannot slip past this test.
+  const strict = {
+    query: async (text, values = []) => {
+      const rows = await client.query(text, values);
+      return rows.map(row => (Object.hasOwn(row, 'id') && !Array.isArray(row)) ? { ...row, id: String(row.id) } : row);
+    },
+    transaction: async build => db.transaction(tx => runStatements(build, tx, true)),
+  };
+  assert.deepEqual(await redeemPromoCode(strict, 'alice@example.test', tokens[0], NOW), { outcome: 'claimed', bonusCalendars: 2 });
+  assert.equal((await readQuota(strict, 'alice@example.test')).bonus, 2);
+  assert.equal(String((await client.query('SELECT claimed_by_email FROM digixmas.promo_codes'))[0].claimed_by_email), 'alice@example.test');
+});
+
+test('three accounts racing one token: exactly one wins', async t => {
   const { client } = await freshDb(t);
-  const { tokens } = await createPromoBatch(client, { batch: 'race', count: 1, createdBy: 'jolene@example.test', expiresAt: EXPIRY });
-  const results = await Promise.all([
-    redeemPromoCode(client, 'alice@example.test', tokens[0], NOW),
-    redeemPromoCode(client, 'bob@example.test', tokens[0], NOW),
-    redeemPromoCode(client, 'carol@example.test', tokens[0], NOW),
-  ]);
+  const { tokens } = await issue(client, { count: 1 });
+  const names = ['alice', 'bob', 'carol'];
+  const results = await Promise.all(names.map(name => redeemPromoCode(client, `${name}@example.test`, tokens[0], NOW)));
   assert.equal(results.filter(result => result.outcome === 'claimed').length, 1);
-  const winners = ['alice', 'bob', 'carol'].filter(name => results[['alice', 'bob', 'carol'].indexOf(name)].outcome === 'claimed');
-  assert.equal((await readQuota(client, `${winners[0]}@example.test`)).bonus, 2);
-  for (const loser of ['alice', 'bob', 'carol'].filter(name => name !== winners[0])) {
+  const winner = names[results.findIndex(result => result.outcome === 'claimed')];
+  assert.equal((await readQuota(client, `${winner}@example.test`)).bonus, 2);
+  for (const loser of names.filter(name => name !== winner)) {
     assert.equal((await readQuota(client, `${loser}@example.test`)).bonus, 0);
   }
 });
 
-test('expired, unknown and malformed tokens give the same answer and grant nothing', async t => {
+test('expired and unknown tokens are refused without granting anything', async t => {
   const { client } = await freshDb(t);
-  const { tokens } = await createPromoBatch(client, { batch: 'old', count: 1, createdBy: 'jolene@example.test', expiresAt: new Date(Date.now() + 24 * 3600 * 1000) });
-  // Force it into the past: issuing never allows an already-expired code.
-  await client.query("UPDATE digixmas.promo_codes SET expires_at='2026-01-01T00:00:00Z' WHERE batch='old'");
-
+  const { tokens } = await issue(client, { count: 1, expiresAt: new Date(Date.now() + 24 * 3600 * 1000) });
+  await client.query("UPDATE digixmas.promo_codes SET expires_at='2026-01-01T00:00:00Z' WHERE batch='friends'");
   assert.equal((await redeemPromoCode(client, 'alice@example.test', tokens[0], LATER)).outcome, 'expired');
   assert.equal((await redeemPromoCode(client, 'alice@example.test', 'not-a-token', NOW)).outcome, 'invalid');
   assert.equal((await redeemPromoCode(client, 'alice@example.test', makePromoToken(), NOW)).outcome, 'invalid');
   assert.equal((await readQuota(client, 'alice@example.test')).bonus, 0);
-
-  // An expired code cannot be claimed even by a fresh account.
   assert.equal((await redeemPromoCode(client, 'bob@example.test', tokens[0], LATER)).outcome, 'expired');
   assert.equal((await client.query('SELECT claimed_by_email FROM digixmas.promo_codes'))[0].claimed_by_email, null);
 });
 
 test('the one-claim-per-account rule is enforced by the database too', async t => {
   const { db, client } = await freshDb(t);
-  const first = await createPromoBatch(client, { batch: 'a', count: 1, createdBy: 'jolene@example.test', expiresAt: EXPIRY });
-  const second = await createPromoBatch(client, { batch: 'b', count: 1, createdBy: 'jolene@example.test', expiresAt: EXPIRY });
+  const first = await issue(client, { batch: 'a', count: 1 });
+  const second = await issue(client, { batch: 'b', count: 1 });
   assert.equal((await redeemPromoCode(client, 'alice@example.test', first.tokens[0], NOW)).outcome, 'claimed');
-  // Even with a brand-new valid token, Alice cannot claim twice.
   assert.equal((await redeemPromoCode(client, 'alice@example.test', second.tokens[0], NOW)).outcome, 'already-claimed');
+  // The second token was refunded to unclaimed by the rollback, not burnt.
+  assert.equal((await client.query("SELECT claimed_by_email FROM digixmas.promo_codes WHERE batch='b'"))[0].claimed_by_email, null);
   await assert.rejects(
     () => db.query("UPDATE digixmas.promo_codes SET claimed_by_email='ALICE@example.test',claimed_at=now() WHERE batch='b'"),
     /promo_codes_one_claim_per_account|duplicate key/,
   );
 });
 
-test('quotas add up and never go negative', async t => {
+test('a failed credit rolls back the claim, so the link is not burnt', async t => {
+  const { db, client } = await freshDb(t);
+  await issue(client, { batch: 'p1', count: 1 });
+  // Force the credit insert to fail after the claim UPDATE has succeeded.
+  await db.exec("ALTER TABLE digixmas.account_quotas ADD CONSTRAINT block_credit CHECK (source <> 'promo')");
+  const [row] = await client.query('SELECT token_hash FROM digixmas.promo_codes');
+  assert.ok(row.token_hash);
+  const { tokens } = await issue(client, { batch: 'p2', count: 1 });
+  // Claim, redemption log and credit now ship as one CTE, so a broken credit
+  // must take the claim down with it: either it throws or it declines cleanly,
+  // and in both cases the link stays unclaimed and no quota is granted.
+  await assert.rejects(
+    () => redeemPromoCode(client, 'alice@example.test', tokens[0], NOW),
+    /./,
+    'a credit that cannot be written must surface as an error, not a silent success',
+  );
+  const after = await client.query("SELECT claimed_by_email FROM digixmas.promo_codes WHERE batch='p2'");
+  assert.equal(after[0].claimed_by_email, null, 'claim must be rolled back with the failed credit');
+  assert.equal((await readQuota(client, 'alice@example.test')).bonus, 0);
+  assert.equal((await client.query('SELECT count(*)::int AS n FROM digixmas.promo_redemptions'))[0].n, 0);
+});
+
+test('quotas add up from real sent calendars and never go negative', async t => {
   const { client } = await freshDb(t);
-  const one = await createPromoBatch(client, { batch: 'p1', count: 1, createdBy: 'jolene@example.test', expiresAt: EXPIRY });
+  const one = await issue(client, { batch: 'p1', count: 1 });
   await redeemPromoCode(client, 'alice@example.test', one.tokens[0], NOW);
   assert.equal((await readQuota(client, 'alice@example.test')).bonus, 2);
-  // A second promo code is refused: one bonus per account, by design.
-  const two = await createPromoBatch(client, { batch: 'p2', count: 1, createdBy: 'jolene@example.test', bonusCalendars: 5, expiresAt: EXPIRY });
+  const two = await issue(client, { batch: 'p2', count: 1, bonus: 5 });
   assert.equal((await redeemPromoCode(client, 'alice@example.test', two.tokens[0], NOW)).outcome, 'already-claimed');
-  // Credits still add up when granted by an admin row (e.g. manual top-up).
   await client.query("INSERT INTO digixmas.account_quotas (email,source,bonus_calendars) VALUES ('alice@example.test','admin',5)");
   assert.equal((await readQuota(client, 'alice@example.test')).bonus, 7);
 
-  // Used calendars are counted from real gifts, so remaining shrinks correctly.
-  for (const code of ['abcdefghijk2', 'abcdefghijk3']) {
-    await client.query("INSERT INTO digixmas.submissions (gift_code, sender_email, status) VALUES ($1,'alice@example.test','succeeded')", [code]);
-    await client.query("INSERT INTO digixmas.gifts (gift_code, sender_email, recipient_name, completed_at) VALUES ($1,'alice@example.test','Friend',now())", [code]);
-  }
+  await sendCalendar(client, 'alice@example.test', CODE(2), { baseLimit: 1, exempt: false });
+  await sendCalendar(client, 'alice@example.test', CODE(3), { baseLimit: 1, exempt: false });
   const quota = await readQuota(client, 'alice@example.test');
   assert.equal(quota.used, 2);
   assert.equal(quota.limit, 8);
   assert.equal(quota.remaining, 6);
-  assert.equal(await readQuotaRemaining(client, 'alice@example.test'), 6);
 
-  // Unfinished submissions do not count as used.
-  await client.query("INSERT INTO digixmas.submissions (gift_code, sender_email, status) VALUES ('abcdefghijk4','alice@example.test','preparing')");
+  await client.query("INSERT INTO digixmas.submissions (gift_code, sender_email, status) VALUES ($1,'alice@example.test','preparing')", [CODE(4)]);
   assert.equal((await readQuota(client, 'alice@example.test')).used, 2);
-
-  // A brand-new account is not below zero.
   assert.equal((await readQuota(client, 'nobody@example.test')).remaining, DEFAULT_CALENDAR_LIMIT);
 });
 
-test('batch issuing validates its input', async t => {
+test('finalize refuses a second calendar once the free allowance is used', async t => {
   const { client } = await freshDb(t);
-  const base = { batch: 'ok', count: 1, createdBy: 'jolene@example.test', expiresAt: EXPIRY };
-  await assert.rejects(() => createPromoBatch(client, { ...base, count: 0 }), RangeError);
-  await assert.rejects(() => createPromoBatch(client, { ...base, count: 501 }), RangeError);
-  await assert.rejects(() => createPromoBatch(client, { ...base, count: 1.5 }), RangeError);
-  await assert.rejects(() => createPromoBatch(client, { ...base, bonusCalendars: 0 }), RangeError);
-  await assert.rejects(() => createPromoBatch(client, { ...base, bonusCalendars: 21 }), RangeError);
-  await assert.rejects(() => createPromoBatch(client, { ...base, batch: '' }), RangeError);
-  await assert.rejects(() => createPromoBatch(client, { ...base, batch: 'x'.repeat(61) }), RangeError);
-  await assert.rejects(() => createPromoBatch(client, { ...base, expiresAt: new Date('2020-01-01T00:00:00Z') }), RangeError);
-  const many = await createPromoBatch(client, { ...base, count: 25, label: 'batch label' });
-  assert.equal(many.tokens.length, 25);
-  assert.equal(new Set(many.tokens).size, 25);
-  // Only the hash is stored.
-  const rows = await client.query('SELECT token_hash FROM digixmas.promo_codes');
-  assert.equal(rows.length, 25);
-  for (const row of rows) assert.equal(row.token_hash.includes(many.tokens[0]), false);
+  const quota = { baseLimit: 1, exempt: false };
+  // Both registrations are taken BEFORE any gift is sent, so the refusal can
+  // only come from the finalize-time guard, not from register-time.
+  assert.equal(await registerSubmission(client, 'alice@example.test', CODE(2), quota), true);
+  assert.equal(await registerSubmission(client, 'alice@example.test', CODE(3), quota), true);
+  assert.equal((await finalizeSubmission(client, 'alice@example.test', giftBody(CODE(2)), SECRET, quota)).status, 201);
+  assert.deepEqual(await finalizeSubmission(client, 'alice@example.test', giftBody(CODE(3)), SECRET, quota), { status: 402, error: 'quota-exceeded' });
+  assert.equal((await client.query('SELECT count(*)::int AS n FROM digixmas.gifts'))[0].n, 1);
+});
+
+test('registering a second calendar is refused before any submission row is created', async t => {
+  const { client } = await freshDb(t);
+  await sendCalendar(client, 'alice@example.test', CODE(2));
+  assert.equal(await registerSubmission(client, 'alice@example.test', CODE(5), { baseLimit: 1, exempt: false }), 'quota-exceeded');
+  assert.equal((await client.query('SELECT count(*)::int AS n FROM digixmas.submissions'))[0].n, 1);
+  // Registering the SAME code again is always allowed, even with no allowance.
+  assert.equal(await registerSubmission(client, 'alice@example.test', CODE(2), { baseLimit: 1, exempt: false }), true);
+});
+
+test('replaying an already-succeeded finalize returns 201, not 402', async t => {
+  const { client } = await freshDb(t);
+  const first = await sendCalendar(client, 'alice@example.test', CODE(2));
+  assert.equal(first.status, 201);
+  const replay = await finalizeSubmission(client, 'alice@example.test', giftBody(CODE(2)), SECRET, { baseLimit: 1, exempt: false });
+  assert.deepEqual(replay, { status: 201, giftCode: CODE(2) });
+  const changed = await finalizeSubmission(client, 'alice@example.test', { ...giftBody(CODE(2)), recipientName: 'Someone else' }, SECRET, { baseLimit: 1, exempt: false });
+  assert.deepEqual(changed, { status: 409, error: 'idempotency-conflict' });
+});
+
+test('two different codes finalized at once with one credit left: only one succeeds', async t => {
+  const { client } = await freshDb(t);
+  await registerSubmission(client, 'alice@example.test', CODE(6), { baseLimit: 1, exempt: false });
+  await registerSubmission(client, 'alice@example.test', CODE(7), { baseLimit: 1, exempt: false });
+  const [a, b] = await Promise.all([
+    finalizeSubmission(client, 'alice@example.test', giftBody(CODE(6)), SECRET, { baseLimit: 1, exempt: false }),
+    finalizeSubmission(client, 'alice@example.test', giftBody(CODE(7)), SECRET, { baseLimit: 1, exempt: false }),
+  ]);
+  const statuses = [a.status, b.status].sort();
+  assert.deepEqual(statuses, [201, 402]);
+  assert.equal((await client.query('SELECT count(*)::int AS n FROM digixmas.gifts'))[0].n, 1);
+});
+
+test('exempt accounts are never blocked and are matched case-insensitively', async t => {
+  const { client } = await freshDb(t);
+  const env = { QUOTA_EXEMPT_EMAILS: 'Jolene@Example.test, melody@example.test' };
+  assert.equal(isQuotaExempt(env, 'jolene@example.test'), true);
+  assert.equal(isQuotaExempt(env, 'MELODY@EXAMPLE.TEST'), true);
+  assert.equal(isQuotaExempt(env, 'mallory@example.test'), false);
+  assert.equal(isQuotaExempt({}, 'jolene@example.test'), false);
+
+  const exempt = { baseLimit: 1, exempt: isQuotaExempt(env, 'jolene@example.test') };
+  for (const n of [2, 3, 4]) assert.equal((await sendCalendar(client, 'jolene@example.test', CODE(n), exempt)).status, 201);
+  assert.equal((await client.query('SELECT count(*)::int AS n FROM digixmas.gifts'))[0].n, 3);
+  // A normal account still gets cut off at its limit, at finalize time.
+  const normal = { baseLimit: 1, exempt: false };
+  assert.equal(await registerSubmission(client, 'mallory@example.test', CODE(8), normal), true);
+  assert.equal(await registerSubmission(client, 'mallory@example.test', CODE(9), normal), true);
+  assert.equal((await finalizeSubmission(client, 'mallory@example.test', giftBody(CODE(8)), SECRET, normal)).status, 201);
+  assert.equal((await finalizeSubmission(client, 'mallory@example.test', giftBody(CODE(9)), SECRET, normal)).status, 402);
 });

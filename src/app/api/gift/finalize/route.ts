@@ -1,7 +1,7 @@
 import { auth } from "@/auth";
 import { isDbConfigured, sql } from "@/lib/db";
 import { finalizeSubmission, type SubmissionDatabase } from "@/lib/submission-store";
-import { readQuota } from "@/lib/promo-store";
+import { isQuotaExempt } from "@/lib/promo-store";
 
 export async function POST(request: Request) {
   const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -19,15 +19,11 @@ export async function POST(request: Request) {
   } catch { return reply({ error: "configuration-unavailable" }, 503); }
   const body = await request.json().catch(() => null);
 
-  // Quota gate: every calendar costs one allowance. Reading the balance here
-  // (instead of decrementing) keeps a failed request from ever burning one.
+  // The allowance check lives inside finalizeSubmission's transaction, under an
+  // advisory lock, so two tabs cannot both slip through on the last credit.
+  // Retrying an already-succeeded calendar must never be blocked by it.
   const db = sql() as unknown as SubmissionDatabase;
-  const quota = await readQuota(db, email);
-  if (quota.remaining <= 0) {
-    return reply({ error: "quota-exhausted", quota, upgradeUrl: process.env.PROMO_UPGRADE_URL?.trim() || null }, 402);
-  }
-
-  const result = await finalizeSubmission(db, email, body, secret);
+  const result = await finalizeSubmission(db, email, body, secret, { baseLimit: 1, exempt: isQuotaExempt(process.env, email) });
   if (result.status !== 201) return reply(result, result.status);
   return reply({ calendarId: result.giftCode, publicKey: result.giftCode, shareUrl: new URL(`/gift/${encodeURIComponent(result.giftCode)}`, origin.origin).toString() }, 201);
 }
