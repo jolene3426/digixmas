@@ -216,6 +216,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
         : wrapError === "login" ? w("登入已過期。請使用原帳號重新登入，並到工作台查看送出狀態。", "Your session has expired. Sign in with the same account and check your workshop.")
         : wrapError === "media" ? w("照片或錄音還在處理中，請稍後再試。", "Your photo or recording is still processing. Please try again shortly.")
         : wrapError === "recording" ? w("這段錄音無法使用（可能錄太長了），請回去重新錄一次。", "This recording can’t be used — it may be too long. Please record it again.")
+        : wrapError === "rejected" ? w("這份照片或錄音無法使用，請回去重新選擇。", "This photo or recording couldn’t be accepted. Please choose another one.")
         : wrapError === "closed" ? w("這次送出已結束，請返回修改後重新送出。", "This attempt has been closed. Please return to editing and send again.")
         : wrapError === "missing-media" ? w("找不到照片或錄音，請結束這次送出後重新選擇。", "We couldn’t find your photo or recording. Close this attempt and select it again.")
         : wrapError === "connection" ? w("連線暫時不穩，送出結果尚未確認。請稍後重試，或到工作台查看狀態。", "The connection is unavailable and the result is not yet confirmed. Please retry or check your workshop.")
