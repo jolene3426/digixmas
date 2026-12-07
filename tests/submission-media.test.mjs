@@ -9,7 +9,7 @@ import { authorizedMediaPath } from '../src/lib/media-access.ts';
 test('media registration and verified completion enforce owner, identity, type and size', async t => {
   const db = new PGlite();
   t.after(() => db.close());
-  for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql', '008_media_digest.sql', '009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql','012_media_retention.sql','013_submission_failure_reason.sql','024_reminder_language.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
+  for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql', '008_media_digest.sql', '009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql','012_media_retention.sql','013_submission_failure_reason.sql','025_reminder_language.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
   const client = {
     query: async (text, values = []) => (await db.query(text, values)).rows,
     transaction: build => {
@@ -52,7 +52,7 @@ test('media registration and verified completion enforce owner, identity, type a
 test('finalize accepts only ready media owned by the same submission', async t => {
   const db = new PGlite();
   t.after(() => db.close());
-  for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql', '008_media_digest.sql', '009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql','012_media_retention.sql','013_submission_failure_reason.sql','024_reminder_language.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
+  for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql', '008_media_digest.sql', '009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql','012_media_retention.sql','013_submission_failure_reason.sql','025_reminder_language.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
   const client = {
     query: async (text, values = []) => (await db.query(text, values)).rows,
     transaction: build => {
