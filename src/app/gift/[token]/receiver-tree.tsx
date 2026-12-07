@@ -79,7 +79,7 @@ export default function ReceiverTree({ calendar, date, selected, onHang, onBack,
   const status=treeState(date,slots);
   const night=!pending&&status.count>0;
   const title=pending?w("把禮物掛到樹上！","Hang your gift!"):status.complete?w("聖誕快樂！","Merry Christmas!"):status.more?w("太好了！","Sweet!"):w("太好了！","Sweeet!");
-  const subtitle=pending?w("把禮物拖到聖誕樹上就會自動掛好囉！","Drag your gift onto the tree"):w("明天記得也要回來哦","Remember to come back tomorrow!");
+  const subtitle=pending?w("把禮物拖到聖誕樹上就會自動掛好囉！","Drag your gift onto the tree"):date==="2026-12-25"?w("聖誕快樂！","Merry Christmas!"):w("明天記得也要回來哦","Remember to come back tomorrow!");
   const mediaIds=slots.filter(slot=>(slot.progress.hangingAt || slot.id===selected) && (slot.content?.image || slot.content?.audio)).map(slot=>slot.id).join(",");
   useEffect(()=>{
     if(!mediaIds)return;
