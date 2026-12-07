@@ -1,0 +1,406 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { createHmac } from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
+import {
+  POLAR_PRICES,
+  createCheckout,
+  handlePolarEvent,
+  hashIp,
+  paidUnlockCount,
+  readPolarConfig,
+  visitorIp,
+} from '../src/lib/polar-store.ts';
+import { verifyPolarSignature } from '../src/lib/polar-signature.ts';
+
+const ALL = readdirSync(new URL('../db/migrations/', import.meta.url)).filter(f => f.endsWith('.sql')).sort();
+
+async function freshDb(t) {
+  const db = new PGlite();
+  t.after(() => db.close());
+  for (const file of ALL) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
+  return { db, client: { query: async (text, values = []) => (await db.query(text, values)).rows } };
+}
+
+/** @type {import('../src/lib/polar-store.ts').PolarConfig} */
+const CONFIG = {
+  mode: 'sandbox',
+  accessToken: 'polar_oat_test_only',
+  productId: 'prod_test_123',
+  organizationId: 'org_test_456',
+};
+const SECRET = 'whsec_' + Buffer.from('test-webhook-secret-bytes').toString('base64');
+const ACCOUNT = 'jolene@example.test';
+
+async function seedCalendar(db, giftCode, email = ACCOUNT) {
+  await db.query(
+    "INSERT INTO digixmas.gifts (gift_code, sender_email, recipient_email, completed_at) VALUES ($1,$2,'r@example.test',now())",
+    [giftCode, email],
+  );
+}
+
+function paidEvent(overrides = {}) {
+  return {
+    type: 'order.paid',
+    data: {
+      id: 'order-0001',
+      checkout_id: 'checkout-0001',
+      product_id: 'prod_test_123',
+      amount: 88,
+      currency: 'TWD',
+      organization: { id: 'org_test_456' },
+      customer: { external_id: ACCOUNT },
+      ...overrides,
+    },
+  };
+}
+
+function refundedEvent(overrides = {}) {
+  return {
+    type: 'order.refunded',
+    data: {
+      id: 'order-0001',
+      checkout_id: 'checkout-0001',
+      product_id: 'prod_test_123',
+      amount: 88,
+      refunded_amount: 88,
+      currency: 'TWD',
+      organization: { id: 'org_test_456' },
+      customer: { external_id: ACCOUNT },
+      ...overrides,
+    },
+  };
+}
+
+async function seedCheckout(db, id = 'checkout-0001', email = ACCOUNT) {
+  await db.query(
+    "INSERT INTO digixmas.polar_checkouts (id, account_email, product_id, currency, amount, status) VALUES ($1,$2,'prod_test_123','TWD',88,'created')",
+    [id, email],
+  );
+}
+
+// ── 設定 ────────────────────────────────────────────────────────────────────
+
+test('sandbox 與 production 的金鑰完全分開，缺 sandbox 金鑰時不會退回正式金鑰', () => {
+  const missing = readPolarConfig({ POLAR_MODE: 'sandbox', POLAR_PRODUCTION_ACCESS_TOKEN: 'x', POLAR_PRODUCTION_PRODUCT_ID: 'y' });
+  assert.ok('error' in missing, '不該拿正式金鑰去跑 sandbox');
+
+  const sandbox = readPolarConfig({ POLAR_MODE: 'sandbox', POLAR_SANDBOX_ACCESS_TOKEN: 'a', POLAR_SANDBOX_PRODUCT_ID: 'b' });
+  assert.ok('error' in sandbox === false);
+  assert.equal(sandbox.productId, 'b');
+  assert.equal(sandbox.organizationId, null);
+
+  const prod = readPolarConfig({
+    POLAR_MODE: 'production',
+    POLAR_PRODUCTION_ACCESS_TOKEN: 'a',
+    POLAR_PRODUCTION_PRODUCT_ID: 'b',
+    POLAR_PRODUCTION_ORGANIZATION_ID: 'org-1',
+  });
+  assert.equal(prod.organizationId, 'org-1');
+});
+
+test('POLAR_MODE 不合法時直接視為設定錯誤', () => {
+  const result = readPolarConfig({ POLAR_MODE: 'staging', POLAR_SANDBOX_ACCESS_TOKEN: 'a', POLAR_SANDBOX_PRODUCT_ID: 'b' });
+  assert.ok('error' in result);
+});
+
+test('訪客 IP 取 x-forwarded-for 第一段，退回 x-real-ip，都沒有回 null', () => {
+  assert.equal(visitorIp(new Headers({ 'x-forwarded-for': '203.0.113.9, 10.0.0.1' })), '203.0.113.9');
+  assert.equal(visitorIp(new Headers({ 'x-real-ip': '198.51.100.7' })), '198.51.100.7');
+  assert.equal(visitorIp(new Headers()), null);
+});
+
+test('IP 只存雜湊，不存原始值', () => {
+  const hashed = hashIp('203.0.113.9');
+  assert.match(hashed, /^[0-9a-f]{64}$/);
+  assert.ok(!hashed.includes('203.0.113'));
+});
+
+// ── Checkout ────────────────────────────────────────────────────────────────
+
+test('建立 checkout 時帶上訪客 IP 與帳號，且只寫 polar_checkouts（不預寫 order）', async t => {
+  const { db, client } = await freshDb(t);
+  let capturedBody = null;
+  let capturedUrl = null;
+  const fakeFetch = async (url, init) => {
+    capturedUrl = url;
+    capturedBody = JSON.parse(init.body);
+    return Response.json({ id: 'checkout-abc', url: 'https://sandbox.polar.sh/c/abc', amount: 88, currency: 'TWD' });
+  };
+
+  const result = await createCheckout(
+    client,
+    CONFIG,
+    { accountEmail: ACCOUNT, ipHash: hashIp('203.0.113.9'), customerIp: '203.0.113.9', appUrl: 'https://preview.test' },
+    fakeFetch,
+  );
+
+  assert.equal(result.ok, true);
+  assert.equal(capturedUrl, 'https://sandbox-api.polar.sh/v1/checkouts/');
+  assert.equal(capturedBody.customer_ip_address, '203.0.113.9');
+  assert.equal(capturedBody.external_customer_id, ACCOUNT);
+  assert.equal(capturedBody.metadata.account_email, ACCOUNT);
+  assert.deepEqual(capturedBody.products, ['prod_test_123']);
+
+  const orders = await db.query('SELECT * FROM digixmas.polar_orders');
+  assert.equal(orders.rows.length, 0, 'order 只能由 webhook 建立');
+  const checkouts = await db.query('SELECT * FROM digixmas.polar_checkouts');
+  assert.equal(checkouts.rows.length, 1);
+  assert.equal(checkouts.rows[0].currency, 'TWD');
+  assert.equal(checkouts.rows[0].amount, 88);
+});
+
+test('Polar 上游失敗時不留下 checkout 紀錄，讓使用者能重試', async t => {
+  const { db, client } = await freshDb(t);
+  const failing = async () => new Response('nope', { status: 500 });
+  const result = await createCheckout(
+    client,
+    CONFIG,
+    { accountEmail: ACCOUNT, ipHash: null, customerIp: null, appUrl: 'https://preview.test' },
+    failing,
+  );
+  assert.equal(result.ok, false);
+  const rows = await db.query('SELECT * FROM digixmas.polar_checkouts');
+  assert.equal(rows.rows.length, 0);
+});
+
+test('網路中斷時回傳可重試，不會拋錯', async t => {
+  const { client } = await freshDb(t);
+  const offline = async () => {
+    throw new Error('ECONNRESET');
+  };
+  const result = await createCheckout(
+    client,
+    CONFIG,
+    { accountEmail: ACCOUNT, ipHash: null, customerIp: null, appUrl: 'https://preview.test' },
+    offline,
+  );
+  assert.deepEqual(result, { ok: false, reason: 'upstream', detail: 'network' });
+});
+
+// ── Webhook 簽章 ────────────────────────────────────────────────────────────
+
+function sign(body, id, timestamp) {
+  const value = createHmac('sha256', Buffer.from(SECRET.slice('whsec_'.length), 'base64'))
+    .update(`${id}.${timestamp}.${body}`)
+    .digest('base64');
+  return { 'webhook-id': id, 'webhook-timestamp': String(timestamp), 'webhook-signature': `v1,${value}` };
+}
+
+test('正確簽章的 webhook 會通過，改一個字就失敗', () => {
+  const body = JSON.stringify({ type: 'order.paid' });
+  const now = new Date('2026-12-07T00:00:00Z');
+  const headers = new Headers(sign(body, 'msg_1', now.getTime() / 1000));
+  assert.deepEqual(verifyPolarSignature(body, headers, SECRET, now), { ok: true });
+  assert.equal(verifyPolarSignature(body + ' ', headers, SECRET, now).ok, false);
+  assert.equal(verifyPolarSignature(JSON.stringify({ type: 'order.refunded' }), headers, SECRET, now).ok, false);
+});
+
+test('超過容許時間的舊請求視為重放', () => {
+  const body = '{}';
+  const old = new Date('2026-12-07T00:00:00Z');
+  const headers = new Headers(sign(body, 'msg_1', old.getTime() / 1000));
+  const later = new Date('2026-12-07T00:10:00Z');
+  assert.deepEqual(verifyPolarSignature(body, headers, SECRET, later), { ok: false, reason: 'stale-timestamp' });
+});
+
+test('缺標頭時回 missing-headers，不會當成通過', () => {
+  const result = verifyPolarSignature('{}', new Headers(), SECRET);
+  assert.deepEqual(result, { ok: false, reason: 'missing-headers' });
+});
+
+test('支援多個 v1 簽章（金鑰輪替期間）', () => {
+  const body = '{}';
+  const now = new Date('2026-12-07T00:00:00Z');
+  const good = sign(body, 'msg_1', now.getTime() / 1000)['webhook-signature'];
+  const headers = new Headers({
+    'webhook-id': 'msg_1',
+    'webhook-timestamp': String(now.getTime() / 1000),
+    'webhook-signature': `v1,AAAA ${good}`,
+  });
+  assert.deepEqual(verifyPolarSignature(body, headers, SECRET, now), { ok: true });
+});
+
+// ── 解鎖 ────────────────────────────────────────────────────────────────────
+
+test('一筆 order 只解鎖一份日曆（下一份還沒被解鎖的）', async t => {
+  const { db, client } = await freshDb(t);
+  await seedCheckout(db);
+  await seedCalendar(db, 'giftcsaaaaaa');
+  await seedCalendar(db, 'giftcsbbbbbb');
+
+  const outcome = await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_1');
+  assert.equal(outcome.outcome, 'unlocked');
+  assert.deepEqual(outcome.giftCodes, ['giftcsaaaaaa'], '只升一份，不是兩份都升');
+
+  assert.equal(await paidUnlockCount(client, ACCOUNT), 1);
+});
+
+test('重送同一個 webhook 事件視為 duplicate，日曆只綁一次', async t => {
+  const { db, client } = await freshDb(t);
+  await seedCheckout(db);
+  await seedCalendar(db, 'giftcscccccc');
+
+  const first = await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_same');
+  assert.equal(first.outcome, 'unlocked');
+
+  // 有了 order 之後帳號不會再有「未綁定」的日曆，但事件本身應該被認出是重送。
+  const second = await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_same');
+  assert.equal(second.outcome, 'duplicate');
+
+  const unlocks = await db.query('SELECT * FROM digixmas.calendar_unlocks');
+  assert.equal(unlocks.rows.length, 1);
+});
+
+test('同一筆 checkout 換了新事件 id 重送，不會產生第二筆 order 或重複解鎖', async t => {
+  const { db, client } = await freshDb(t);
+  await seedCheckout(db);
+  await seedCalendar(db, 'giftcsdddddd');
+
+  await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_1');
+  const again = await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_2');
+
+  assert.equal(again.outcome, 'unlocked');
+  assert.deepEqual(again.giftCodes, [], '第二次沒有可解鎖的新日曆');
+  const orders = await db.query('SELECT * FROM digixmas.polar_orders');
+  assert.equal(orders.rows.length, 1);
+  const unlocks = await db.query('SELECT * FROM digixmas.calendar_unlocks');
+  assert.equal(unlocks.rows.length, 1);
+});
+
+test('金額不符（多收或少收）一律拒收，不解鎖', async t => {
+  const { db, client } = await freshDb(t);
+  await seedCheckout(db);
+  await seedCalendar(db, 'giftcseeeeee');
+
+  const overpaid = await handlePolarEvent(client, CONFIG, paidEvent({ amount: 888 }), 'evt_x');
+  assert.equal(overpaid.outcome, 'rejected');
+  assert.match(overpaid.reason, /unexpected-amount/);
+
+  const underpaid = await handlePolarEvent(client, CONFIG, paidEvent({ amount: 1 }), 'evt_y');
+  assert.equal(underpaid.outcome, 'rejected');
+});
+
+test('美金訂單接受 USD 2.99（299 tick）', async t => {
+  const { db, client } = await freshDb(t);
+  await db.query(
+    "INSERT INTO digixmas.polar_checkouts (id, account_email, product_id, currency, amount) VALUES ('checkout-usd',$1,'prod_test_123','USD',299)",
+    [ACCOUNT],
+  );
+  await seedCalendar(db, 'giftcsffffff');
+  const outcome = await handlePolarEvent(
+    client,
+    CONFIG,
+    paidEvent({ checkout_id: 'checkout-usd', amount: 299, currency: 'USD' }),
+    'evt_usd',
+  );
+  assert.equal(outcome.outcome, 'unlocked');
+  assert.equal(POLAR_PRICES.USD.amount, 299);
+});
+
+test('商品 ID 不符或組織不符一律拒收', async t => {
+  const { db, client } = await freshDb(t);
+  await seedCheckout(db);
+  await seedCalendar(db, 'giftcsgggggg');
+
+  const wrongProduct = await handlePolarEvent(client, CONFIG, paidEvent({ product_id: 'prod_other' }), 'evt_p');
+  assert.equal(wrongProduct.outcome, 'rejected');
+
+  const wrongOrg = await handlePolarEvent(client, CONFIG, paidEvent({ organization: { id: 'org_someone_else' } }), 'evt_o');
+  assert.equal(wrongOrg.outcome, 'rejected');
+
+  assert.equal(await paidUnlockCount(client, ACCOUNT), 0);
+});
+
+test('沒有本地 checkout 紀錄的訂單不會被當成已付款', async t => {
+  const { client } = await freshDb(t);
+  const outcome = await handlePolarEvent(client, CONFIG, paidEvent({ checkout_id: 'checkout-ghost', customer: null, metadata: null }), 'evt_g');
+  assert.equal(outcome.outcome, 'rejected');
+  assert.equal(outcome.reason, 'unknown-account');
+});
+
+test('不支援的事件類型一律 ignored', async t => {
+  const { client } = await freshDb(t);
+  const outcome = await handlePolarEvent(client, CONFIG, { type: 'checkout.created', data: { id: 'x' } }, 'evt_i');
+  assert.equal(outcome.outcome, 'ignored');
+});
+
+// ── 退款 ────────────────────────────────────────────────────────────────────
+
+test('全額退款停用該筆 order 解鎖的日曆，不刪任何列', async t => {
+  const { db, client } = await freshDb(t);
+  await seedCheckout(db);
+  await seedCalendar(db, 'giftcshhhhhh');
+  await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_paid');
+  assert.equal(await paidUnlockCount(client, ACCOUNT), 1);
+
+  const refund = await handlePolarEvent(client, CONFIG, refundedEvent(), 'evt_refund');
+  assert.deepEqual(refund, { outcome: 'recorded', orderId: 'order-0001', status: 'refunded' });
+
+  assert.equal(await paidUnlockCount(client, ACCOUNT), 0);
+  const unlocks = await db.query('SELECT gift_code, enabled, disabled_reason FROM digixmas.calendar_unlocks ORDER BY gift_code');
+  assert.equal(unlocks.rows.length, 1, '列不能刪，只改狀態');
+  assert.equal(unlocks.rows[0].enabled, false);
+  assert.equal(unlocks.rows[0].disabled_reason, 'refunded');
+});
+
+test('部分退款只記錄、不停用、不標成已處理', async t => {
+  const { db, client } = await freshDb(t);
+  await seedCheckout(db);
+  await seedCalendar(db, 'giftcsjjjjjj');
+  await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_paid');
+
+  const partial = await handlePolarEvent(client, CONFIG, refundedEvent({ refunded_amount: 30 }), 'evt_partial');
+  assert.deepEqual(partial, { outcome: 'recorded', orderId: 'order-0001', status: 'partially_refunded' });
+
+  // 沒有停用，額度照算
+  assert.equal(await paidUnlockCount(client, ACCOUNT), 1);
+  const unlock = await db.query('SELECT enabled FROM digixmas.calendar_unlocks WHERE gift_code=$1', ['giftcsjjjjjj']);
+  assert.equal(unlock.rows[0].enabled, true);
+
+  // 狀態記錄下來了，但流程還沒被當成「處理完」
+  const order = await db.query('SELECT status FROM digixmas.polar_orders WHERE id=$1', ['order-0001']);
+  assert.equal(order.rows[0].status, 'partially_refunded');
+  const checkout = await db.query('SELECT status FROM digixmas.polar_checkouts WHERE id=$1', ['checkout-0001']);
+  assert.equal(checkout.rows[0].status, 'partially_refunded');
+});
+
+test('refunded_amount 缺漏時判定為部分退款，不會誤停用', async t => {
+  const { db, client } = await freshDb(t);
+  await seedCheckout(db);
+  await seedCalendar(db, 'giftcskkkkkk');
+  await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_paid');
+
+  const ambiguous = await handlePolarEvent(client, CONFIG, refundedEvent({ refunded_amount: undefined }), 'evt_amb');
+  assert.deepEqual(ambiguous, { outcome: 'recorded', orderId: 'order-0001', status: 'partially_refunded' });
+  assert.equal(await paidUnlockCount(client, ACCOUNT), 1, '判不出種類時不停用');
+});
+
+test('退款後又收到 paid 事件，不會重新解鎖', async t => {
+  const { db, client } = await freshDb(t);
+  await seedCheckout(db);
+  await seedCalendar(db, 'giftcsmmmmmm');
+  await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_1');
+  await handlePolarEvent(client, CONFIG, refundedEvent(), 'evt_2');
+
+  const replay = await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_3');
+  assert.deepEqual(replay, { outcome: 'recorded', orderId: 'order-0001', status: 'already-refunded' });
+  assert.equal(await paidUnlockCount(client, ACCOUNT), 0);
+});
+
+test('免費與親友贈送的日曆（沒有 order）完全不受退款影響', async t => {
+  const { db, client } = await freshDb(t);
+  await seedCheckout(db);
+  await seedCalendar(db, 'giftcsnnnnnn');
+  await seedCalendar(db, 'giftcspppppp'); // 免費額度送出，從未被解鎖
+
+  await handlePolarEvent(client, CONFIG, paidEvent(), 'evt_1');
+  await handlePolarEvent(client, CONFIG, refundedEvent(), 'evt_2');
+
+  const rows = await db.query('SELECT gift_code, enabled FROM digixmas.calendar_unlocks ORDER BY gift_code');
+  // 只有一份被綁到付費 order（最早送出的那份），退款只停用它。
+  assert.equal(rows.rows.length, 1);
+  assert.equal(rows.rows[0].gift_code, 'giftcsnnnnnn');
+  assert.equal(rows.rows[0].enabled, false);
+});

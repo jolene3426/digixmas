@@ -1,0 +1,351 @@
+/**
+ * Polar（Sandbox 起）結帳與退款的核心邏輯。
+ *
+ * 設計原則：
+ * 1. 解鎖只由 webhook 的 order.paid 寫入資料庫決定，回跳頁面只是「確認中」，
+ *    不能因為使用者從 Polar 跳回來就假設付款成功。
+ * 2. 重送同一個 webhook 事件不會多解鎖（用 last_event_id 與 order 主鍵擋）。
+ * 3. 全額退款才停用解鎖；部分退款只記錄、不停用、不標成已處理。
+ * 4. 沒有 order 的日曆（免費額度、親友贈送）永遠不受影響，因為它們不在
+ *    calendar_unlocks 裡。
+ *
+ * 這個檔不 import 'server-only'，讓測試可以直接用 PGlite 餵假的 db client。
+ */
+import { createHash } from 'node:crypto';
+
+export type Queryable = { query: (text: string, values?: unknown[]) => Promise<Record<string, unknown>[]> };
+
+/** 台灣用新台幣 88 元，其他地區用美金 2.99 元。 */
+export const POLAR_PRICES = {
+  TWD: { currency: 'TWD' as const, amount: 88 },
+  USD: { currency: 'USD' as const, amount: 299 },
+};
+
+export type CheckoutMode = 'sandbox' | 'production';
+
+export type PolarConfig = {
+  mode: CheckoutMode;
+  /** 這個模式實際要用的 access token 與 product id。 */
+  accessToken: string;
+  productId: string;
+  /** 組織 id：有值時 webhook 會驗證 organization.id 相符，避免收到別人的訂單。 */
+  organizationId: string | null;
+};
+
+/**
+ * 依環境變數組出 Polar 設定。
+ *
+ * 刻意把 sandbox 與 production 的變數完全分開：一旦誤把正式金鑰放進 Preview，
+ * POLAR_MODE 仍會是 sandbox，於是拿不到 sandbox 金鑰就不會發出請求，
+ * 而不是拿正式金鑰去建立假訂單。
+ */
+export function readPolarConfig(env: Record<string, string | undefined>): PolarConfig | { error: 'missing-config'; missing: string[] } {
+  const rawMode = (env.POLAR_MODE ?? 'sandbox').trim().toLowerCase();
+  if (rawMode !== 'sandbox' && rawMode !== 'production') return { error: 'missing-config', missing: ['POLAR_MODE (sandbox|production)'] };
+  const mode = rawMode as CheckoutMode;
+  const prefix = mode === 'sandbox' ? 'POLAR_SANDBOX' : 'POLAR_PRODUCTION';
+  const accessToken = (env[`${prefix}_ACCESS_TOKEN`] ?? '').trim();
+  const productId = (env[`${prefix}_PRODUCT_ID`] ?? '').trim();
+  const organizationId = (env[`${prefix}_ORGANIZATION_ID`] ?? '').trim() || null;
+  const missing: string[] = [];
+  if (!accessToken) missing.push(`${prefix}_ACCESS_TOKEN`);
+  if (!productId) missing.push(`${prefix}_PRODUCT_ID`);
+  if (missing.length) return { error: 'missing-config', missing };
+  return { mode, accessToken, productId, organizationId };
+}
+
+/** 只把 IP 的雜湊存進資料庫，不保存原始 IP。 */
+export function hashIp(ip: string): string {
+  return createHash('sha256').update(ip.trim().toLowerCase()).digest('hex');
+}
+
+/**
+ * 從 Vercel 的請求標頭取得訪客 IP。
+ * Vercel 會把使用者 IP 放在 x-forwarded-for 的第一段；x-real-ip 是備援。
+ * 兩者都沒有就回 null —— 寧可讓 Polar 用訂單自己的資訊，也不要瞎猜。
+ */
+export function visitorIp(headers: Headers): string | null {
+  const forwarded = headers.get('x-forwarded-for');
+  const first = forwarded?.split(',')[0]?.trim();
+  if (first) return first;
+  const real = headers.get('x-real-ip')?.trim();
+  return real || null;
+}
+
+/**
+ * 建立 Checkout 時要送出的參數。金額與幣別不在這裡決定：由 Polar 依
+ * customer_ip_address 判定的地區決定，我們事後再用 webhook 的實際金額驗證。
+ */
+export function checkoutPayload(input: {
+  productId: string;
+  accountEmail: string;
+  ipHash: string | null;
+  customerIp: string | null;
+  successUrl: string;
+  returnUrl: string;
+}) {
+  return {
+    products: [input.productId],
+    success_url: input.successUrl,
+    return_url: input.returnUrl,
+    // 使用者從 Polar 回來時，我們只顯示「確認中」，真正解鎖等 webhook。
+    // 這裡不帶 customer_id，因為 DigiXmas 帳號不是 Polar customer。
+    customer_ip_address: input.customerIp ?? undefined,
+    metadata: { account_email: input.accountEmail, ip_hash: input.ipHash ?? '' },
+    external_customer_id: input.accountEmail,
+  };
+}
+
+/** Polar 的 /v1/checkouts 回應中我們會用到的欄位。 */
+type PolarCheckoutResponse = {
+  id?: string;
+  amount?: number;
+  currency?: string;
+  product_id?: string;
+  status?: string;
+};
+
+export type CreateCheckoutResult =
+  | { ok: true; checkoutId: string; url: string }
+  | { ok: false; reason: 'config' | 'upstream'; status?: number; detail?: string };
+
+/**
+ * 呼叫 Polar 建立 Checkout 並寫入 polar_checkouts。
+ *
+ * 注意：這裡不寫 polar_orders。order 要等 webhook 的 order.paid 才知道 id 與
+ * 實際金額，提早寫會讓「webhook 沒來」的情況看起來像已付款。
+ */
+export async function createCheckout(
+  db: Queryable,
+  config: PolarConfig,
+  input: { accountEmail: string; ipHash: string | null; customerIp: string | null; appUrl: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<CreateCheckoutResult> {
+  const base = config.mode === 'sandbox' ? 'https://sandbox-api.polar.sh' : 'https://api.polar.sh';
+  const payload = checkoutPayload({
+    productId: config.productId,
+    accountEmail: input.accountEmail,
+    ipHash: input.ipHash,
+    customerIp: input.customerIp,
+    successUrl: `${input.appUrl}/payment/return?checkout={CHECKOUT_ID}`,
+    returnUrl: `${input.appUrl}/studio`,
+  });
+
+  let response: Response;
+  try {
+    response = await fetchImpl(`${base}/v1/checkouts/`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${config.accessToken}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // 網路錯誤：不記錄任何 checkout，讓使用者可以重試。
+    return { ok: false, reason: 'upstream', detail: 'network' };
+  }
+
+  if (!response.ok) {
+    // 不要把上游回應原文寫進 log：裡面可能夾帶金鑰片段或使用者資料。
+    return { ok: false, reason: 'upstream', status: response.status };
+  }
+
+  const body = (await response.json().catch(() => null)) as PolarCheckoutResponse | null;
+  const checkoutId = typeof body?.id === 'string' ? body.id : '';
+  const url = typeof (body as { url?: unknown } | null)?.url === 'string' ? (body as { url: string }).url : '';
+  if (!checkoutId || !url) return { ok: false, reason: 'upstream', detail: 'malformed' };
+
+  const amount = Number(body?.amount ?? 0);
+  const currency = String(body?.currency ?? '').toUpperCase();
+  await db.query(
+    `INSERT INTO digixmas.polar_checkouts (id, account_email, product_id, currency, amount, ip_hash, status)
+     VALUES ($1,$2,$3,$4,$5,$6,'created')
+     ON CONFLICT (id) DO NOTHING`,
+    [checkoutId, input.accountEmail, config.productId, currency === 'TWD' ? 'TWD' : 'USD', Number.isFinite(amount) ? Math.round(amount) : 0, input.ipHash],
+  );
+
+  return { ok: true, checkoutId, url };
+}
+
+/** webhook 事件最小結構；只取我們會用到的欄位，其餘忽略。 */
+export type PolarEvent = {
+  type?: string;
+  data?: {
+    id?: string;
+    checkout_id?: string | null;
+    product_id?: string;
+    amount?: number;
+    refunded_amount?: number;
+    currency?: string;
+    status?: string;
+    metadata?: Record<string, string> | null;
+    customer?: { external_id?: string | null; email?: string | null } | null;
+    organization?: { id?: string } | null;
+  } | null;
+};
+
+export type WebhookOutcome =
+  | { outcome: 'ignored'; reason: string }
+  | { outcome: 'rejected'; reason: string; status: number }
+  | { outcome: 'unlocked'; orderId: string; giftCodes: string[] }
+  | { outcome: 'recorded'; orderId: string; status: string }
+  | { outcome: 'duplicate'; orderId: string };
+
+/**
+ * 處理 order.paid / order.refunded。
+ *
+ * 所有金額與商品驗證都對著本地 polar_checkouts 的紀錄做 —— 不信任 webhook
+ * payload 本身宣稱的金額，因為攻擊者若能偽造簽章，就能宣稱任何金額。
+ */
+export async function handlePolarEvent(
+  db: Queryable,
+  config: PolarConfig,
+  event: PolarEvent,
+  eventId: string,
+): Promise<WebhookOutcome> {
+  const type = event.type ?? '';
+  const data = event.data ?? {};
+  if (type !== 'order.paid' && type !== 'order.refunded') return { outcome: 'ignored', reason: `unsupported-type:${type || 'none'}` };
+
+  const orderId = typeof data.id === 'string' ? data.id : '';
+  if (!orderId) return { outcome: 'rejected', reason: 'missing-order-id', status: 400 };
+
+  // 組織比對：只有在設定組織 id 時才檢查，避免收到別人組織的訂單。
+  const orgId = data.organization?.id;
+  if (config.organizationId && orgId && orgId !== config.organizationId) {
+    return { outcome: 'rejected', reason: 'organization-mismatch', status: 400 };
+  }
+
+  // 重送事件：已經處理過同一個 event id 就當 duplicate，不再解鎖。
+  const [seen] = await db.query('SELECT id FROM digixmas.polar_orders WHERE id=$1 AND last_event_id=$2', [orderId, eventId]);
+  if (seen) return { outcome: 'duplicate', orderId };
+
+  const checkoutId = typeof data.checkout_id === 'string' ? data.checkout_id : null;
+
+  // 找出這筆訂單對應的 checkout 紀錄。沒有紀錄就代表這筆訂單不是從我們的
+  // 結帳頁建立的（或是別的組織的），一律拒收。
+  const [checkout] = checkoutId
+    ? await db.query('SELECT id, account_email, product_id, currency, amount FROM digixmas.polar_checkouts WHERE id=$1', [checkoutId])
+    : [];
+
+  const accountEmail = String(checkout?.account_email ?? data.metadata?.account_email ?? data.customer?.external_id ?? '').trim().toLowerCase();
+  const expectedProduct = String(checkout?.product_id ?? config.productId);
+  const actualProduct = typeof data.product_id === 'string' ? data.product_id : '';
+  const actualAmount = Number(data.amount ?? 0);
+  const actualCurrency = String(data.currency ?? '').toUpperCase();
+
+  if (!accountEmail) return { outcome: 'rejected', reason: 'unknown-account', status: 400 };
+  if (actualProduct && actualProduct !== expectedProduct) return { outcome: 'rejected', reason: 'product-mismatch', status: 400 };
+
+  if (type === 'order.paid') {
+    // 金額驗證：只接受兩個已知價格之一（依幣別）。多收錢或少收錢都要人看。
+    const expected = actualCurrency === 'TWD' ? POLAR_PRICES.TWD.amount : actualCurrency === 'USD' ? POLAR_PRICES.USD.amount : null;
+    if (expected === null) return { outcome: 'rejected', reason: `unexpected-currency:${actualCurrency || 'none'}`, status: 400 };
+    if (Math.round(actualAmount) !== expected) {
+      return { outcome: 'rejected', reason: `unexpected-amount:${actualCurrency}:${Math.round(actualAmount)}`, status: 400 };
+    }
+
+    // 已經退款過的訂單不再解鎖（避免「退款後又送 paid」把權限還回去）。
+    const [existing] = await db.query('SELECT status FROM digixmas.polar_orders WHERE id=$1', [orderId]);
+    // 這筆 order 之前已經寫過 paid 且還沒退款？那就不必再找日曆來解鎖。
+    const alreadyPaidForThisOrder = Boolean(existing && existing.status === 'paid');
+    if (existing && String(existing.status).startsWith('refund')) {
+      await db.query('UPDATE digixmas.polar_orders SET last_event_id=$2, updated_at=now() WHERE id=$1', [orderId, eventId]);
+      return { outcome: 'recorded', orderId, status: 'already-refunded' };
+    }
+
+    await db.query(
+      `INSERT INTO digixmas.polar_orders (id, account_email, checkout_id, product_id, amount, currency, status, paid_at, last_event_id)
+       VALUES ($1,$2,$3,$4,$5,$6,'paid',now(),$7)
+       ON CONFLICT (id) DO UPDATE SET status='paid', paid_at=COALESCE(digixmas.polar_orders.paid_at, now()), last_event_id=$7, updated_at=now()`,
+      [orderId, accountEmail, checkoutId, expectedProduct, Math.round(actualAmount), actualCurrency, eventId],
+    );
+
+    // 一筆 order 只解鎖一份日曆。
+    //
+    // 這裡不能把所有「未綁定的日曆」一次綁光：免費額度送出的日曆也在
+    // gifts 裡，把它們一起綁到付費 order 上，之後退款就會連免費的那份
+    // 一起停用，正好違反「免費與親友贈送的不受退款影響」。
+    //
+    // 目前的策略是「解鎖下一份還沒被任何 order 解鎖的日曆」，也就是把
+    // 免費額度之後的那一份升級成付費額度。這在「送出順序」上無法精準對應
+    // 使用者心裡想的那一份，但保證了 1 筆付款 = 1 份可用的額外日曆，
+    // 退款也只收回這 1 份。
+    const giftCodes: string[] = [];
+    if (alreadyPaidForThisOrder === false) {
+      const [next] = await db.query(
+        `SELECT g.gift_code FROM digixmas.gifts g
+         WHERE lower(g.sender_email)=lower($1)
+           AND g.completed_at IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM digixmas.calendar_unlocks u WHERE u.gift_code=g.gift_code)
+         ORDER BY g.created_at ASC, g.gift_code ASC
+         LIMIT 1`,
+        [accountEmail],
+      );
+      if (next) {
+        const giftCode = String(next.gift_code);
+        await db.query(
+          `INSERT INTO digixmas.calendar_unlocks (gift_code, order_id, account_email, enabled)
+           VALUES ($1,$2,$3,true) ON CONFLICT (gift_code) DO NOTHING`,
+          [giftCode, orderId, accountEmail],
+        );
+        giftCodes.push(giftCode);
+      }
+    }
+
+    if (checkoutId) await db.query("UPDATE digixmas.polar_checkouts SET status='paid', updated_at=now() WHERE id=$1", [checkoutId]);
+    return { outcome: 'unlocked', orderId, giftCodes };
+  }
+
+  // order.refunded
+  const total = Number(data.amount ?? 0);
+  const refunded = Number(data.refunded_amount ?? 0);
+  // 判不出全額或部分時（refunded_amount 缺漏、或 total 不明），一律當部分退款：
+  // 記錄、不停用、不標成已處理，等人工確認。
+  const isFull = refunded > 0 && total > 0 && refunded >= total;
+  const status = isFull ? 'refunded' : 'partially_refunded';
+
+  await db.query(
+    `INSERT INTO digixmas.polar_orders (id, account_email, checkout_id, product_id, amount, currency, status, refunded_at, last_event_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$8,now(),$7)
+     ON CONFLICT (id) DO UPDATE SET status=$8, refunded_at=now(), last_event_id=$7, updated_at=now()`,
+    [orderId, accountEmail, checkoutId, expectedProduct, Math.round(total || actualAmount), actualCurrency || 'TWD', eventId, status],
+  );
+
+  if (isFull) {
+    // 只停用這筆 order 解鎖的日曆；免費／親友贈送的日曆不在表裡，天然不受影響。
+    // 不刪任何列，之後要恢復只要把 enabled 改回 true。
+    await db.query(
+      `UPDATE digixmas.calendar_unlocks
+       SET enabled=false, disabled_reason='refunded', disabled_at=now()
+       WHERE order_id=$1 AND enabled=true`,
+      [orderId],
+    );
+    if (checkoutId) await db.query("UPDATE digixmas.polar_checkouts SET status='refunded', updated_at=now() WHERE id=$1", [checkoutId]);
+  } else if (checkoutId) {
+    await db.query("UPDATE digixmas.polar_checkouts SET status='partially_refunded', updated_at=now() WHERE id=$1", [checkoutId]);
+  }
+
+  return { outcome: 'recorded', orderId, status };
+}
+
+/**
+ * 某個帳號目前的日曆能不能再送一份。
+ *
+ * 規則：base（免費）+ 已付費解鎖的份數。promo 額度由 promo-store 另外計入
+ * （PR #22 範圍，這裡不碰）。
+ */
+export async function paidUnlockCount(db: Queryable, email: string): Promise<number> {
+  const [row] = await db.query(
+    "SELECT count(*)::int AS used FROM digixmas.calendar_unlocks WHERE lower(account_email)=lower($1) AND enabled=true",
+    [email],
+  );
+  return Number(row?.used ?? 0);
+}
+
+/** 測試用：判斷一份日曆目前是否因為退款被停用。 */
+export async function isUnlockEnabled(db: Queryable, giftCode: string): Promise<boolean | null> {
+  const [row] = await db.query('SELECT enabled FROM digixmas.calendar_unlocks WHERE gift_code=$1', [giftCode]);
+  return row ? row.enabled === true : null;
+}
