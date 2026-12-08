@@ -13,6 +13,7 @@ import {
   isUnlockEnabled,
   normalizePolarCurrency,
   paidUnlockCount,
+  preTaxAmount,
   readPolarConfig,
   visitorIp,
 } from '../src/lib/polar-store.ts';
@@ -51,7 +52,13 @@ function paidEvent(overrides = {}) {
       id: 'order-0001',
       checkout_id: 'checkout-0001',
       product_id: 'prod_test_123',
-      amount: 88,
+      // Polar 2026-10 的 order 金額一律是最小單位：小計 NT$88 = 8800，
+      // 不含稅時總額等於小計。舊測試寫 amount: 88 是錯的單位，真實
+      // webhook 送來的是 8800。
+      subtotal_amount: 8800,
+      tax_amount: 0,
+      total_amount: 8800,
+      amount: 8800,
       currency: 'TWD',
       organization: { id: 'org_test_456' },
       customer: { external_id: ACCOUNT },
@@ -67,8 +74,11 @@ function refundedEvent(overrides = {}) {
       id: 'order-0001',
       checkout_id: 'checkout-0001',
       product_id: 'prod_test_123',
-      amount: 88,
-      refunded_amount: 88,
+      subtotal_amount: 8800,
+      tax_amount: 0,
+      total_amount: 8800,
+      amount: 8800,
+      refunded_amount: 8800,
       currency: 'TWD',
       organization: { id: 'org_test_456' },
       customer: { external_id: ACCOUNT },
@@ -79,7 +89,7 @@ function refundedEvent(overrides = {}) {
 
 async function seedCheckout(db, id = 'checkout-0001', email = ACCOUNT) {
   await db.query(
-    "INSERT INTO digixmas.polar_checkouts (id, account_email, product_id, currency, amount, status) VALUES ($1,$2,'prod_test_123','TWD',88,'created')",
+    "INSERT INTO digixmas.polar_checkouts (id, account_email, product_id, currency, amount, status) VALUES ($1,$2,'prod_test_123','TWD',8800,'created')",
     [id, email],
   );
 }
@@ -130,7 +140,7 @@ test('建立 checkout 時帶上訪客 IP 與帳號，且只寫 polar_checkouts�
   const fakeFetch = async (url, init) => {
     capturedUrl = url;
     capturedBody = JSON.parse(init.body);
-    return Response.json({ id: 'checkout-abc', url: 'https://sandbox.polar.sh/c/abc', amount: 88, currency: 'TWD' });
+    return Response.json({ id: 'checkout-abc', url: 'https://sandbox.polar.sh/c/abc', amount: 8800, currency: 'TWD' });
   };
 
   const result = await createCheckout(
@@ -152,7 +162,7 @@ test('建立 checkout 時帶上訪客 IP 與帳號，且只寫 polar_checkouts�
   const checkouts = await db.query('SELECT * FROM digixmas.polar_checkouts');
   assert.equal(checkouts.rows.length, 1);
   assert.equal(checkouts.rows[0].currency, 'TWD');
-  assert.equal(checkouts.rows[0].amount, 88);
+  assert.equal(checkouts.rows[0].amount, 8800);
 });
 
 test('幣別驗證：只收 twd／usd（大小寫不限），其他一律不收', () => {
@@ -171,7 +181,7 @@ test('有指定幣別時結帳 payload 明確帶 currency，Polar 就用那個�
   let capturedBody = null;
   const fakeFetch = async (_url, init) => {
     capturedBody = JSON.parse(init.body);
-    return Response.json({ id: 'checkout-abc', url: 'https://sandbox.polar.sh/c/abc', amount: 88, currency: 'TWD' });
+    return Response.json({ id: 'checkout-abc', url: 'https://sandbox.polar.sh/c/abc', amount: 8800, currency: 'TWD' });
   };
   const result = await createCheckout(
     client,
@@ -238,7 +248,7 @@ test('沒有訪客 IP 時 metadata 不送空字串 ip_hash（Polar 規定字串�
   let capturedBody = null;
   const fakeFetch = async (_url, init) => {
     capturedBody = JSON.parse(init.body);
-    return Response.json({ id: 'checkout-abc', url: 'https://sandbox.polar.sh/c/abc', amount: 88, currency: 'TWD' });
+    return Response.json({ id: 'checkout-abc', url: 'https://sandbox.polar.sh/c/abc', amount: 8800, currency: 'TWD' });
   };
   const result = await createCheckout(
     client,
@@ -259,7 +269,7 @@ test('Polar 建好 checkout 但寫不進資料庫時回 record，不假裝是 Po
       return client.query(text, values);
     },
   };
-  const fakeFetch = async () => Response.json({ id: 'checkout-abc', url: 'https://sandbox.polar.sh/c/abc', amount: 88, currency: 'TWD' });
+  const fakeFetch = async () => Response.json({ id: 'checkout-abc', url: 'https://sandbox.polar.sh/c/abc', amount: 8800, currency: 'TWD' });
   const result = await createCheckout(
     breakingDb,
     CONFIG,
@@ -397,11 +407,11 @@ test('金額不符（多收或少收）一律拒收，不解鎖', async t => {
   await seedCheckout(db);
   await seedCalendar(db, 'giftcseeeeee');
 
-  const overpaid = await handlePolarEvent(client, CONFIG, paidEvent({ amount: 888 }), 'evt_x');
+  const overpaid = await handlePolarEvent(client, CONFIG, paidEvent({ subtotal_amount: 88800, total_amount: 88800, amount: 88800 }), 'evt_x');
   assert.equal(overpaid.outcome, 'rejected');
   assert.match(overpaid.reason, /unexpected-amount/);
 
-  const underpaid = await handlePolarEvent(client, CONFIG, paidEvent({ amount: 1 }), 'evt_y');
+  const underpaid = await handlePolarEvent(client, CONFIG, paidEvent({ subtotal_amount: 8700, total_amount: 8700, amount: 8700 }), 'evt_y');
   assert.equal(underpaid.outcome, 'rejected');
 });
 
@@ -415,11 +425,78 @@ test('美金訂單接受 USD 2.99（299 tick）', async t => {
   const outcome = await handlePolarEvent(
     client,
     CONFIG,
-    paidEvent({ checkout_id: 'checkout-usd', amount: 299, currency: 'USD' }),
+    paidEvent({ checkout_id: 'checkout-usd', subtotal_amount: 299, tax_amount: 0, total_amount: 299, amount: 299, currency: 'USD' }),
     'evt_usd',
   );
   assert.equal(outcome.outcome, 'unlocked');
   assert.equal(POLAR_PRICES.USD.amount, 299);
+  assert.equal(POLAR_PRICES.TWD.amount, 8800, 'TWD 也要是最小單位：NT$88 = 8800');
+});
+
+// ── 含稅 ────────────────────────────────────────────────────────────────────
+// 2026-12-08 真實訂單 4bc21f1e：小計 NT$88、紐約稅 NT$7.81、總額 NT$95.81。
+// 舊程式拿總額 9581 去比 88，直接 400 拒收，6 次重送全滅，額度沒刷新。
+
+test('含稅總額的 order.paid 接受：小計 NT$88、稅 NT$7.81、總額 NT$95.81', async t => {
+  const { db, client } = await freshDb(t);
+  await seedCheckout(db);
+
+  const taxed = {
+    id: 'order-4bc21f1e',
+    subtotal_amount: 8800,
+    tax_amount: 781,
+    total_amount: 9581,
+    amount: 9581,
+  };
+  const outcome = await handlePolarEvent(client, CONFIG, paidEvent(taxed), 'evt_taxed');
+  assert.equal(outcome.outcome, 'unlocked');
+  const orders = await db.query('SELECT amount, currency, status FROM digixmas.polar_orders');
+  assert.equal(orders.rows.length, 1);
+  assert.equal(Number(orders.rows[0].amount), 9581, '記錄的是實際收到的總額（含稅）');
+  assert.equal(String(orders.rows[0].currency).toUpperCase(), 'TWD');
+  assert.equal(orders.rows[0].status, 'paid');
+
+  // Polar 後台重送同一筆 order.paid（修好後認回這筆已付款訂單的做法）：
+  // 新事件 id、不會產生第二筆 order，額度照樣認得到。
+  const resend = await handlePolarEvent(client, CONFIG, paidEvent(taxed), 'evt_taxed_resend');
+  assert.equal(resend.outcome, 'unlocked');
+  const again = await db.query('SELECT count(*)::int AS n FROM digixmas.polar_orders');
+  assert.equal(again.rows[0].n, 1);
+});
+
+test('美金訂單含稅也接受：小計 US$2.99、稅 US$0.26、總額 US$3.25', async t => {
+  const { db, client } = await freshDb(t);
+  await db.query(
+    "INSERT INTO digixmas.polar_checkouts (id, account_email, product_id, currency, amount) VALUES ('checkout-usd-tax',$1,'prod_test_123','USD',299)",
+    [ACCOUNT],
+  );
+  const outcome = await handlePolarEvent(
+    client,
+    CONFIG,
+    paidEvent({ checkout_id: 'checkout-usd-tax', subtotal_amount: 299, tax_amount: 26, total_amount: 325, amount: 325, currency: 'USD' }),
+    'evt_usd_tax',
+  );
+  assert.equal(outcome.outcome, 'unlocked');
+});
+
+test('沒有 subtotal_amount 時用總額減稅金比對', async t => {
+  const { db, client } = await freshDb(t);
+  await seedCheckout(db);
+  const outcome = await handlePolarEvent(
+    client,
+    CONFIG,
+    paidEvent({ subtotal_amount: undefined, tax_amount: 781, total_amount: 9581, amount: 9581 }),
+    'evt_no_subtotal',
+  );
+  assert.equal(outcome.outcome, 'unlocked');
+});
+
+test('preTaxAmount：優先小計，沒有時用總額減稅，都沒有時用總額', () => {
+  assert.equal(preTaxAmount({ subtotal_amount: 8800, tax_amount: 781, total_amount: 9581 }), 8800);
+  assert.equal(preTaxAmount({ total_amount: 9581, tax_amount: 781 }), 8800);
+  assert.equal(preTaxAmount({ total_amount: 8800 }), 8800);
+  assert.equal(preTaxAmount({ amount: 299 }), 299);
+  assert.equal(preTaxAmount({}), null);
 });
 
 test('商品 ID 不符或組織不符一律拒收', async t => {
@@ -478,7 +555,7 @@ test('部分退款只記錄、不停用、不標成已處理', async t => {
   await seedCalendar(db, 'giftcsjjjjjj'); // 付款後才建立、超出免費額度
   await bindUnlockForCalendar(client, ACCOUNT, 'giftcsjjjjjj');
 
-  const partial = await handlePolarEvent(client, CONFIG, refundedEvent({ refunded_amount: 30 }), 'evt_partial');
+  const partial = await handlePolarEvent(client, CONFIG, refundedEvent({ refunded_amount: 3000 }), 'evt_partial');
   assert.deepEqual(partial, { outcome: 'recorded', orderId: 'order-0001', status: 'partially_refunded' });
 
   // 沒有停用，額度照算

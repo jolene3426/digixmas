@@ -15,9 +15,16 @@ import { createHash } from 'node:crypto';
 
 export type Queryable = { query: (text: string, values?: unknown[]) => Promise<Record<string, unknown>[]> };
 
-/** 台灣用新台幣 88 元，其他地區用美金 2.99 元。 */
+/**
+ * 兩個已知價格，單位是 Polar 的最小單位（minor units）：
+ * TWD 8800 = NT$88、USD 299 = US$2.99。
+ *
+ * 注意 TWD 不是「88」：Polar 回傳的金額一律是最小單位，NT$95.81 會是
+ * 9581。之前這裡寫 88，意思是連不含稅的 TWD 訂單都會被拒收（8800 ≠ 88）；
+ * USD 剛好是 299 才沒爆出來。
+ */
 export const POLAR_PRICES = {
-  TWD: { currency: 'TWD' as const, amount: 88 },
+  TWD: { currency: 'TWD' as const, amount: 8800 },
   USD: { currency: 'USD' as const, amount: 299 },
 };
 
@@ -227,6 +234,10 @@ export type PolarEvent = {
     amount?: number;
     /** Polar Raw 格式的 order 實際上用 total_amount，不是 amount。 */
     total_amount?: number;
+    /** 不含稅的小計（最小單位）：NT$88 的訂單就是 8800，稅另外算。 */
+    subtotal_amount?: number;
+    /** Polar 代收的稅（最小單位）：美國各州銷售稅、台灣 5% 營業稅都在這裡。 */
+    tax_amount?: number;
     refunded_amount?: number;
     currency?: string;
     status?: string;
@@ -237,6 +248,33 @@ export type PolarEvent = {
     organization?: { id?: string } | null;
   } | null;
 };
+
+/**
+ * 訂單「不含稅」的金額（最小單位），用來跟目錄價比對。
+ *
+ * Polar 是 Merchant of Record，稅由它代收：美國各州銷售稅、台灣 5%
+ * 營業稅都會加在 total_amount 上面，所以總額永遠不能直接跟 NT$88 /
+ * US$2.99 比——2026-12-08 的真實訂單就是這樣被拒收的（小計 8800、
+ * 稅 781、總額 9581，舊程式拿 9581 去比 88，連單位都是錯的）。
+ *
+ * 優先用 subtotal_amount（Polar 2026-10 的 order 一定有）；沒有時用
+ * total_amount 減 tax_amount；兩者都沒有才退回 total_amount（舊行為，
+ * 只適用於不含稅的訂單）。三個都沒有回 null，呼叫端當作金額不符。
+ */
+export function preTaxAmount(data: {
+  subtotal_amount?: number;
+  total_amount?: number;
+  amount?: number;
+  tax_amount?: number;
+}): number | null {
+  const subtotal = Number(data.subtotal_amount ?? NaN);
+  if (Number.isFinite(subtotal)) return Math.round(subtotal);
+  const total = Number(data.total_amount ?? data.amount ?? NaN);
+  const tax = Number(data.tax_amount ?? NaN);
+  if (Number.isFinite(total) && Number.isFinite(tax)) return Math.round(total - tax);
+  if (Number.isFinite(total)) return Math.round(total);
+  return null;
+}
 
 export type WebhookOutcome =
   | { outcome: 'ignored'; reason: string }
@@ -296,7 +334,9 @@ export async function handlePolarEvent(
   const accountEmail = String(checkout?.account_email ?? data.metadata?.account_email ?? data.customer?.external_id ?? '').trim().toLowerCase();
   const expectedProduct = String(checkout?.product_id ?? config.productId);
   const actualProduct = typeof data.product_id === 'string' ? data.product_id : '';
-  // 金額以 Polar Raw 格式的 total_amount 為準，舊測試用的 amount 當備援。
+  // 實際收到的總額（含稅）以 Polar Raw 格式的 total_amount 為準，舊測試用
+  // 的 amount 當備援。這是「記錄」用的數字，寫進 polar_orders；金額驗證
+  // 另外用 preTaxAmount 比不含稅小計，不要把兩個混在一起。
   const actualAmount = Number(data.total_amount ?? data.amount ?? 0);
   const actualCurrency = String(data.currency ?? '').toUpperCase();
 
@@ -304,11 +344,15 @@ export async function handlePolarEvent(
   if (actualProduct && actualProduct !== expectedProduct) return { outcome: 'rejected', reason: 'product-mismatch', status: 400 };
 
   if (type === 'order.paid') {
-    // 金額驗證：只接受兩個已知價格之一（依幣別）。多收錢或少收錢都要人看。
+    // 金額驗證：比「不含稅的小計」，不是總額。稅是 Polar 代收的，美國
+    // 各州銷售稅、台灣營業稅都會讓總額高於目錄價；只認總額等於 8800 /
+    // 299，等於宣告「所有要繳稅的用戶都付不了錢」。多收或少收（小計
+    // 不是剛好目錄價）還是拒收，留給人看。
+    const preTax = preTaxAmount(data);
     const expected = actualCurrency === 'TWD' ? POLAR_PRICES.TWD.amount : actualCurrency === 'USD' ? POLAR_PRICES.USD.amount : null;
     if (expected === null) return { outcome: 'rejected', reason: `unexpected-currency:${actualCurrency || 'none'}`, status: 400 };
-    if (Math.round(actualAmount) !== expected) {
-      return { outcome: 'rejected', reason: `unexpected-amount:${actualCurrency}:${Math.round(actualAmount)}`, status: 400 };
+    if (preTax === null || preTax !== expected) {
+      return { outcome: 'rejected', reason: `unexpected-amount:${actualCurrency}:${preTax ?? 'none'}`, status: 400 };
     }
 
     // 已經退款過的訂單不再解鎖（避免「退款後又送 paid」把權限還回去）。

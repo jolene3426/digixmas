@@ -69,7 +69,7 @@ function sign(body, id, timestamp) {
 
 async function seedCheckout(db, id = 'checkout-0001', email = ACCOUNT) {
   await db.query(
-    "INSERT INTO digixmas.polar_checkouts (id, account_email, product_id, currency, amount, status) VALUES ($1,$2,'prod_test_123','TWD',88,'created')",
+    "INSERT INTO digixmas.polar_checkouts (id, account_email, product_id, currency, amount, status) VALUES ($1,$2,'prod_test_123','TWD',8800,'created')",
     [id, email],
   );
 }
@@ -88,7 +88,11 @@ function paidEvent(overrides = {}) {
       id: 'order-0001',
       checkout_id: 'checkout-0001',
       product_id: 'prod_test_123',
-      amount: 88,
+      // 金額一律是最小單位：NT$88 = 8800（見 polar-store.test.mjs 的註解）。
+      subtotal_amount: 8800,
+      tax_amount: 0,
+      total_amount: 8800,
+      amount: 8800,
       currency: 'TWD',
       organization: { id: 'org_test_456' },
       customer: { external_id: ACCOUNT },
@@ -230,7 +234,9 @@ test('真實 Polar Raw payload 形狀（total_amount＋customer.organization_id�
       id: 'order-0001',
       checkout_id: 'checkout-0001',
       product_id: 'prod_test_123',
-      total_amount: 88,
+      subtotal_amount: 8800,
+      tax_amount: 0,
+      total_amount: 8800,
       currency: 'twd',
       customer: { external_id: ACCOUNT, organization_id: 'org_test_456' },
       product: { id: 'prod_test_123', organization_id: 'org_test_456' },
@@ -240,10 +246,10 @@ test('真實 Polar Raw payload 形狀（total_amount＋customer.organization_id�
   const outcome = await handlePolarEvent(client, CONFIG, realShape, 'evt_real');
   assert.equal(outcome.outcome, 'unlocked');
   assert.deepEqual(outcome.giftCodes, [], '付款當下不綁日曆');
-  // 金額與幣別確實照真實 payload 解析正確：訂單本身要被記成 TWD 88。
+  // 金額與幣別確實照真實 payload 解析正確：訂單本身要被記成 TWD 8800（含稅總額），小計 8800。
   const orders = await db.query('SELECT amount, currency, status FROM digixmas.polar_orders');
   assert.equal(orders.rows.length, 1);
-  assert.equal(Number(orders.rows[0].amount), 88);
+  assert.equal(Number(orders.rows[0].amount), 8800);
   assert.equal(String(orders.rows[0].currency).toUpperCase(), 'TWD');
   assert.equal(orders.rows[0].status, 'paid');
 });
