@@ -11,8 +11,9 @@ const reply = (body: unknown, status = 200) => Response.json(body, { status });
  * 1. 先拿「原始字串」body，簽章必須對原始位元組算。
  * 2. 驗簽章失敗就 401，且不碰資料庫。
  * 3. 驗過才 JSON.parse，壞掉的 JSON 回 400。
- * 4. 業務處理失敗回 500，讓 Polar 重送；重送會因為 last_event_id 變成 duplicate，
- *    不會重複解鎖。
+ * 4. 業務處理失敗回 500，讓 Polar 重送；重送通常會因為 last_event_id 變成
+ *    duplicate，不會重複解鎖。唯一例外是本地誤判成部分退款的全額退款，
+ *    重送同事件時會重新分類並停用日曆。
  */
 export async function POST(request: Request) {
   const secret = process.env.POLAR_WEBHOOK_SECRET?.trim();

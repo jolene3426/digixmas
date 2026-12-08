@@ -7,7 +7,14 @@ import styles from "./workshop-dashboard.module.css";
 import { QuotaLine, type QuotaInfo } from "./quota-display";
 
 export type DashboardData = {
-  sent: { id: string; status: string; recipientName: string; shareKey: string }[];
+  sent: {
+    id: string;
+    status: string;
+    recipientName: string;
+    shareKey: string;
+    refunded: boolean;
+    deactivated: boolean;
+  }[];
   received: { id: string; recipientName: string; senderName?: string | null; todayUnopened: boolean }[];
 };
 
@@ -168,20 +175,31 @@ export default function WorkshopDashboard({
                 </>;
               })()}
             </li>
-            {sent?.map(item => (
-              <li key={item.id}>
-                <button type="button" className={styles.madeCard} disabled={!item.shareKey}
-                  onClick={() => onShare(item.shareKey)}
-                  aria-label={`${w("查看分享連結", "View share link")}: ${item.recipientName || w("日曆", "Calendar")}`}>
-                  <span className={styles.cardIcon}>
-                    <Image src="/v14/sender-workshop/made-cookie.png" alt="" width={48} height={48} />
-                  </span>
-                  <span className={styles.caption}>{item.recipientName
-                    ? w(`${item.recipientName}的\n聖誕倒數日曆`, `${item.recipientName}’s Christmas\nCountdown`)
-                    : w("聖誕倒數日曆", "Christmas Countdown")}</span>
-                </button>
-              </li>
-            ))}
+            {sent?.map(item => {
+              const refunded = item.refunded || item.deactivated;
+              const refundedLabel = w("已退款，無法打開", "Refunded — locked");
+              return (
+                <li key={item.id}>
+                  <button type="button" className={styles.madeCard} disabled={!item.shareKey || refunded}
+                    data-refunded={refunded ? "true" : undefined}
+                    onClick={() => onShare(item.shareKey)}
+                    aria-label={refunded
+                      ? `${item.recipientName || w("日曆", "Calendar")}: ${refundedLabel}`
+                      : `${w("查看分享連結", "View share link")}: ${item.recipientName || w("日曆", "Calendar")}`}>
+                    <span className={styles.cardIcon}>
+                      <Image src="/v14/sender-workshop/made-cookie.png" alt="" width={48} height={48} />
+                    </span>
+                    <span className={styles.caption}>{refunded
+                      ? item.recipientName
+                        ? `${item.recipientName}\n${refundedLabel}`
+                        : refundedLabel
+                      : item.recipientName
+                        ? w(`${item.recipientName}的\n聖誕倒數日曆`, `${item.recipientName}’s Christmas\nCountdown`)
+                        : w("聖誕倒數日曆", "Christmas Countdown")}</span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </section>
         <section aria-labelledby="workshop-received">

@@ -1,4 +1,5 @@
 import { isDbConfigured, sql } from '@/lib/db';
+import { isBillingEnabled } from '@/lib/billing';
 import { createCheckout, hashIp, normalizePolarCurrency, readPolarConfig, visitorIp } from '@/lib/polar-store';
 import type { PolarCurrency } from '@/lib/polar-store';
 import { POLAR_PRICES } from '@/lib/polar-store';
@@ -13,6 +14,9 @@ const reply = (body: unknown, status = 200) =>
  * 這裡不回傳金鑰或上游錯誤原文：使用者只需要知道「能不能去付款」。
  */
 export async function POST(request: Request) {
+  // 總開關沒開時，這條路由視同不存在。Webhook 不在這裡擋：緊急關閉收費
+  // 後，Polar 的退款事件仍要能進來停用已付費建立的日曆。
+  if (!isBillingEnabled()) return reply({ error: 'not-found' }, 404);
   if (!isDbConfigured()) return reply({ error: 'database-unavailable' }, 503);
 
   // 設定檢查放在登入檢查之前：金鑰沒填時，未登入的使用者也該拿到明確的

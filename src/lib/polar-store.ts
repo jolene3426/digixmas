@@ -4,8 +4,10 @@
  * 設計原則：
  * 1. 解鎖只由 webhook 的 order.paid 寫入資料庫決定，回跳頁面只是「確認中」，
  *    不能因為使用者從 Polar 跳回來就假設付款成功。
- * 2. 重送同一個 webhook 事件不會多解鎖（用 last_event_id 與 order 主鍵擋）。
- * 3. 全額退款才停用解鎖；部分退款只記錄、不停用、不標成已處理。
+ * 2. 重送同一個 webhook 事件不會多解鎖（用 last_event_id 與 order 主鍵擋）；
+ *    唯一例外是本地誤判成部分退款的全額退款事件，重送時要能重新分類。
+ * 3. 全額退款才停用解鎖；部分退款只記錄、不停用。之後重新付款成功，
+ *    先前因退款停用的日曆會改綁新訂單並自動重新打開。
  * 4. 沒有 order 的日曆（免費額度、親友贈送）永遠不受影響，因為它們不在
  *    calendar_unlocks 裡。
  *
@@ -238,7 +240,12 @@ export type PolarEvent = {
     subtotal_amount?: number;
     /** Polar 代收的稅（最小單位）：美國各州銷售稅、台灣 5% 營業稅都在這裡。 */
     tax_amount?: number;
+    /** 不含稅的訂單淨額（最小單位），退款金額備援判定要用同一個稅基。 */
+    net_amount?: number;
+    /** 已退還的不含稅金額（最小單位）；多次部分退款時是累計值。 */
     refunded_amount?: number;
+    /** 已退還的稅金（最小單位）；和 refunded_amount 相加才是含稅退款總額。 */
+    refunded_tax_amount?: number;
     currency?: string;
     status?: string;
     metadata?: Record<string, string> | null;
@@ -274,6 +281,63 @@ export function preTaxAmount(data: {
   if (Number.isFinite(total) && Number.isFinite(tax)) return Math.round(total - tax);
   if (Number.isFinite(total)) return Math.round(total);
   return null;
+}
+
+export type RefundClassification = {
+  status: 'refunded' | 'partially_refunded';
+  isFull: boolean;
+  polarStatus: string | null;
+  netAmount: number | null;
+  totalAmount: number | null;
+  refundedAmount: number | null;
+  refundedTaxAmount: number | null;
+};
+
+function finiteAmount(value: unknown): number | null {
+  const amount = Number(value ?? NaN);
+  return Number.isFinite(amount) ? Math.round(amount) : null;
+}
+
+/**
+ * 判斷 order.refunded 是全額還是部分退款。
+ *
+ * Polar 的 status 是權威來源：refunded = 全額、partially_refunded = 部分。
+ * 只有 status 缺漏或不是這兩個值時，才用金額備援，而且必須同稅基比：
+ * refunded_amount 是未稅金額，要跟 net_amount 比；若要跟含稅 total_amount
+ * 比，必須先加回 refunded_tax_amount。2026-12-08 的真實訂單就是把未稅
+ * 8800 直接跟含稅 9581 比，才把全額退款誤判成部分退款。
+ */
+export function classifyRefund(data: NonNullable<PolarEvent['data']>): RefundClassification {
+  const polarStatus = typeof data.status === 'string' && data.status ? data.status : null;
+  const totalAmount = finiteAmount(data.total_amount ?? data.amount);
+  const taxAmount = finiteAmount(data.tax_amount);
+  const netAmount = finiteAmount(data.net_amount)
+    ?? finiteAmount(data.subtotal_amount)
+    ?? (totalAmount !== null && taxAmount !== null ? totalAmount - taxAmount : null);
+  const refundedAmount = finiteAmount(data.refunded_amount);
+  const refundedTaxAmount = finiteAmount(data.refunded_tax_amount);
+
+  let isFull: boolean;
+  if (polarStatus === 'refunded') {
+    isFull = true;
+  } else if (polarStatus === 'partially_refunded') {
+    isFull = false;
+  } else {
+    isFull = refundedAmount !== null && refundedAmount > 0 && (
+      (netAmount !== null && netAmount > 0 && refundedAmount >= netAmount)
+      || (totalAmount !== null && totalAmount > 0 && refundedAmount + (refundedTaxAmount ?? 0) >= totalAmount)
+    );
+  }
+
+  return {
+    status: isFull ? 'refunded' : 'partially_refunded',
+    isFull,
+    polarStatus,
+    netAmount,
+    totalAmount,
+    refundedAmount,
+    refundedTaxAmount,
+  };
 }
 
 export type WebhookOutcome =
@@ -319,9 +383,22 @@ export async function handlePolarEvent(
     return { outcome: 'rejected', reason: 'organization-mismatch', status: 400 };
   }
 
-  // 重送事件：已經處理過同一個 event id 就當 duplicate，不再解鎖。
-  const [seen] = await db.query('SELECT id FROM digixmas.polar_orders WHERE id=$1 AND last_event_id=$2', [orderId, eventId]);
-  if (seen) return { outcome: 'duplicate', orderId };
+  // 重送事件：已經處理過同一個 event id 就當 duplicate，不再重複解鎖。
+  // 例外：舊版曾把含稅訂單的全額退款誤判成本地 partially_refunded；同一個
+  // 事件重送時若 payload 實際是全額退款，必須重新分類並停用日曆，否則
+  // 既有訂單只能靠手改資料庫修復。重新處理是冪等的：狀態只會往 refunded
+  // 走，停用也只碰仍綁在這筆 order 上的日曆。
+  const [existingOrder] = await db.query(
+    'SELECT status, last_event_id FROM digixmas.polar_orders WHERE id=$1',
+    [orderId],
+  );
+  const refundClassification = type === 'order.refunded' ? classifyRefund(data) : null;
+  if (existingOrder?.last_event_id === eventId) {
+    const canReclassifyRefund = Boolean(
+      refundClassification?.isFull && existingOrder.status === 'partially_refunded',
+    );
+    if (!canReclassifyRefund) return { outcome: 'duplicate', orderId };
+  }
 
   const checkoutId = typeof data.checkout_id === 'string' ? data.checkout_id : null;
 
@@ -355,11 +432,9 @@ export async function handlePolarEvent(
       return { outcome: 'rejected', reason: `unexpected-amount:${actualCurrency}:${preTax ?? 'none'}`, status: 400 };
     }
 
-    // 已經退款過的訂單不再解鎖（避免「退款後又送 paid」把權限還回去）。
-    const [existing] = await db.query('SELECT status FROM digixmas.polar_orders WHERE id=$1', [orderId]);
-    // 這筆 order 之前已經寫過 paid 且還沒退款？那就不必再找日曆來解鎖。
-    const alreadyPaidForThisOrder = Boolean(existing && existing.status === 'paid');
-    if (existing && String(existing.status).startsWith('refund')) {
+    // 已記錄部分或全額退款的同一筆訂單，不因遲到的 paid 事件倒退成 paid；
+    // 重新付款必須是另一筆新訂單，才會重新打開先前停用的日曆。
+    if (existingOrder && (existingOrder.status === 'refunded' || existingOrder.status === 'partially_refunded')) {
       await db.query('UPDATE digixmas.polar_orders SET last_event_id=$2, updated_at=now() WHERE id=$1', [orderId, eventId]);
       return { outcome: 'recorded', orderId, status: 'already-refunded' };
     }
@@ -377,24 +452,26 @@ export async function handlePolarEvent(
     // 付完錢，被升級成付費額度的是他很久以前、甚至別人拿到的舊日曆；等他
     // 真的做完新日曆要打包時，新日曆本身沒有綁訂單，退款就收不回來。
     //
-    // 現在改成：付款只記帳（status=paid），真正的綁定發生在新日曆「打包
-    // 成功」的那一刻、和打包寫在同一筆交易裡（見 paidUnlockBindStatement）：
+    // 現在改成：付款先記帳（status=paid），新日曆的綁定發生在「打包成功」
+    // 的那一刻、和打包寫在同一筆交易裡（見 paidUnlockBindStatement）：
     // 只有「超出免費／親友額度、動用到付費額度」的那幾份會綁上 order_id，
     // 一筆訂單可以綁多份。這樣退款只會收回真的靠付費送出的那幾份，
     // 也不會誤傷免費與親友額度的日曆。
-    const giftCodes: string[] = [];
+    //
+    // 唯一在付款當下處理的是「重新付款」：先前因全額退款停用的付費日曆
+    // 改綁這筆新訂單並重新啟用。改綁很重要——之後若新訂單也全額退款，
+    // 才能再次停用同一批日曆；舊退款事件重送也不會誤關已恢復的日曆。
+    const giftCodes = await reactivateRefundDisabledUnlocks(db, accountEmail, orderId);
 
     if (checkoutId) await db.query("UPDATE digixmas.polar_checkouts SET status='paid', updated_at=now() WHERE id=$1", [checkoutId]);
     return { outcome: 'unlocked', orderId, giftCodes };
   }
 
   // order.refunded
-  const total = Number(data.total_amount ?? data.amount ?? 0);
-  const refunded = Number(data.refunded_amount ?? 0);
-  // 判不出全額或部分時（refunded_amount 缺漏、或 total 不明），一律當部分退款：
-  // 記錄、不停用、不標成已處理，等人工確認。
-  const isFull = refunded > 0 && total > 0 && refunded >= total;
-  const status = isFull ? 'refunded' : 'partially_refunded';
+  const classification = refundClassification ?? classifyRefund(data);
+  // 全額退款是終態：之後遲到的部分退款事件不能把本地狀態倒退回 partial。
+  const status = existingOrder?.status === 'refunded' ? 'refunded' : classification.status;
+  const total = classification.totalAmount ?? actualAmount;
 
   await db.query(
     `INSERT INTO digixmas.polar_orders (id, account_email, checkout_id, product_id, amount, currency, status, refunded_at, last_event_id)
@@ -403,14 +480,25 @@ export async function handlePolarEvent(
     [orderId, accountEmail, checkoutId, expectedProduct, Math.round(total || actualAmount), actualCurrency || 'TWD', eventId, status],
   );
 
-  if (isFull) {
-    // 只停用這筆 order 解鎖的日曆；免費／親友贈送的日曆不在表裡，天然不受影響。
-    // 不刪任何列，之後要恢復只要把 enabled 改回 true。
-    await disableUnlocksForOrder(db, orderId);
+  if (status === 'refunded') {
+    // 只處理這筆 order 解鎖的日曆；免費／親友贈送的日曆不在表裡，天然不受影響。
+    // 若帳號另有一筆仍有效的付款，日曆改綁那筆訂單繼續可用；沒有才停用。
+    await disableOrTransferUnlocksForRefundedOrder(db, orderId, accountEmail);
     if (checkoutId) await db.query("UPDATE digixmas.polar_checkouts SET status='refunded', updated_at=now() WHERE id=$1", [checkoutId]);
   } else if (checkoutId) {
     await db.query("UPDATE digixmas.polar_checkouts SET status='partially_refunded', updated_at=now() WHERE id=$1", [checkoutId]);
   }
+
+  // 診斷紀錄只放訂單與金額分類，不放簽章、secret 或完整 payload。
+  console.info('[polar] order.refunded processed', {
+    orderId,
+    polarStatus: classification.polarStatus,
+    netAmount: classification.netAmount,
+    totalAmount: classification.totalAmount,
+    refundedAmount: classification.refundedAmount,
+    refundedTaxAmount: classification.refundedTaxAmount,
+    localStatus: status,
+  });
 
   return { outcome: 'recorded', orderId, status };
 }
@@ -432,6 +520,61 @@ export async function disableUnlocksForOrder(db: Queryable, orderId: string): Pr
     [orderId],
   );
   return Number(before[0]?.n ?? 0);
+}
+
+/**
+ * 全額退款後處理綁在該訂單上的日曆。
+ *
+ * 若帳號另有一筆仍有效的付款（paid / partially_refunded），使用者其實
+ * 仍有付費資格，日曆改綁最早的有效訂單並保持啟用；沒有其他有效付款
+ * 才停用。免費／親友日曆沒有 calendar_unlocks 列，不會被碰到。
+ */
+export async function disableOrTransferUnlocksForRefundedOrder(
+  db: Queryable,
+  orderId: string,
+  accountEmail: string,
+): Promise<{ disabled: number; transferredTo: string | null }> {
+  const [activeOrder] = await db.query(
+    `SELECT id FROM digixmas.polar_orders
+     WHERE lower(account_email)=lower($1) AND id<>$2 AND status IN ('paid','partially_refunded')
+     ORDER BY paid_at ASC NULLS LAST, created_at ASC, id ASC
+     LIMIT 1`,
+    [accountEmail, orderId],
+  );
+  if (activeOrder?.id) {
+    await db.query(
+      `UPDATE digixmas.calendar_unlocks
+       SET order_id=$2, enabled=true, disabled_reason=NULL, disabled_at=NULL
+       WHERE order_id=$1`,
+      [orderId, activeOrder.id],
+    );
+    return { disabled: 0, transferredTo: String(activeOrder.id) };
+  }
+  return { disabled: await disableUnlocksForOrder(db, orderId), transferredTo: null };
+}
+
+/**
+ * 重新付款成功後，恢復先前因全額退款停用的付費日曆。
+ *
+ * 只碰 disabled_reason='refunded' 的列，並改綁新訂單；免費／親友日曆
+ * 沒有列，不會被誤重開。回傳實際恢復的 gift codes，供 webhook outcome
+ * 與測試確認。
+ */
+export async function reactivateRefundDisabledUnlocks(
+  db: Queryable,
+  accountEmail: string,
+  orderId: string,
+): Promise<string[]> {
+  const rows = await db.query(
+    `UPDATE digixmas.calendar_unlocks
+     SET order_id=$2, enabled=true, disabled_reason=NULL, disabled_at=NULL
+     WHERE lower(account_email)=lower($1)
+       AND enabled=false
+       AND disabled_reason='refunded'
+     RETURNING gift_code`,
+    [accountEmail, orderId],
+  );
+  return rows.map(row => String(row.gift_code)).sort();
 }
 
 /**

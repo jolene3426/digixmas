@@ -31,6 +31,7 @@ const SECRET = 'whsec_' + Buffer.from('test-webhook-secret-bytes').toString('bas
 const ACCOUNT = 'jolene@example.test';
 
 const POLAR_KEYS = [
+  'BILLING_ENABLED',
   'POLAR_MODE',
   'POLAR_SANDBOX_ACCESS_TOKEN',
   'POLAR_SANDBOX_PRODUCT_ID',
@@ -101,11 +102,32 @@ function paidEvent(overrides = {}) {
   };
 }
 
+// ── BILLING_ENABLED 總開關 ────────────────────────────────────────────────
+
+test('BILLING_ENABLED 不是 true 時 checkout 回 404，即使金鑰齊全也不開放', async () => {
+  const snapshot = snapshotEnv();
+  try {
+    for (const value of [undefined, 'false', 'TRUE', '1']) {
+      clearPolarEnv();
+      if (value !== undefined) process.env.BILLING_ENABLED = value;
+      process.env.DATABASE_URL = 'postgresql://user:pass@localhost:5432/test';
+      process.env.POLAR_SANDBOX_ACCESS_TOKEN = 'polar_oat_test_only';
+      process.env.POLAR_SANDBOX_PRODUCT_ID = 'prod_test_123';
+      const response = await checkoutPOST(new Request('http://localhost/api/payment/checkout', { method: 'POST' }));
+      assert.equal(response.status, 404, `BILLING_ENABLED=${String(value)} 應關閉 checkout`);
+      assert.deepEqual(await response.json(), { error: 'not-found' });
+    }
+  } finally {
+    restoreEnv(snapshot);
+  }
+});
+
 // ── 沒金鑰時回 503，不爆掉 ──────────────────────────────────────────────────
 
 test('金鑰全缺時 checkout 回 503 payment-unavailable，不會去碰 auth 或 Polar', async () => {
   const snapshot = snapshotEnv();
   clearPolarEnv();
+  process.env.BILLING_ENABLED = 'true';
   // 讓它走到設定檢查：DB 被視為已設定，但沒有任何 Polar 變數。
   process.env.DATABASE_URL = 'postgresql://user:pass@localhost:5432/test';
   try {
@@ -120,6 +142,7 @@ test('金鑰全缺時 checkout 回 503 payment-unavailable，不會去碰 auth �
 test('結帳送了不認識的幣別時回 400 invalid-currency，不會走到 auth 或 Polar', async () => {
   const snapshot = snapshotEnv();
   clearPolarEnv();
+  process.env.BILLING_ENABLED = 'true';
   process.env.DATABASE_URL = 'postgresql://user:pass@localhost:5432/test';
   process.env.POLAR_SANDBOX_ACCESS_TOKEN = 'polar_oat_test_only';
   process.env.POLAR_SANDBOX_PRODUCT_ID = 'prod_test_123';

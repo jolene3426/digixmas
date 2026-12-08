@@ -7,6 +7,7 @@ import {
   POLAR_PRICES,
   bindUnlockForCalendar,
   checkoutPayload,
+  classifyRefund,
   createCheckout,
   handlePolarEvent,
   hashIp,
@@ -632,4 +633,150 @@ test('已停用的日曆會被 isUnlockDisabled 擋下；沒被綁的日曆照�
   };
   assert.equal(await isEnabled('giftcsqqqqqq'), true, '退款那份視為停用');
   assert.equal(await isEnabled('giftcsrrrrrr'), false, '沒被綁的照常可用');
+});
+
+test('classifyRefund 以 Polar status 為主，缺漏時才用同稅基金額備援', () => {
+  const taxed = {
+    net_amount: 8800,
+    subtotal_amount: 8800,
+    tax_amount: 781,
+    total_amount: 9581,
+    refunded_amount: 8800,
+    refunded_tax_amount: 781,
+  };
+  assert.equal(classifyRefund({ ...taxed, status: 'refunded' }).status, 'refunded');
+  assert.equal(
+    classifyRefund({ ...taxed, status: 'partially_refunded' }).status,
+    'partially_refunded',
+    'status 說部分退款時，金額看起來像全額也不能停用',
+  );
+  assert.equal(classifyRefund(taxed).status, 'refunded', '未稅 refunded 跟 net 比');
+  assert.equal(
+    classifyRefund({ total_amount: 9581, refunded_amount: 8800, refunded_tax_amount: 781 }).status,
+    'refunded',
+    '含稅比較必須加回 refunded tax',
+  );
+  assert.equal(
+    classifyRefund({ net_amount: 8800, total_amount: 9581, refunded_amount: 4400, refunded_tax_amount: 391 }).status,
+    'partially_refunded',
+  );
+  assert.equal(classifyRefund({ net_amount: 8800, total_amount: 9581 }).status, 'partially_refunded');
+});
+
+test('真實含稅全額退款（net 8800、tax 781、total 9581）會停用付費日曆', async t => {
+  const { db, client } = await freshDb(t);
+  await seedCheckout(db);
+  await seedCalendar(db, 'giftcsaaaaaa');
+  await handlePolarEvent(client, CONFIG, paidEvent({
+    status: 'paid', net_amount: 8800, tax_amount: 781, total_amount: 9581, amount: 9581,
+  }), 'evt_taxed_paid');
+  await seedCalendar(db, 'giftcsbbbbbb');
+  await bindUnlockForCalendar(client, ACCOUNT, 'giftcsbbbbbb');
+
+  const refund = await handlePolarEvent(client, CONFIG, refundedEvent({
+    status: 'refunded',
+    net_amount: 8800,
+    tax_amount: 781,
+    total_amount: 9581,
+    amount: 9581,
+    refunded_amount: 8800,
+    refunded_tax_amount: 781,
+  }), 'evt_taxed_refund');
+
+  assert.deepEqual(refund, { outcome: 'recorded', orderId: 'order-0001', status: 'refunded' });
+  assert.equal(await isUnlockEnabled(client, 'giftcsbbbbbb'), false);
+  assert.equal(await paidUnlockCount(client, ACCOUNT), 0);
+});
+
+test('含稅部分退款只記錄不停用，多次部分退款累積到全額才停用', async t => {
+  const { db, client } = await freshDb(t);
+  await seedCheckout(db);
+  await seedCalendar(db, 'giftcsaaaaaa');
+  await handlePolarEvent(client, CONFIG, paidEvent({
+    status: 'paid', net_amount: 8800, tax_amount: 781, total_amount: 9581, amount: 9581,
+  }), 'evt_taxed_paid');
+  await seedCalendar(db, 'giftcsbbbbbb');
+  await bindUnlockForCalendar(client, ACCOUNT, 'giftcsbbbbbb');
+
+  const partial = await handlePolarEvent(client, CONFIG, refundedEvent({
+    status: 'partially_refunded',
+    net_amount: 8800,
+    tax_amount: 781,
+    total_amount: 9581,
+    amount: 9581,
+    refunded_amount: 4400,
+    refunded_tax_amount: 391,
+  }), 'evt_taxed_partial');
+  assert.equal(partial.status, 'partially_refunded');
+  assert.equal(await isUnlockEnabled(client, 'giftcsbbbbbb'), true);
+
+  const cumulativeFull = await handlePolarEvent(client, CONFIG, refundedEvent({
+    status: 'refunded',
+    net_amount: 8800,
+    tax_amount: 781,
+    total_amount: 9581,
+    amount: 9581,
+    refunded_amount: 8800,
+    refunded_tax_amount: 781,
+  }), 'evt_taxed_cumulative_full');
+  assert.equal(cumulativeFull.status, 'refunded');
+  assert.equal(await isUnlockEnabled(client, 'giftcsbbbbbb'), false);
+});
+
+test('status 缺漏的含稅全額退款用同稅基備援判定並停用', async t => {
+  const { db, client } = await freshDb(t);
+  await seedCheckout(db);
+  await seedCalendar(db, 'giftcsaaaaaa');
+  await handlePolarEvent(client, CONFIG, paidEvent({
+    net_amount: 8800, tax_amount: 781, total_amount: 9581, amount: 9581,
+  }), 'evt_paid');
+  await seedCalendar(db, 'giftcsbbbbbb');
+  await bindUnlockForCalendar(client, ACCOUNT, 'giftcsbbbbbb');
+
+  const refund = await handlePolarEvent(client, CONFIG, refundedEvent({
+    status: undefined,
+    net_amount: 8800,
+    tax_amount: 781,
+    total_amount: 9581,
+    amount: 9581,
+    refunded_amount: 8800,
+    refunded_tax_amount: 781,
+  }), 'evt_refund_no_status');
+
+  assert.equal(refund.status, 'refunded');
+  assert.equal(await isUnlockEnabled(client, 'giftcsbbbbbb'), false);
+});
+
+test('本地誤判 partial 的同一全額退款事件重送後可重新分類並停用', async t => {
+  const { db, client } = await freshDb(t);
+  await seedCheckout(db);
+  await seedCalendar(db, 'giftcsaaaaaa');
+  await handlePolarEvent(client, CONFIG, paidEvent({
+    status: 'paid', net_amount: 8800, tax_amount: 781, total_amount: 9581, amount: 9581,
+  }), 'evt_paid');
+  await seedCalendar(db, 'giftcsbbbbbb');
+  await bindUnlockForCalendar(client, ACCOUNT, 'giftcsbbbbbb');
+
+  // 模擬舊版已處理同一事件、但誤判成 partially_refunded 的既有資料狀態。
+  await db.query(
+    "UPDATE digixmas.polar_orders SET status='partially_refunded', last_event_id='evt_existing_refund' WHERE id='order-0001'",
+  );
+  await db.query("UPDATE digixmas.polar_checkouts SET status='partially_refunded' WHERE id='checkout-0001'");
+  assert.equal(await isUnlockEnabled(client, 'giftcsbbbbbb'), true);
+
+  const event = refundedEvent({
+    status: 'refunded',
+    net_amount: 8800,
+    tax_amount: 781,
+    total_amount: 9581,
+    amount: 9581,
+    refunded_amount: 8800,
+    refunded_tax_amount: 781,
+  });
+  const redelivered = await handlePolarEvent(client, CONFIG, event, 'evt_existing_refund');
+  assert.deepEqual(redelivered, { outcome: 'recorded', orderId: 'order-0001', status: 'refunded' });
+  assert.equal(await isUnlockEnabled(client, 'giftcsbbbbbb'), false);
+
+  const duplicate = await handlePolarEvent(client, CONFIG, event, 'evt_existing_refund');
+  assert.deepEqual(duplicate, { outcome: 'duplicate', orderId: 'order-0001' });
 });

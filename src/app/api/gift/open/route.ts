@@ -1,9 +1,10 @@
 import { auth } from "@/auth";
-import { isDbConfigured } from "@/lib/db";
+import { isDbConfigured, sql } from "@/lib/db";
 import { getGift } from "@/lib/gift-store";
 import { openDay, hangDay, isValidTimeZone } from "@/lib/progress";
 import { getSettings } from "@/lib/recipient-settings";
 import { giftNow } from "@/lib/preview-clock";
+import { isUnlockDisabled } from "@/lib/polar-store";
 
 /** 開格與掛樹。開格只記第一次；?from=email 代表從提醒信進來。 */
 export async function POST(request: Request) {
@@ -15,6 +16,7 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const gift = await getGift(body?.giftCode ?? "");
   if (!gift) return Response.json({ error: "找不到這份禮物。" }, { status: 404 });
+  if (await isUnlockDisabled(sql() as unknown as Parameters<typeof isUnlockDisabled>[0], gift.gift_code)) return Response.json({ error: "找不到這份禮物。" }, { status: 404 });
   if (gift.recipient_email !== email) return Response.json({ error: "只有收件人可以記錄開格。" }, { status: 403 });
 
   const day = Number(body.day);

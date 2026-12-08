@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { auth, signOut } from "@/auth";
 import { redirect } from "next/navigation";
 import Studio from "./studio";
+import { isBillingEnabled } from "@/lib/billing";
 import { displayEnvironment } from "@/lib/display-environment";
 import "./studio.css";
 
@@ -21,6 +22,7 @@ async function RequestStudio() {
   if (!user) redirect("/");
   return (
     <Studio environment={displayEnvironment(process.env.VERCEL_ENV)} signedIn
+      billingEnabled={isBillingEnabled()}
       accountEmail={user.email}
       signOutControl={(
         <form action={returnToLanding}>

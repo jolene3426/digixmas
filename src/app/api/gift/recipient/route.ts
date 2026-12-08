@@ -70,6 +70,7 @@ export async function PATCH(request: Request) {
   if (body?.timezone !== undefined && (typeof body.timezone !== "string" || !isValidTimeZone(body.timezone))) return Response.json({ error: "請提供有效的時區。" }, { status: 400 });
   const gift = await getGift(body?.giftCode ?? "");
   if (!gift) return Response.json({ error: "找不到這份禮物。" }, { status: 404 });
+  if (await isUnlockDisabled(sql() as unknown as Parameters<typeof isUnlockDisabled>[0], gift.gift_code)) return Response.json({ error: "找不到這份禮物。" }, { status: 404 });
   if (gift.recipient_email !== session.user.email) return Response.json({ error: "只有收件人可以修改設定。" }, { status: 403 });
   if (body?.confirmationLanguage !== undefined && !['zh', 'en'].includes(body.confirmationLanguage)) return Response.json({ error: 'invalid-language' }, { status: 400 });
   if (body?.language !== undefined && !['zh', 'en'].includes(body.language)) return Response.json({ error: 'invalid-language' }, { status: 400 });

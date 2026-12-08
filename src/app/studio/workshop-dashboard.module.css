@@ -318,6 +318,17 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
 
 .caption small { display: block; }
 
+/* Full-refund deactivated calendars keep the approved made-card geometry;
+   only the unavailable state changes: greyed/dimmed, not clickable, with
+   the refund status in the existing caption area. */
+.workshop button.madeCard[data-refunded="true"] {
+  background: #e8e1d8;
+  color: #7a6a5c;
+  cursor: not-allowed;
+  filter: grayscale(.75);
+  opacity: .58;
+}
+
 .claim {
   margin-top: 25px;
   padding: 12px;
