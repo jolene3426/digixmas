@@ -2,6 +2,7 @@ import 'server-only';
 import { createHmac } from "node:crypto";
 import { isGiftCode } from "./gift-code";
 import { validateFinalize } from "./finalize-validation";
+import { paidUnlockBindStatement } from "./polar-store";
 
 type Row = Record<string, unknown>;
 type Statement = { text: string; values: unknown[] };
@@ -69,7 +70,18 @@ export async function acknowledgeSubmission(db: SubmissionDatabase, owner: strin
   return await readSubmission(db, owner, code) ? "not-terminal" : "not-found";
 }
 
-export type QuotaRule = { baseLimit: number; exempt: boolean };
+export type QuotaRule = {
+  baseLimit: number;
+  exempt: boolean;
+  /**
+   * 這次打包是靠付費資格放行的（付過錢的帳號）。只有這時才在交易裡
+   * 追加付費綁定語句；管理員豁免（exempt 但沒付錢）不綁，否則退款
+   * 會誤關沒付過錢的日曆。nonPaidLimit 是「不靠付款能送幾份」
+   * （免費 1 + 親友 bonus），超過這個數的日曆才綁訂單。
+   */
+  paid?: boolean;
+  nonPaidLimit?: number;
+};
 
 /** One atomic transaction locks and commits the registered calendar and seven gifts. */
 export async function finalizeSubmission(
@@ -134,6 +146,13 @@ async function finalizeCore(
     }]),
     ...media.map(item => ({ text: "SELECT 1 / ((EXISTS (SELECT 1 FROM digixmas.submission_media WHERE media_id=$1 AND gift_code=$2 AND sender_email=$3 AND kind=$4 AND status='ready' AND sha256 IS NOT NULL AND now() < timestamptz '2027-01-31 16:00:00+00'))::int)", values: [item.id, data.idempotencyKey, owner, item.kind] })),
     { text: "INSERT INTO digixmas.gifts (gift_code, sender_email, recipient_name, completed_at, sender_timezone, sender_language) VALUES ($1, $2, $3, now(), $4, $5)", values: [data.idempotencyKey, owner, data.recipientName, data.timezone, data.language] },
+    // 付費綁定和打包成功寫在同一筆交易裡：這條語句只在「這份日曆
+    // 超出免費／親友額度」時才寫入 calendar_unlocks，而且一定在
+    // gifts 的 INSERT 之後（要靠 gifts 列做 FK、靠 completed_at
+    // 判斷付款先後、靠 count(*) 判斷是不是超出額度）。打包失敗時
+    // 整筆交易 rollback，不會留下「日曆沒建好卻綁了訂單」或反過來
+    // 「日曆建好了卻沒綁」的半套狀態。
+    ...(quota.paid ? [paidUnlockBindStatement(owner, data.idempotencyKey, quota.nonPaidLimit ?? 1)] : []),
     ...data.gifts.flatMap(gift => [
       { text: "INSERT INTO digixmas.gift_days (gift_code, day, type, style) VALUES ($1,$2,$3,$4)", values: [data.idempotencyKey, gift.id, gift.content.kind, gift.content.theme || null] },
       { text: "INSERT INTO digixmas.gift_content (gift_code, day, text, media_url, details) VALUES ($1,$2,$3,$4,$5::jsonb)", values: [data.idempotencyKey, gift.id, gift.content.note || null, gift.content.kind === "photo" ? `media:${gift.content.image}` : gift.content.kind === "bear" ? `media:${gift.content.audio}` : null, JSON.stringify({ signature: gift.content.signature, caption: gift.content.caption, frame: gift.content.frame, dough: gift.content.dough, theme: gift.content.theme, paper: gift.content.paper })] },

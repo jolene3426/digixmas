@@ -10,7 +10,7 @@ import WorkshopDashboard, { type DashboardData } from "./workshop-dashboard";
 import ArrangeGifts from "./arrange-gifts";
 import SenderPreview from "./sender-preview";
 import { ShareCalendar, WrapConfirmation } from "./sender-share";
-import { closeAttempt, newAttempt, submitAttempt, SubmissionError, type Attempt, type SubmissionErrorKind } from "./unified-submission";
+import { closeAttempt, newAttempt, startPolarCheckout, submitAttempt, SubmissionError, type Attempt, type SubmissionErrorKind } from "./unified-submission";
 import { GiftEditor, emptyGift, type Gift, type Kind } from "./gifts";
 import { QuotaExceededDialog, useQuota } from "./quota-display";
 import UnlockDialog from "./unlock-dialog";
@@ -21,13 +21,15 @@ type StudioProps = {
   signOutControl?: ReactNode;
   signedIn: boolean;
   environment: DisplayEnvironment;
+  /** Server-decided BILLING_ENABLED switch; false hides every paid entry. */
+  billingEnabled: boolean;
 };
 
 export default function Studio(props: StudioProps) {
   return <Controls workshopIcons><StudioContent {...props} /></Controls>;
 }
 
-function StudioContent({ accountEmail, signOutControl, signedIn, environment }: StudioProps) {
+function StudioContent({ accountEmail, signOutControl, signedIn, environment, billingEnabled }: StudioProps) {
   const { w, lang } = useWords();
   const names: Record<Kind, string> = { letter: w("信件", "Letter"), photo: w("照片", "Photo"), bear: w("泰迪熊", "Teddy Bear"), snow: w("雪花球", "Snow Globe"), ginger: w("薑餅人", "Gingerbread") };
   const [step, setStep] = useState<"dashboard" | "edit" | "order" | "preview" | "share">("dashboard");
@@ -41,6 +43,10 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   const [wrapOpen, setWrapOpen] = useState(false);
   const [wrapped, setWrapped] = useState(false);
   const [wrapError, setWrapError] = useState<"incomplete" | SubmissionErrorKind | null>(null);
+  const [payPending, setPayPending] = useState(false);
+  const [payError, setPayError] = useState("");
+  const [payOpened, setPayOpened] = useState(false);
+  const [unlockFrom, setUnlockFrom] = useState<"dashboard" | "wrap" | null>(null);
   const [quotaOpen, setQuotaOpen] = useState(false);
   const [unlockOpen, setUnlockOpen] = useState(false);
   const [recipient, setRecipient] = useState("");
@@ -86,8 +92,8 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
       const data = await response.json();
       let pending: string | null = null;
       try { pending = sessionStorage.getItem("digixmas-pending-name"); } catch { /* Enter the name after sign-in instead. */ }
-      if (!data.name && pending) {
-        const saved = await fetch("/api/profile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: pending }) });
+      if (pending?.trim()) {
+        const saved = await fetch("/api/profile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: pending.trim() }) });
         if (!saved.ok) throw new Error("無法儲存名字。");
         data.name = (await saved.json()).name;
       }
@@ -125,6 +131,44 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   const addGift = (kind: Kind) => { const i = hintIndex !== null && !gifts[hintIndex] ? hintIndex : gifts.findIndex(g => !g); if (i < 0) { setError(w("七份禮物已填滿；點選圓形可修改。", "All seven gifts are filled. Select one to edit.")); return; } setHintIndex(null); startEdit(i, kind); };
   const swap = (a:number,b:number) => {if(a===b||b<0||b>=7)return;const next=[...gifts];[next[a],next[b]]=[next[b],next[a]];updateGifts(next);};
   const move = (i: number, delta: number) => { const j=i+delta; if(j<0||j>=7)return; const next=[...gifts]; [next[i],next[j]]=[next[j],next[i]]; updateGifts(next); };
+  async function startUnlock() {
+    if (payPending) return;
+    setPayPending(true); setPayError(""); setPayOpened(false);
+    // 幣別跟按鈕上顯示的價格走：中文介面按鈕寫 NT$88 就送 twd，英文介面
+    // 寫 US$2.99 就送 usd。沒這一步，Polar 會依訪客 IP 定價，北京 IP 的
+    // 中文使用者會在結帳頁看到 US$2.99，跟按鈕對不上，也永遠測不到 NT$88。
+    const result = await startPolarCheckout(lang === "zh" ? "twd" : "usd");
+    // 結帳頁開在新分頁：做好的七份禮物只存在這個分頁的狀態裡，整頁跳走
+    // 就會不見。付完回來再按一次確認打包即可，不用重做。
+    if (result.ok) { window.open(result.url, "_blank", "noopener"); setPayOpened(true); setPayPending(false); return; }
+    setPayError(result.reason === "unavailable"
+      ? w("目前無法付款，請稍後再試。", "Payments are unavailable right now. Please try again later.")
+      : result.reason === "login"
+        ? w("登入已過期。請使用原帳號重新登入，再回來解鎖。", "Your session has expired. Sign in with the same account and come back to unlock.")
+        : w("目前無法開始付款，請稍後再試。", "We couldn’t start the payment. Please try again later."));
+    setPayPending(false);
+  }
+  /**
+   * 付完從結帳分頁回來後，重新讀一次額度：webhook 可能還在路上，沒看到
+   * 付款就只是讓對話框顯示「再等一下重試」，不會把人卡住。回傳 true 時
+   * 帳號已經能做日曆了：從工作台來的就直接進編輯器，從包裝流程來的就
+   * 回到預覽頁、再按一次確認打包即可（那份禮物還在手上）。
+   */
+  async function checkPaidAndContinue(): Promise<boolean> {
+    refreshQuota();
+    let canMake = false;
+    try {
+      const response = await fetch("/api/account/quota", { cache: "no-store" });
+      if (response.ok) {
+        const data = await response.json();
+        canMake = Boolean(data?.exempt) || data?.limit === null || data?.remaining === null || Number(data?.remaining) > 0;
+      }
+    } catch { /* A failed re-read is a retry, not a verdict. */ }
+    if (!canMake) return false;
+    setUnlockOpen(false); setPayOpened(false);
+    if (unlockFrom === "dashboard") openEditor();
+    return true;
+  }
   async function sendGifts() {
     if (sendLock.current) return;
     if (!attempt.current) {
@@ -202,7 +246,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
         canCreate={!signedIn || Boolean(profileName)}
         accountEmail={accountEmail}
         quota={quota}
-        onUnlock={() => setUnlockOpen(true)}
+        onUnlock={() => { setUnlockFrom("dashboard"); setUnlockOpen(true); }}
         signOutControl={signOutControl}
         profileSetup={<>
           {signedIn && profileLoaded && !profileName && <div>
@@ -235,7 +279,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
       recipient={recipient} onRecipient={setRecipient} error={error}
       pending={sending && !wrapOpen} retry={attemptActive && !wrapOpen && !sending}
       onBack={() => setStep("order")}
-      onWrap={() => { setError(""); setWrapError(null); setWrapOpen(true); }}
+      onWrap={() => { setError(""); setWrapError(null); setPayError(""); setWrapOpen(true); }}
       onCloseAttempt={() => void returnToEditing()} onCheckStatus={checkSubmissionStatus}
     />}
     {step === "share" && <ShareCalendar url={url} onBack={() => setStep("dashboard")} />}
@@ -243,6 +287,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
       onCancel={() => { if (!sending) { setWrapOpen(false); setWrapError(null); } }}
       onBack={() => { if (sending) return; setWrapOpen(false); setWrapError(null); void returnToEditing(); }}
       onConfirm={() => void sendGifts()} sending={sending} wrapped={wrapped}
+      onUnlock={billingEnabled && wrapError === "quota" ? () => void startUnlock() : undefined} unlockPending={payPending} unlockError={payError}
       error={wrapError === "incomplete" ? w("請完成七份禮物並填寫收件人名字。", "Complete all seven gifts and enter the recipient’s name.")
         : wrapError === "login" ? w("登入已過期。請使用原帳號重新登入，並到工作台查看送出狀態。", "Your session has expired. Sign in with the same account and check your workshop.")
         : wrapError === "media" ? w("照片或錄音還在處理中，請稍後再試。", "Your photo or recording is still processing. Please try again shortly.")
@@ -252,14 +297,19 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
         : wrapError === "missing-media" ? w("找不到照片或錄音，請結束這次送出後重新選擇。", "We couldn’t find your photo or recording. Close this attempt and select it again.")
         : wrapError === "connection" ? w("連線暫時不穩，送出結果尚未確認。請稍後重試，或到工作台查看狀態。", "The connection is unavailable and the result is not yet confirmed. Please retry or check your workshop.")
         : wrapError === "unconfirmed" ? w("送出結果尚未確認。請稍後重試，或到工作台查看狀態。", "The result is not yet confirmed. Please retry or check your workshop.")
-        : wrapError === "quota" ? "" : wrapError === "other" ? w("暫時無法完成送出。請稍後重試，或到工作台查看狀態。", "We couldn’t complete the request. Please retry or check your workshop.") : ""}
+        : wrapError === "quota" ? billingEnabled
+          ? w("免費額度已用完。付一次即可無限建立日曆；付款會在新分頁開啟，這份禮物不會不見，付完回來再按一次確認打包。", "You’ve used your free calendar. Pay once for unlimited calendars — payment opens in a new tab, so this gift stays here. Come back and confirm the wrap after paying.")
+          : w("免費額度已用完。這份日曆還在你手上；用優惠連結解鎖後，再回來確認打包。", "You’ve used your free calendar. This calendar is still yours — unlock with a promo link, then come back and confirm the wrap.")
+        : wrapError === "other" ? w("暫時無法完成送出。請稍後重試，或到工作台查看狀態。", "We couldn’t complete the request. Please retry or check your workshop.") : ""}
     />}
     {quotaOpen && <QuotaExceededDialog
       onClose={() => { setQuotaOpen(false); setWrapError(null); }}
       onReturnToEditing={() => { setQuotaOpen(false); void returnToEditing(); }}
-      onUnlock={() => { setQuotaOpen(false); setWrapError(null); setUnlockOpen(true); }} />}
-    {unlockOpen && <UnlockDialog onClose={() => setUnlockOpen(false)}
-      onClaimPromo={token => { window.location.assign(`/promo/${encodeURIComponent(token)}`); }} />}
+      onUnlock={() => { setUnlockFrom("wrap"); setQuotaOpen(false); setWrapError(null); setUnlockOpen(true); }} />}
+    {unlockOpen && <UnlockDialog billingEnabled={billingEnabled} onClose={() => { setUnlockOpen(false); setPayOpened(false); refreshQuota(); }}
+      onClaimPromo={token => { window.location.assign(`/promo/${encodeURIComponent(token)}`); }}
+      onPaidUnlock={() => void startUnlock()} paidPending={payPending} paidError={payError}
+      paidOpened={payOpened} onCheckPaid={checkPaidAndContinue} />}
     {trinketOpen && <GiftDialog title={w("選個小東西", "Pick a trinket")} variant="trinket-menu"
       onClose={() => setTrinketOpen(false)}>
       <p className="v15-editor-line">{w("每個都可以互動，\n點開試試看吧！", "Each has a little trick.\nTap to discover it!")}</p>

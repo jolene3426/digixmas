@@ -1,5 +1,5 @@
 import 'server-only';
-import { sql } from "./db";
+import { sql } from "@/lib/db";
 import { isGiftCode, makeGiftCode } from "./gift-code";
 
 export type Gift = {

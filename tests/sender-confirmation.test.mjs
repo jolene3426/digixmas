@@ -5,9 +5,10 @@ import { PGlite } from '@electric-sql/pglite';
 import { dispatchReminder } from '../src/lib/reminder-dispatch.ts';
 import { configuredReminderProvider } from '../src/lib/reminder-provider-config.ts';
 
-test('real reminder provider is disabled outside explicitly configured production', () => {
+test('real reminder provider is disabled in preview without a test-recipient allowlist', () => {
   const fake = { VERCEL_ENV: 'preview', REMINDER_EMAIL_ENABLED: 'true', RESEND_API_KEY: 'fake', RESEND_FROM: 'sender@example.test', RESEND_REPLY_TO: 'reply@example.test', REMINDER_COPY_JSON: '{}', APP_ORIGIN: 'https://example.test', AUTH_SECRET: 'fake' };
   assert.equal(configuredReminderProvider(fake), null);
+  assert.equal(configuredReminderProvider({ ...fake, REMINDER_TEST_RECIPIENTS: ' , ' }), null);
   assert.equal(configuredReminderProvider({ ...fake, VERCEL_ENV: 'production', REMINDER_EMAIL_ENABLED: 'false' }), null);
   assert.equal(configuredReminderProvider({ ...fake, VERCEL_ENV: 'production', RESEND_API_KEY: '' }), null);
   assert.throws(() => configuredReminderProvider({ ...fake, VERCEL_ENV: 'production' }));

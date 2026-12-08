@@ -19,10 +19,13 @@ export function QuotaLine({ quota }: { quota: QuotaInfo }) {
     return <p className={styles.quota} data-quota="unlimited">{w("不限額度", "Unlimited")}</p>;
   }
   const left = Math.max(0, quota.remaining);
-  return <p className={styles.quota} data-quota={left > 0 ? "left" : "empty"}>
-    {w(`已做 ${quota.used} / ${quota.limit} 份`, `Made ${quota.used} of ${quota.limit}`)}
+  const overLimit = quota.used > quota.limit;
+  return <p className={styles.quota} data-quota={!overLimit && left > 0 ? "left" : "empty"}>
+    {overLimit
+      ? w(`已做 ${quota.used} 份`, `Made ${quota.used} ${quota.used === 1 ? "calendar" : "calendars"}`)
+      : w(`已做 ${quota.used} / ${quota.limit} 份`, `Made ${quota.used} of ${quota.limit}`)}
     <span aria-hidden="true"> · </span>
-    {left > 0 ? w(`還能再做 ${left} 份`, `${left} ${left === 1 ? "slot" : "slots"} left`) : w("額度已用完", "No slots left")}
+    {!overLimit && left > 0 ? w(`還能再做 ${left} 份`, `${left} ${left === 1 ? "slot" : "slots"} left`) : w("額度已用完", "No slots left")}
   </p>;
 }
 

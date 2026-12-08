@@ -94,13 +94,11 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
         if (profileResponse.status === 401) { if (active) { setLogin(true); setMessage("請先使用 Google 登入。按下領取禮物後才會永久綁定帳號。"); } return; }
         if (!profileResponse.ok) throw new Error("無法讀取帳號資料，請稍後再試。");
         const profile = await profileResponse.json();
-        if (!profile.name) {
-          const pending = sessionStorage.getItem("digixmas-pending-name");
-          if (pending) {
-            const saved = await fetch("/api/profile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: pending }) });
-            if (!saved.ok) throw new Error("無法儲存名字，請再試一次。");
-            profile.name = (await saved.json()).name;
-          }
+        const pending = sessionStorage.getItem("digixmas-pending-name");
+        if (pending?.trim()) {
+          const saved = await fetch("/api/profile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: pending.trim() }) });
+          if (!saved.ok) throw new Error("無法儲存名字，請再試一次。");
+          profile.name = (await saved.json()).name;
         }
         sessionStorage.removeItem("digixmas-pending-name");
         if (!profile.name) { if (active) { setNeedsName(true); setMessage("請填寫你的名字，繼續開啟禮物。"); } return; }
@@ -146,13 +144,11 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
       if (profileResponse.status === 401) { setClaimCalendarId(null); setAccountEmail(""); setLogin(true); setMessage("請先使用 Google 登入。"); return; }
       if (!profileResponse.ok) throw new Error("無法讀取帳號資料，請稍後再試。");
       const profile = await profileResponse.json();
-      if (!profile.name) {
-        const pending = sessionStorage.getItem("digixmas-pending-name");
-        if (pending) {
-          const saved = await fetch("/api/profile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: pending }) });
-          if (!saved.ok) throw new Error("無法儲存名字，請再試一次。");
-          profile.name = (await saved.json()).name;
-        }
+      const pending = sessionStorage.getItem("digixmas-pending-name");
+      if (pending?.trim()) {
+        const saved = await fetch("/api/profile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: pending.trim() }) });
+        if (!saved.ok) throw new Error("無法儲存名字，請再試一次。");
+        profile.name = (await saved.json()).name;
       }
       sessionStorage.removeItem("digixmas-pending-name");
       if (!profile.name) { setNeedsName(true); setMessage("請先填寫你的名字，再領取禮物。"); return; }

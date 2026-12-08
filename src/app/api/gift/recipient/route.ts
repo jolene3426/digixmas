@@ -12,6 +12,7 @@ import type { SubmissionDatabase } from "@/lib/submission-store";
 import { configuredReminderProvider } from "@/lib/reminder-provider-config";
 import { dispatchReminder } from "@/lib/reminder-dispatch";
 import { giftUrl } from "@/lib/gift-url";
+import { isUnlockDisabled } from "@/lib/polar-store";
 
 /** 收件人進入禮物頁：決定 preview / bound / enter / blocked，並回傳可見內容。 */
 export async function POST(request: Request) {
@@ -25,6 +26,12 @@ export async function POST(request: Request) {
     return Response.json({ error: "account-changed" }, { status: 409 });
   }
   const code = body?.giftCode ?? "";
+  // 全額退款的日曆必須真的打不開。只把 calendar_unlocks.enabled 設成 false
+  // 沒有用 —— 收禮頁是看 gifts 表決定有沒有這份禮物，所以這裡直接擋掉，
+  // 讓收件人與寄件人預覽都拿到同一句「找不到這份禮物」，而不是看到一份
+  // 還打得開、內容完好的日曆。資料本身不刪，之後要恢復只要把 enabled 改回 true。
+  if (await isUnlockDisabled(sql() as unknown as Parameters<typeof isUnlockDisabled>[0], code)) return Response.json({ error: "找不到這份禮物。" }, { status: 404 });
+
   let settings = await getSettings(code);
   const timezone = typeof body?.timezone === "string" ? body.timezone : settings?.timezone ?? "";
   if (!isValidTimeZone(timezone)) return Response.json({ error: "請提供有效的時區。" }, { status: 400 });
@@ -63,6 +70,7 @@ export async function PATCH(request: Request) {
   if (body?.timezone !== undefined && (typeof body.timezone !== "string" || !isValidTimeZone(body.timezone))) return Response.json({ error: "請提供有效的時區。" }, { status: 400 });
   const gift = await getGift(body?.giftCode ?? "");
   if (!gift) return Response.json({ error: "找不到這份禮物。" }, { status: 404 });
+  if (await isUnlockDisabled(sql() as unknown as Parameters<typeof isUnlockDisabled>[0], gift.gift_code)) return Response.json({ error: "找不到這份禮物。" }, { status: 404 });
   if (gift.recipient_email !== session.user.email) return Response.json({ error: "只有收件人可以修改設定。" }, { status: 403 });
   if (body?.confirmationLanguage !== undefined && !['zh', 'en'].includes(body.confirmationLanguage)) return Response.json({ error: 'invalid-language' }, { status: 400 });
   if (body?.language !== undefined && !['zh', 'en'].includes(body.language)) return Response.json({ error: 'invalid-language' }, { status: 400 });

@@ -25,7 +25,12 @@ export async function resolve(specifier, context, nextResolve) {
       }
     }
   }
+  // 相對路徑的目錄 import：`./x` 可能實際是 `./x/index.ts`，Node ESM 不會自動找。
   if (specifier.startsWith(".") && !/\.[a-z]+$/i.test(specifier)) {
+    const dirIndex = ["/index.ts", "/index.tsx"].map(suffix => new URL(specifier + suffix, context.parentURL));
+    for (const candidate of dirIndex) {
+      if (existsSync(fileURLToPath(candidate))) return nextResolve(candidate.href, context);
+    }
     for (const ext of [".ts", ".tsx"]) {
       const candidate = new URL(specifier + ext, context.parentURL);
       if (existsSync(fileURLToPath(candidate))) {

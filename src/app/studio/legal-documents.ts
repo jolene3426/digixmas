@@ -704,7 +704,7 @@ export const legalDocuments = {
         "isListItem": false
       },
       {
-        "text": "本服務目前免費提供。寄件人可在送出前調整格子順序，送出後無法再修改，也看不到收件人的開禮內容和進度。",
+        "text": "本服務提供免費額度，也可能提供一次性付費解鎖；實際可用方案以網站顯示為準。寄件人可在送出前調整格子順序，送出後無法再修改，也看不到收件人的開禮內容和進度。",
         "startIndex": 348,
         "endIndex": 401,
         "tabId": "t.0",
@@ -928,7 +928,7 @@ export const legalDocuments = {
         "isListItem": false
       },
       {
-        "text": "本服務依現況免費提供，不保證完全不中斷、沒有錯誤，或所有手機和瀏覽器（例如 IG、LINE 內建瀏覽器）都能正常顯示。在法律允許的範圍內，我們不對因使用或無法使用本服務所生的任何損害負賠償責任，包括：服務中斷、資料遺失、提醒信未送達或延遲、使用者內容引起的爭議，以及 Google、Vercel、Neon、Resend 等外部服務造成的問題。依法不得排除的責任，不受本條影響。",
+        "text": "本服務依現況提供，不保證完全不中斷、沒有錯誤，或所有手機和瀏覽器（例如 IG、LINE 內建瀏覽器）都能正常顯示。在法律允許的範圍內，我們不對因使用或無法使用本服務所生的任何損害負賠償責任，包括：服務中斷、資料遺失、提醒信未送達或延遲、使用者內容引起的爭議，以及 Google、Vercel、Neon、Resend 等外部服務造成的問題。依法不得排除的責任，不受本條影響。",
         "startIndex": 1554,
         "endIndex": 1742,
         "tabId": "t.0",
@@ -968,9 +968,25 @@ export const legalDocuments = {
         "isListItem": false
       },
       {
-        "text": "14. 聯絡我們",
+        "text": "14. 付費解鎖與退款",
         "startIndex": 1906,
-        "endIndex": 1914,
+        "endIndex": 1917,
+        "tabId": "t.0",
+        "namedStyleType": "HEADING_2",
+        "isListItem": false
+      },
+      {
+        "text": "如果你購買付費解鎖，可在付款後 3 天內寄信到 privacy@digi-xmas.com 申請全額退款。退款完成後，你的帳號會回到免費額度；付款後建立的日曆會被停用、無法再開啟。付款前做好的日曆不受影響。",
+        "startIndex": 1918,
+        "endIndex": 2009,
+        "tabId": "t.0",
+        "namedStyleType": "NORMAL_TEXT",
+        "isListItem": false
+      },
+      {
+        "text": "15. 聯絡我們",
+        "startIndex": 2010,
+        "endIndex": 2018,
         "tabId": "t.0",
         "namedStyleType": "HEADING_2",
         "isListItem": false
@@ -1042,7 +1058,7 @@ export const legalDocuments = {
         "isListItem": false
       },
       {
-        "text": "The service is currently free. The sender can arrange the gifts before sending; after sending, the calendar cannot be edited and the sender cannot see the recipient's opened content or progress.",
+        "text": "The service includes a free allowance and may offer a one-time paid unlock; the options shown on the site apply. The sender can arrange the gifts before sending; after sending, the calendar cannot be edited and the sender cannot see the recipient's opened content or progress.",
         "startIndex": 2827,
         "endIndex": 3028,
         "tabId": "t.0",
@@ -1266,7 +1282,7 @@ export const legalDocuments = {
         "isListItem": false
       },
       {
-        "text": "The service is provided free and \"as is\". We do not guarantee that it will be uninterrupted or error-free, or that it will display correctly on every phone and browser (including in-app browsers such as Instagram and LINE). Because the service is free, to the extent permitted by law we are not liable for any damages arising from using or being unable to use the service, including service interruptions, data loss, reminder emails that are not delivered or are delayed, disputes caused by user content, or problems caused by outside services such as Google, Vercel, Neon and Resend. Nothing in these terms limits liability that cannot be limited by law.",
+        "text": "The service is provided \"as is\". We do not guarantee that it will be uninterrupted or error-free, or that it will display correctly on every phone and browser (including in-app browsers such as Instagram and LINE). To the extent permitted by law, we are not liable for any damages arising from using or being unable to use the service, including service interruptions, data loss, reminder emails that are not delivered or are delayed, disputes caused by user content, or problems caused by outside services such as Google, Vercel, Neon and Resend. Nothing in these terms limits liability that cannot be limited by law.",
         "startIndex": 6500,
         "endIndex": 7155,
         "tabId": "t.0",
@@ -1306,9 +1322,25 @@ export const legalDocuments = {
         "isListItem": false
       },
       {
-        "text": "14. Contact us",
+        "text": "14. Paid unlock and refunds",
         "startIndex": 7718,
-        "endIndex": 7732,
+        "endIndex": 7746,
+        "tabId": "t.0",
+        "namedStyleType": "HEADING_2",
+        "isListItem": false
+      },
+      {
+        "text": "If you buy the paid unlock, you may request a full refund by emailing privacy@digi-xmas.com within 3 days of payment. Once refunded, your account returns to the free allowance, and calendars created after payment will be deactivated and can no longer be opened. Calendars made before payment are not affected.",
+        "startIndex": 7747,
+        "endIndex": 8047,
+        "tabId": "t.0",
+        "namedStyleType": "NORMAL_TEXT",
+        "isListItem": false
+      },
+      {
+        "text": "15. Contact us",
+        "startIndex": 8048,
+        "endIndex": 8062,
         "tabId": "t.0",
         "namedStyleType": "HEADING_2",
         "isListItem": false

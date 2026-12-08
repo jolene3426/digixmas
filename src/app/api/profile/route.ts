@@ -1,6 +1,6 @@
 import { auth } from '@/auth';
 import { isDbConfigured, sql } from '@/lib/db';
-import { createProfile, getProfile } from '@/lib/account-store';
+import { getProfile, saveProfile } from '@/lib/account-store';
 import type { SubmissionDatabase } from '@/lib/submission-store';
 
 const reply = (body: unknown, status = 200) => Response.json(body, {status,headers:{'Cache-Control':'no-store'}});
@@ -17,5 +17,5 @@ export async function POST(request:Request) {
   const body=await request.json().catch(()=>null);
   const name=typeof body?.name==='string' ? body.name.trim() : '';
   if (!name || Array.from(name).length>80) return reply({error:'invalid-name'},400);
-  return reply({name:await createProfile(sql() as unknown as SubmissionDatabase,email,name)});
+  return reply({name:await saveProfile(sql() as unknown as SubmissionDatabase,email,name)});
 }

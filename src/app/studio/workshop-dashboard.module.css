@@ -318,6 +318,17 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
 
 .caption small { display: block; }
 
+/* Full-refund deactivated calendars keep the approved made-card geometry;
+   only the unavailable state changes: greyed/dimmed, not clickable, with
+   the refund status in the existing caption area. */
+.workshop button.madeCard[data-refunded="true"] {
+  background: #e8e1d8;
+  color: #7a6a5c;
+  cursor: not-allowed;
+  filter: grayscale(.75);
+  opacity: .58;
+}
+
 .claim {
   margin-top: 25px;
   padding: 12px;
@@ -422,6 +433,23 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
 }
 .unlockPaid p { margin: 0 0 8px; }
 
+.unlockCentered {
+  text-align: center;
+  white-space: pre-line;
+}
+
+/* Reserve two message lines even while empty, so promo/payment feedback
+   appears in place instead of stretching the dialog when it arrives. */
+.claim .unlockMessage,
+.unlockPaid .unlockMessage {
+  min-height: 2.8em;
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 .paidButton {
   display: flex;
   flex-direction: column;
@@ -439,13 +467,13 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   font-size: 14px;
   font-weight: 600;
   line-height: 1.2;
-  /* This is a placeholder until the Polar PR wires real payment: it must
-     read as unavailable, not as a second working CTA beside 解鎖. */
-  opacity: 0.55;
-  cursor: not-allowed;
+  /* Was a dimmed placeholder until the Polar PR wired real payment; now an
+     available action, so it reads as one. Only the pending state dims. */
+  cursor: pointer;
 }
+.paidButton:disabled { opacity: 0.55; cursor: not-allowed; }
 /* Secondary, non-destructive action inside a dialog (e.g. "Back to editing").
-   Distinct from .paidButton, which is a dimmed not-yet-available placeholder. */
+   Distinct from .paidButton, the paid unlock action. */
 .secondaryButton {
   display: block;
   width: 100%;
@@ -462,15 +490,3 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
 }
 .secondaryButton:hover { background: rgba(0,0,0,0.04); }
 .secondaryButton:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-
-/* A global button rule sets inline-flex/row, which put the price and the
-   "Coming soon" caption side by side and clipped the caption at 393px. */
-.paidButton small {
-  display: block;
-  flex: 0 0 auto;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.1;
-  color: #957e61;
-  white-space: nowrap;
-}
