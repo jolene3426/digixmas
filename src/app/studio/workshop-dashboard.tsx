@@ -1,5 +1,6 @@
 "use client";
 
+import StitchedButton from "./stitched-button";
 import Image from "next/image";
 import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import { useWords } from "./controls";
@@ -146,7 +147,6 @@ export default function WorkshopDashboard({
                 // While the counter is still loading (or unlimited) the card
                 // keeps working, and the server re-checks quota on send anyway.
                 const locked = Boolean(quota && !quota.exempt && quota.remaining !== null && quota.remaining <= 0);
-                const left = quota && !quota.exempt && quota.remaining !== null ? Math.max(0, quota.remaining) : null;
                 // A locked entry must stay clickable so it can open the unlock
                 // dialog; the plus entry only needs the create flag.
                 return <>
@@ -167,9 +167,6 @@ export default function WorkshopDashboard({
                       ? w("免費額度已用完\n點擊解鎖", "Free slots used up\nTap to unlock")
                       : w("做一個新日曆", "Make a new calendar")}</span>
                   </button>
-                  {!locked && left !== null && <p className={styles.quotaNote} data-quota="left">{left === 1
-                        ? w("還能再製作 1 份", "1 more calendar available")
-                        : w(`還能再製作 ${left} 份`, `${left} more calendars available`)}</p>}
                 </>;
               })()}
             </li>
@@ -230,7 +227,7 @@ export default function WorkshopDashboard({
           <div className={styles.claimRow}>
             <input id="invite-link" value={inviteInput} onChange={event => onInviteChange(event.target.value)}
               placeholder={w("貼上連結", "Paste link")} autoCapitalize="none" inputMode="url" />
-            <button type="submit"><Stitch radius={18} />{w("領取", "Claim!")}</button>
+            <StitchedButton standalone type="submit">{w("領取", "Claim!")}</StitchedButton>
           </div>
           {inviteError && <p role="alert">{inviteError}</p>}
         </form>

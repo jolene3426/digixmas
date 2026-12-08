@@ -339,7 +339,7 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   white-space: pre-line;
 }
 
-.claimRow { position: relative; z-index: 5; display: flex; gap: 9px; }
+.claimRow { position: relative; z-index: 5; display: flex; gap: 9px; align-items: center; }
 .claim .claimRow input {
   flex: 1 1 0;
   width: 0;
@@ -352,32 +352,6 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   font-size: 13px;
 }
 
-.claim .claimRow button {
-  position: relative;
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  width: auto;
-  min-width: 44px;
-  height: 44px;
-  min-height: 44px;
-  margin: 0;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 12px;
-  background: #365b73;
-  color: #fff;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.2;
-  text-align: center;
-  white-space: nowrap;
-  box-shadow: 3px 4px 6px rgb(99 57 31 / 25%);
-}
-
-.claimRow button .stitch { inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); }
-.claim .claimRow button:active { transform: translate(1px, 2px); box-shadow: 1px 2px 3px rgb(99 57 31 / 18%); }
 .workshop :is(a, button, input):focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 
 
@@ -403,14 +377,6 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
 .workshop .newCard[data-locked="true"] { background: #efe4d2; }
 .workshop .newCard[data-locked="true"] .caption { inset: 64% 8px 6px; }
 
-.quotaNote {
-  margin: 6px 2px 0;
-  font-size: 11px;
-  line-height: 1.35;
-  color: #795b46;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
 
 /* --- Paid option inside the unlock dialog ------------------------------ */
 /* Inert on purpose: this PR must not charge or fake an unlock. The button is
