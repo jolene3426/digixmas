@@ -8,8 +8,11 @@ export async function getProfile(db: SubmissionDatabase, email: string): Promise
   return typeof row?.name === 'string' ? row.name : null;
 }
 
-export async function createProfile(db: SubmissionDatabase, email: string, name: string): Promise<string> {
-  await db.query('INSERT INTO digixmas.account_profiles (email,name) VALUES ($1,$2) ON CONFLICT (email) DO NOTHING', [email, name]);
+export async function saveProfile(db: SubmissionDatabase, email: string, name: string): Promise<string> {
+  await db.query(
+    'INSERT INTO digixmas.account_profiles (email,name) VALUES ($1,$2) ON CONFLICT (email) DO UPDATE SET name=EXCLUDED.name',
+    [email, name],
+  );
   const profile = await getProfile(db, email);
   if (profile === null) throw new Error('profile not saved');
   return profile;

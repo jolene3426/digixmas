@@ -92,8 +92,8 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
       const data = await response.json();
       let pending: string | null = null;
       try { pending = sessionStorage.getItem("digixmas-pending-name"); } catch { /* Enter the name after sign-in instead. */ }
-      if (!data.name && pending) {
-        const saved = await fetch("/api/profile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: pending }) });
+      if (pending?.trim()) {
+        const saved = await fetch("/api/profile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: pending.trim() }) });
         if (!saved.ok) throw new Error("無法儲存名字。");
         data.name = (await saved.json()).name;
       }

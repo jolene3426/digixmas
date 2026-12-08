@@ -433,6 +433,23 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
 }
 .unlockPaid p { margin: 0 0 8px; }
 
+.unlockCentered {
+  text-align: center;
+  white-space: pre-line;
+}
+
+/* Reserve two message lines even while empty, so promo/payment feedback
+   appears in place instead of stretching the dialog when it arrives. */
+.claim .unlockMessage,
+.unlockPaid .unlockMessage {
+  min-height: 2.8em;
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 .paidButton {
   display: flex;
   flex-direction: column;

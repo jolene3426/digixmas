@@ -24,7 +24,7 @@ test('confirmation is recorded after consent, sent once, and not revived by togg
   assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.reminder_outbox')).rows[0].n,0);
   await Promise.all([saveSettingsWithQuery(client.query,code,{emailConsent:true,timezone:'Asia/Taipei',confirmationLanguage:'en'}),saveSettingsWithQuery(client.query,code,{emailConsent:true,timezone:'Asia/Taipei',confirmationLanguage:'en'})]);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM digixmas.reminder_outbox')).rows[0].n,1);
-  assert.equal(configuredReminderProvider({VERCEL_ENV:'preview',REMINDER_EMAIL_ENABLED:'true'}),null);
+  assert.equal(configuredReminderProvider({VERCEL_ENV:'preview',REMINDER_EMAIL_ENABLED:'true',REMINDER_TEST_RECIPIENTS:''}),null);
   const calls=[],provider=async value=>calls.push(value);
   const now=new Date('2026-12-10T00:00:00Z');
   const results=await Promise.all([dispatchReminder(client,code,'recipient_confirm',0,now,provider),dispatchReminder(client,code,'recipient_confirm',0,now,provider)]);
