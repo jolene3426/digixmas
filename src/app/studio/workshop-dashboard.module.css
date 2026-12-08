@@ -407,7 +407,7 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
 .newCard .lock svg { width: 26px; height: 26px; }
 
 .workshop .newCard[data-locked="true"] { background: #efe4d2; }
-.workshop .newCard[data-locked="true"] .caption { inset: 68% 8px 6px; }
+.workshop .newCard[data-locked="true"] .caption { inset: 64% 8px 6px; }
 
 .quotaNote {
   margin: 6px 2px 0;
@@ -417,7 +417,6 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   text-align: center;
   overflow-wrap: anywhere;
 }
-.quotaNote[data-quota="empty"] { color: #a12f2b; }
 
 /* --- Paid option inside the unlock dialog ------------------------------ */
 /* Inert on purpose: this PR must not charge or fake an unlock. The button is
@@ -425,12 +424,13 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
 .unlockPaid {
   position: relative;
   z-index: 5;
-  margin: 14px 0 0;
+  margin: 25px 0 0;
   padding: 12px;
   border: 1.2px solid var(--ink);
   border-radius: 17px;
   background: var(--ivory);
 }
+.unlockPaid + .claim { margin-top: 14px; }
 .unlockPaid p { margin: 0 0 8px; }
 
 .unlockCentered {

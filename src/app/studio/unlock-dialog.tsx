@@ -10,8 +10,8 @@ import styles from "./workshop-dashboard.module.css";
  * Opened from the locked "make a new calendar" card in the workshop (and from
  * the quota dialog after a send is refused).
  *
- * Two ways in: paste a promo link (the same link the promo PR hands out) or
- * take the paid plan. The paid button opens the Polar checkout in a new tab;
+ * Two ways in: take the paid plan, or paste a promo link (the same link
+ * the promo PR hands out). The paid button opens the Polar checkout in a new tab;
  * after paying, "我已付費" re-reads the allowance and continues into the
  * editor (or back to the calendar being wrapped).
  */
@@ -68,20 +68,10 @@ export default function UnlockDialog({ billingEnabled, onClose, onClaimPromo, on
 
   return <GiftDialog title={w("解鎖更多日曆", "Unlock more calendars")} variant="unlock" onClose={onClose} dismissOutside>
     <p className={`v15-editor-line ${styles.unlockCentered}`}>{billingEnabled
-      ? w("免費額度已用完\n用優惠連結解鎖或選擇付費方案",
-        "You’ve used your free calendars.\nUnlock with a promo link or go paid.")
+      ? w("免費額度已用完\n選擇付費方案或用優惠連結解鎖",
+        "You’ve used your free calendars.\nGo paid or unlock with a promo link.")
       : w("免費額度已用完\n用優惠連結解鎖更多日曆",
         "You’ve used your free calendars.\nUnlock more with a promo link.")}</p>
-    <form className={styles.claim} onSubmit={submit}>
-      <label htmlFor="unlock-link">{w("貼上優惠連結", "Paste a promo link")}</label>
-      <div className={styles.claimRow}>
-        <input id="unlock-link" value={link} onChange={event => { setLink(event.target.value); setError(""); }}
-          placeholder={w("貼上連結", "Paste link")} autoCapitalize="none" inputMode="url" />
-        <button type="submit">{w("解鎖", "Unlock")}</button>
-      </div>
-      <p className={styles.unlockMessage} data-unlock-message="promo"
-        role="alert">{error}</p>
-    </form>
     {billingEnabled && <div className={styles.unlockPaid}>
       <p className="v15-editor-line">{w("付費解鎖：解鎖所有功能並製作無限日曆。", "Paid plan: unlock every feature and make unlimited calendars.")}</p>
       <p className={`v15-editor-line ${styles.unlockCentered}`}>{w("付款後 3 天內可全額退款；\n退款後付款後建立的日曆會被停用。",
@@ -101,6 +91,16 @@ export default function UnlockDialog({ billingEnabled, onClose, onClaimPromo, on
           role="alert">{paidError}</p>
       </>}
     </div>}
+    <form className={styles.claim} onSubmit={submit}>
+      <label htmlFor="unlock-link">{w("貼上優惠連結", "Paste a promo link")}</label>
+      <div className={styles.claimRow}>
+        <input id="unlock-link" value={link} onChange={event => { setLink(event.target.value); setError(""); }}
+          placeholder={w("貼上連結", "Paste link")} autoCapitalize="none" inputMode="url" />
+        <button type="submit">{w("解鎖", "Unlock")}</button>
+      </div>
+      <p className={styles.unlockMessage} data-unlock-message="promo"
+        role="alert">{error}</p>
+    </form>
     <div className="wrap-action"><StitchedButton standalone onClick={onClose}>{w("稍後再說", "Not now")}</StitchedButton></div>
   </GiftDialog>;
 }

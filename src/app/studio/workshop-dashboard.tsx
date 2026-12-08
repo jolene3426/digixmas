@@ -164,12 +164,10 @@ export default function WorkshopDashboard({
                         </span>
                       : <span className={styles.plus} aria-hidden="true">＋</span>}
                     <span className={styles.caption}>{locked
-                      ? w("免費額度已用完", "Free slots used up")
+                      ? w("免費額度已用完\n點擊解鎖", "Free slots used up\nTap to unlock")
                       : w("做一個新日曆", "Make a new calendar")}</span>
                   </button>
-                  {locked
-                    ? <p className={styles.quotaNote} data-quota="empty">{w("免費額度已用完", "Free slots used up")}</p>
-                    : left !== null && <p className={styles.quotaNote} data-quota="left">{left === 1
+                  {!locked && left !== null && <p className={styles.quotaNote} data-quota="left">{left === 1
                         ? w("還能再製作 1 份", "1 more calendar available")
                         : w(`還能再製作 ${left} 份`, `${left} more calendars available`)}</p>}
                 </>;
