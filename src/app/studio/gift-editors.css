@@ -27,6 +27,7 @@
 }
 .studio .v15-dialog h2 { margin: 0 0 12px; font-size: 28px; line-height: 1.15; font-weight: 600; }
 .studio[data-lang=en] .v15-dialog h2 { font-family: var(--font-english-title), "Workshop Manrope", sans-serif; font-weight: 400; }
+.studio[data-lang=zh] .v15-dialog.v15-unlock h2 { font-family: "Workshop Marker", "Workshop Huninn", sans-serif; font-weight: 400; }
 .studio .v15-dialog :is(input:not([type="range"]),textarea) {
   min-height: 44px; border: 1px solid #63391f; border-radius: 10px;
   padding: 10px 12px; background: #fffdf9; color: #63391f; font-size: 16px;
