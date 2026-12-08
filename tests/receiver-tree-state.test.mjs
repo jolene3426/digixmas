@@ -14,3 +14,14 @@ test('tree countdown follows calendar days and snowfall is reserved for complete
  assert.equal(treePositions.length,7);
  assert.equal((314.3359375*ornamentHeight).toFixed(1),'68.3');
 });
+
+test('reveal and individual keepsake share the tree position angle', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = file => readFile(new URL('../src/app/gift/[token]/' + file, import.meta.url), 'utf8');
+  const receiver = await source('receiver.tsx');
+  assert.match(receiver, /<GiftReveal angle=\{revealAngle\}/);
+  assert.match(receiver, /const angle = revealAngle \* Math.PI \/ 180/);
+  assert.match(receiver, /toCanvas\(source,[^\n]+rotate: "none"/);
+  assert.match(receiver, /ctx.translate\(canvas.width \/ 2, canvas.height \/ 2\)/);
+  assert.match(await source('receiver-tree.tsx'), /<GiftReveal angle=\{ornamentRotation\(active\)\}/);
+});
