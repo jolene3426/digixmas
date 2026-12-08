@@ -19,11 +19,11 @@
 .r07-room.night .v15-frame { opacity: .65; }
 .r07-content {
   position: absolute;
-  inset: max(68px, env(safe-area-inset-top, 0px)) 27px max(22px, env(safe-area-inset-bottom, 0px));
+  inset: max(68px, env(safe-area-inset-top, 0px)) 27px max(calc(var(--v15-edge) + 12px), env(safe-area-inset-bottom, 0px));
   z-index: 3; display: grid; grid-template: 94px minmax(0,1fr) 100px / minmax(0,1fr);
   gap: 5px; text-align: center; pointer-events: none;
 }
-.r07-content header { display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+.r07-content header { display: flex; flex-direction: column; justify-content: center; gap: 4px; }
 .studio .r07-content h1 { margin: 0; font: 400 28px/1.15 var(--font-english-title), sans-serif; }
 .r07-room:lang(zh) .r07-content h1 { font-family: "Receiver Marker", sans-serif; }
 .studio .r07-content header p { margin: 0; white-space: pre-line; }
@@ -138,7 +138,7 @@
 .v15-tree-gift [data-frame="2"] { --caption-top: 505; --caption-bottom: 597; }
 .v15-tree-gift [data-frame="3"] { --caption-top: 520; --caption-bottom: 598; }
 .studio .v15-tree-gift [data-frame="1"] .v15-photo-caption {
-  color: #f8f6f1;
+  color: #fff;
   inset-inline: 26%;
 }
 .studio .v15-tree-gift .letter-words { padding-block: 4px; gap: 4px; pointer-events: auto; }
@@ -162,7 +162,7 @@
 .studio .v15-tree-gift .r07-gift-prompt { font-family: "Calendar Manrope", sans-serif; margin: 12px 0 0; height: 1.4em; color: #63391f; font-size: 13px; font-weight: 400; line-height: 1.4; }
 .r06-shell:lang(zh) .v15-tree-gift .r07-gift-prompt { font-family: "Calendar Huninn", sans-serif; }
 .r07-shake { animation: r07-shake .65s ease-in-out; }
-@keyframes r07-shake { 20%,60% { transform: rotate(12deg) } 40%,80% { transform: rotate(-12deg) } }
+@keyframes r07-shake { 25% { transform: rotate(-5deg) } 75% { transform: rotate(5deg) } }
 @media (prefers-reduced-motion: reduce) { .r07-shake { animation: none; } }
 .r07-poke { animation: r07-poke .46s ease-out; }
 @keyframes r07-poke { 35%{transform:scale(1.15,.76)} 65%{transform:scale(.94,1.08)} }

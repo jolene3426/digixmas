@@ -5,7 +5,7 @@ import { useWords } from "./controls";
 import "./gift-editors.css";
 
 export default function GiftDialog({ title, variant, onClose, children, dismissOutside, closeDisabled }: {
-  title: ReactNode; variant: string; onClose: () => void; children: ReactNode; dismissOutside?: boolean; closeDisabled?: boolean;
+  title: ReactNode; variant: string; onClose?: () => void; children: ReactNode; dismissOutside?: boolean; closeDisabled?: boolean;
 }) {
   const { w } = useWords();
   const id = useId();
@@ -40,11 +40,11 @@ export default function GiftDialog({ title, variant, onClose, children, dismissO
     onClick={event => {
       if (closeDisabled || !dismissOutside || event.target !== event.currentTarget) return;
       const rect=event.currentTarget.getBoundingClientRect();
-      if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)onClose();
+      if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)onClose?.();
     }}
-    onCancel={event => { event.preventDefault(); if (!closeDisabled) onClose(); }}>
-    <div className="v15-dialog-top"><button className="v15-close" type="button" disabled={closeDisabled} onClick={onClose}
-      aria-label={w("關閉", "Close")}>×</button></div>
+    onCancel={event => { event.preventDefault(); if (!closeDisabled) onClose?.(); }}>
+    {onClose && <div className="v15-dialog-top"><button className="v15-close" type="button" disabled={closeDisabled} onClick={onClose}
+      aria-label={w("關閉", "Close")}>×</button></div>}
     <h2 id={id}>{title}</h2>
     {children}
   </dialog>;

@@ -33,7 +33,7 @@
 }
 .r05-calendar:lang(zh) h1 { font-family: Calendar Marker, sans-serif; }
 .r05-content p { margin: 0; }
-.r05-subtitle { min-height: 21px; }
+.r05-content p.r05-subtitle { min-height: 21px; margin-top: 4px; }
 .r05-subtitle[data-locked=true] { color: #a12f2b; }
 .r05-subtitle span { animation: r05-feedback-in 150ms ease-out; }
 @keyframes r05-feedback-in { from { opacity: .15; } to { opacity: 1; } }

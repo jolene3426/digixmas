@@ -44,7 +44,7 @@ const copy = {
 } as const;
 
 export default function GiftReveal({ gift, art, onClose, onHang, onShare, onArtworkChange, shareBusy, notice, treeGift }: {
-  gift: Gift; art: RefObject<HTMLDivElement | null>; onClose: () => void; onHang: () => void;
+  gift: Gift; art: RefObject<HTMLDivElement | null>; onClose?: () => void; onHang: () => void;
   onShare: () => void; onArtworkChange: () => void; shareBusy: boolean; notice: string; treeGift?: boolean;
 }) {
   const { lang, w } = useWords();
@@ -58,27 +58,39 @@ export default function GiftReveal({ gift, art, onClose, onHang, onShare, onArtw
   const globe = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     const button = globe.current;
-    if (!treeGift || !snow || !button) return;
+    if (!snow || !button) return;
     button.classList.remove("r07-shake");
     void button.offsetWidth;
     button.classList.add("r07-shake");
-  }, [snow, treeGift]);
+  }, [snow]);
   useEffect(() => {
     const track = audio.current;
     const timer = window.setInterval(() => { if (senderMuted()) track?.pause(); }, 100);
     return () => { window.clearInterval(timer); track?.pause(); };
   }, []);
   useEffect(() => () => clearTimeout(audioHintTimer.current), []);
+  useEffect(() => {
+    if (gift.type !== "snow") return;
+    let lastShake = 0;
+    const shake = (event: DeviceMotionEvent) => {
+      const { x, y, z } = event.acceleration ?? {};
+      if (!x && !y && !z || Math.hypot(x ?? 0, y ?? 0, z ?? 0) < 12 || event.timeStamp - lastShake < 650) return;
+      lastShake = event.timeStamp;
+      onArtworkChange();
+      setSnow(value => value + 1);
+      playEditorEffect("sfx-snowglobe-shake");
+    };
+    window.addEventListener("devicemotion", shake);
+    return () => window.removeEventListener("devicemotion", shake);
+  }, [gift.type, onArtworkChange]);
   const [zh, en, zhSub, enSub] = copy[gift.type];
   function interact(event: React.MouseEvent<HTMLButtonElement>) {
     onArtworkChange();
     if (gift.type === "bear" && audio.current) {
       if (senderMuted()) {
-        if (treeGift) {
-          clearTimeout(audioHintTimer.current);
-          setShowAudioHint(true);
-          audioHintTimer.current = setTimeout(() => setShowAudioHint(false), 2500);
-        }
+        clearTimeout(audioHintTimer.current);
+        setShowAudioHint(true);
+        audioHintTimer.current = setTimeout(() => setShowAudioHint(false), 2500);
         return;
       }
       clearTimeout(audioHintTimer.current);
@@ -88,6 +100,8 @@ export default function GiftReveal({ gift, art, onClose, onHang, onShare, onArtw
       void audio.current.play().catch(() => setLinkNotice(w("無法播放錄音。", "Could not play the recording.")));
     }
     if (gift.type === "snow") {
+      const motion = window.DeviceMotionEvent as typeof DeviceMotionEvent & { requestPermission?: () => Promise<string> };
+      if (motion?.requestPermission) void motion.requestPermission().catch(() => {});
       setSnow(value => value + 1); playEditorEffect("sfx-snowglobe-shake");
     }
     if (gift.type === "ginger" && treeGift) {
@@ -105,7 +119,7 @@ export default function GiftReveal({ gift, art, onClose, onHang, onShare, onArtw
   const kind = gift.type;
   const interactive = kind === "bear" || kind === "ginger" || kind === "snow";
   const prompt = interactive && treeGift ? w(reopenedPrompts[kind][0], reopenedPrompts[kind][1]) : "";
-  const snowflakes = gift.type === "snow" && snow > 0 && <span className="falling-snow" key={snow} aria-hidden="true">{Array.from({ length: 12 }, (_, index) => <span key={index}>❄</span>)}</span>;
+  const snowflakes = gift.type === "snow" && snow > 0 && <span className="falling-snow" key={snow} aria-hidden="true">{Array.from({ length: 12 }, (_, index) => <i key={index} style={{ left: `${24 + (index * 17) % 53}%`, top: `${20 + (index * 11) % 30}%` }} />)}</span>;
   const reopenedArtwork = treeGift && <div className="r07-pop-viewport">
     <div className="r07-pop-art">
       <GiftArt gift={gift} thumbnail={interactive} hideAudio captionInFrame accessibleLetter />
@@ -113,8 +127,8 @@ export default function GiftReveal({ gift, art, onClose, onHang, onShare, onArtw
     </div>
   </div>;
   return <div className="studio r06-shell" data-lang={lang} lang={lang === "zh" ? "zh-Hant" : "en"}>
-    <GiftDialog title={w(zh, en)} variant={treeGift ? "receiver-reveal v15-tree-gift" : "receiver-reveal"} onClose={onClose} dismissOutside={treeGift}>
-        {enSub && !treeGift && <p>{w(zhSub, enSub)}</p>}
+    <GiftDialog title={w(zh, en)} variant={treeGift ? "receiver-reveal v15-tree-gift" : "receiver-reveal"} onClose={onClose} dismissOutside={!!onClose}>
+        {enSub && !treeGift && <p className="r06-subtitle" aria-live={kind === "bear" ? "polite" : undefined}>{kind === "bear" && showAudioHint ? w("記得打開右上角的聲音喔", "Turn on sound in the top right") : w(zhSub, enSub)}</p>}
         {treeGift ? <>
           <div className="r07-pop-stage">
             <div className="r06-art" ref={art} style={reopenedArtworkStyle(gift)} data-gift={gift.type}>
@@ -126,14 +140,14 @@ export default function GiftReveal({ gift, art, onClose, onHang, onShare, onArtw
           {prompt && <p className="r07-gift-prompt" aria-live="polite">
             {kind === "bear" && showAudioHint ? w("記得打開右上角的聲音喔", "Turn on sound in the top right") : prompt}
           </p>}
-        </> : <div className="r06-art" ref={art}>
-          {interactive ? <button className="r06-interactive" type="button" onClick={interact} aria-label={w(zhSub, enSub)} disabled={gift.type === "bear" && !gift.audio}>
+        </> : <div className="r06-art" ref={art} data-gift={gift.type}>
+          {interactive ? <button className="r06-interactive" type="button" ref={gift.type === "snow" ? globe : undefined} onClick={interact} aria-label={w(zhSub, enSub)} disabled={gift.type === "bear" && !gift.audio}>
             {gift.type === "ginger" && step < 4 ?
               /* eslint-disable-next-line @next/next/no-img-element */
               <img src={`/v14/workshop/cookie-${gift.dough === "巧克力豆" ? "chocolate" : "gingerbread"}-0${step}.png`} alt="" />
               : <GiftArt gift={gift} thumbnail hideAudio />}
             {snowflakes}
-          </button> : <GiftArt gift={gift} hideAudio />}
+          </button> : <GiftArt gift={gift} hideAudio captionInFrame />}
         </div>}
         {gift.audio && <audio ref={audio} src={gift.audio} preload={treeGift ? "metadata" : "none"} />}
         {!treeGift && <div className="r06-actions">
