@@ -32,8 +32,8 @@
    one phone screen without scrolling, in both languages. */
 .studio dialog.v15-dialog.v15-unlock { padding: 10px 18px 14px; }
 .studio .v15-dialog.v15-unlock .v15-dialog-top { margin-bottom: 0; }
-.studio .v15-dialog.v15-unlock h2 { margin-bottom: 6px; }
-.studio .v15-dialog.v15-unlock p.v15-editor-line { margin: 2px 0 8px; line-height: 1.35; }
+.studio .v15-dialog.v15-unlock h2 { margin-bottom: 4px; }
+.studio .v15-dialog.v15-unlock p.v15-editor-line { margin: 0 0 8px; line-height: 1.35; text-align: center; }
 .studio .v15-dialog :is(input:not([type="range"]),textarea) {
   min-height: 44px; border: 1px solid #63391f; border-radius: 10px;
   padding: 10px 12px; background: #fffdf9; color: #63391f; font-size: 16px;

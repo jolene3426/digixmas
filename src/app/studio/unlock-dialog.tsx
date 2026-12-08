@@ -66,31 +66,30 @@ export default function UnlockDialog({ billingEnabled, onClose, onClaimPromo, on
     onClaimPromo(token);
   }
 
-  return <GiftDialog title={w("解鎖更多日曆", "Unlock more calendars")} variant="unlock" onClose={onClose} dismissOutside>
-    <p className={`v15-editor-line ${styles.unlockCentered}`}>{billingEnabled
-      ? w("免費額度已用完\n選擇付費方案或用優惠連結解鎖",
-        "You’ve used your free calendars.\nGo paid or unlock with a promo link.")
-      : w("免費額度已用完\n用優惠連結解鎖更多日曆",
-        "You’ve used your free calendars.\nUnlock more with a promo link.")}</p>
+  return <GiftDialog title={w("解鎖更多日曆", "More Christmas surprises?")} variant="unlock" onClose={onClose} dismissOutside>
+    <p className={`v15-editor-line ${styles.unlockCentered}`}>{w("免費額度已用完",
+      "You’ve used up your free calendars")}</p>
     {billingEnabled && <div className={styles.unlockPaid}>
-      <p className="v15-editor-line">{w("付費解鎖：解鎖所有功能並製作無限日曆。*", "Paid plan: unlock every feature and make unlimited calendars.*")}</p>
+      <p className={styles.unlockPaidTitle}>{w("無限日曆", "Unlimited calendars")}</p>
+      <p className={`v15-editor-line ${styles.unlockCentered}`}>{w("一次付款，想做多少聖誕驚喜日曆都可以！", "Make as many calendar surprises as you like with a one-time payment!")}</p>
       {paidOpened ? <>
         <p className="v15-editor-line">{w("已在新分頁開啟結帳。付款完成後，回到這裡點「我已付費」。", "Checkout is open in a new tab. After paying, come back here and tap “I’ve paid”.")}</p>
-        <button type="button" className={styles.paidButton} disabled={checking} onClick={() => void confirmPaid()}>
+        <StitchedButton standalone className={styles.paidButton} disabled={checking} onClick={() => void confirmPaid()}>
           {checking ? w("確認中…", "Checking…") : w("我已付費，繼續製作", "I’ve paid — continue")}
-        </button>
+        </StitchedButton>
         <p className={styles.unlockMessage} data-unlock-message="paid-check"
           role="status">{checkError}</p>
       </> : <>
-        <button type="button" className={styles.paidButton} disabled={paidPending} onClick={onPaidUnlock}>
-          {w("付費解鎖 · NT$88", "Paid unlock · US$2.99")}
-        </button>
+        <StitchedButton standalone className={styles.paidButton} disabled={paidPending} onClick={onPaidUnlock}>
+          {w("NT$88 解鎖", "Unlock for US$2.99")}
+        </StitchedButton>
         <p className={styles.unlockMessage} data-unlock-message="paid-start"
           role="alert">{paidError}</p>
       </>}
     </div>}
+    {billingEnabled && <hr className={styles.unlockDivider} />}
     <form className={styles.claim} onSubmit={submit}>
-      <label htmlFor="unlock-link">{w("貼上優惠連結", "Paste a promo link")}</label>
+      <label htmlFor="unlock-link">{w("有優惠連結嗎？", "Have a promo link?")}</label>
       <div className={styles.claimRow}>
         <input id="unlock-link" value={link} onChange={event => { setLink(event.target.value); setError(""); }}
           placeholder={w("貼上連結", "Paste link")} autoCapitalize="none" inputMode="url" />
@@ -99,8 +98,9 @@ export default function UnlockDialog({ billingEnabled, onClose, onClaimPromo, on
       <p className={styles.unlockMessage} data-unlock-message="promo"
         role="alert">{error}</p>
     </form>
-    <div className={`wrap-action ${styles.unlockLater}`}><StitchedButton standalone onClick={onClose}>{w("稍後再說", "Not now")}</StitchedButton></div>
-    {billingEnabled && <p className={styles.unlockFinePrint}>{w("* 付款後 3 天內可全額退款；退款後付款後建立的日曆會被停用。",
-      "* Full refund within 3 days of payment; if refunded, calendars created after payment will be deactivated.")}</p>}
+    <div className={styles.unlockLater}><button type="button" className={styles.unlockBack} onClick={onClose}>{w("‹ 稍後再說", "‹ Maybe later")}</button></div>
+    {billingEnabled && <p className={styles.unlockFinePrint}>{w("付款後 3 天內可全額退款。",
+      "Full refunds within 3 days of payment.")}<br />{w("退款後，付款後建立的日曆會被停用。",
+      "Calendars made after payment are disabled if refunded.")}</p>}
   </GiftDialog>;
 }
