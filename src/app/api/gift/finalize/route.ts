@@ -10,14 +10,26 @@ export async function POST(request: Request) {
   const email = (await auth())?.user?.email;
   if (!email) return reply({ error: "unauthenticated" }, 401);
   const secret = process.env.AUTH_SECRET?.trim();
+  if (!secret) return reply({ error: "configuration-unavailable" }, 503);
   const configured = process.env.APP_ORIGIN?.trim();
-  let origin: URL;
+  let origin: URL | null = null;
+  // 優先用這次請求實際打到的來源：每個 Preview 部署都有自己的網址，
+  // APP_ORIGIN 是固定寫死的專案別名，用它組的分享連結會缺部署那段，
+  // 成功頁文字框的連結就對不上使用者實際在用的站。本地／測試請求不是
+  // https 時退回 APP_ORIGIN。
   try {
-    if (!secret || !configured) throw new Error("missing configuration");
-    origin = new URL(configured);
-    if (origin.protocol !== "https:" && !(process.env.NODE_ENV !== "production" && origin.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname))) throw new Error("invalid origin");
-    if (origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) throw new Error("invalid origin");
-  } catch { return reply({ error: "configuration-unavailable" }, 503); }
+    const requestOrigin = new URL(request.url);
+    if (requestOrigin.protocol === "https:" && !requestOrigin.username && !requestOrigin.password) origin = requestOrigin;
+  } catch { /* fall through to APP_ORIGIN */ }
+  if (!origin) {
+    try {
+      if (!configured) throw new Error("missing configuration");
+      const parsed = new URL(configured);
+      if (parsed.protocol !== "https:" && !(process.env.NODE_ENV !== "production" && parsed.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname))) throw new Error("invalid origin");
+      if (parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) throw new Error("invalid origin");
+      origin = parsed;
+    } catch { return reply({ error: "configuration-unavailable" }, 503); }
+  }
   const body = await request.json().catch(() => null);
 
   // The allowance check lives inside the finalize transaction, under an

@@ -43,6 +43,8 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   const [wrapError, setWrapError] = useState<"incomplete" | SubmissionErrorKind | null>(null);
   const [payPending, setPayPending] = useState(false);
   const [payError, setPayError] = useState("");
+  const [payOpened, setPayOpened] = useState(false);
+  const [unlockFrom, setUnlockFrom] = useState<"dashboard" | "wrap" | null>(null);
   const [quotaOpen, setQuotaOpen] = useState(false);
   const [unlockOpen, setUnlockOpen] = useState(false);
   const [recipient, setRecipient] = useState("");
@@ -129,17 +131,38 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   const move = (i: number, delta: number) => { const j=i+delta; if(j<0||j>=7)return; const next=[...gifts]; [next[i],next[j]]=[next[j],next[i]]; updateGifts(next); };
   async function startUnlock() {
     if (payPending) return;
-    setPayPending(true); setPayError("");
+    setPayPending(true); setPayError(""); setPayOpened(false);
     const result = await startPolarCheckout();
     // 結帳頁開在新分頁：做好的七份禮物只存在這個分頁的狀態裡，整頁跳走
     // 就會不見。付完回來再按一次確認打包即可，不用重做。
-    if (result.ok) { window.open(result.url, "_blank", "noopener"); setPayPending(false); return; }
+    if (result.ok) { window.open(result.url, "_blank", "noopener"); setPayOpened(true); setPayPending(false); return; }
     setPayError(result.reason === "unavailable"
       ? w("目前無法付款，請稍後再試。", "Payments are unavailable right now. Please try again later.")
       : result.reason === "login"
         ? w("登入已過期。請使用原帳號重新登入，再回來解鎖。", "Your session has expired. Sign in with the same account and come back to unlock.")
         : w("目前無法開始付款，請稍後再試。", "We couldn’t start the payment. Please try again later."));
     setPayPending(false);
+  }
+  /**
+   * 付完從結帳分頁回來後，重新讀一次額度：webhook 可能還在路上，沒看到
+   * 付款就只是讓對話框顯示「再等一下重試」，不會把人卡住。回傳 true 時
+   * 帳號已經能做日曆了：從工作台來的就直接進編輯器，從包裝流程來的就
+   * 回到預覽頁、再按一次確認打包即可（那份禮物還在手上）。
+   */
+  async function checkPaidAndContinue(): Promise<boolean> {
+    refreshQuota();
+    let canMake = false;
+    try {
+      const response = await fetch("/api/account/quota", { cache: "no-store" });
+      if (response.ok) {
+        const data = await response.json();
+        canMake = Boolean(data?.exempt) || data?.limit === null || data?.remaining === null || Number(data?.remaining) > 0;
+      }
+    } catch { /* A failed re-read is a retry, not a verdict. */ }
+    if (!canMake) return false;
+    setUnlockOpen(false); setPayOpened(false);
+    if (unlockFrom === "dashboard") openEditor();
+    return true;
   }
   async function sendGifts() {
     if (sendLock.current) return;
@@ -218,7 +241,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
         canCreate={!signedIn || Boolean(profileName)}
         accountEmail={accountEmail}
         quota={quota}
-        onUnlock={() => setUnlockOpen(true)}
+        onUnlock={() => { setUnlockFrom("dashboard"); setUnlockOpen(true); }}
         signOutControl={signOutControl}
         profileSetup={<>
           {signedIn && profileLoaded && !profileName && <div>
@@ -275,9 +298,11 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
     {quotaOpen && <QuotaExceededDialog
       onClose={() => { setQuotaOpen(false); setWrapError(null); }}
       onReturnToEditing={() => { setQuotaOpen(false); void returnToEditing(); }}
-      onUnlock={() => { setQuotaOpen(false); setWrapError(null); setUnlockOpen(true); }} />}
-    {unlockOpen && <UnlockDialog onClose={() => setUnlockOpen(false)}
-      onClaimPromo={token => { window.location.assign(`/promo/${encodeURIComponent(token)}`); }} />}
+      onUnlock={() => { setUnlockFrom("wrap"); setQuotaOpen(false); setWrapError(null); setUnlockOpen(true); }} />}
+    {unlockOpen && <UnlockDialog onClose={() => { setUnlockOpen(false); setPayOpened(false); refreshQuota(); }}
+      onClaimPromo={token => { window.location.assign(`/promo/${encodeURIComponent(token)}`); }}
+      onPaidUnlock={() => void startUnlock()} paidPending={payPending} paidError={payError}
+      paidOpened={payOpened} onCheckPaid={checkPaidAndContinue} />}
     {trinketOpen && <GiftDialog title={w("選個小東西", "Pick a trinket")} variant="trinket-menu"
       onClose={() => setTrinketOpen(false)}>
       <p className="v15-editor-line">{w("每個都可以互動，\n點開試試看吧！", "Each has a little trick.\nTap to discover it!")}</p>

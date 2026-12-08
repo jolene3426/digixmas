@@ -7,22 +7,42 @@ import { useWords } from "./controls";
 import styles from "./workshop-dashboard.module.css";
 
 /**
- * Opened from the locked "make a new calendar" card in the workshop.
+ * Opened from the locked "make a new calendar" card in the workshop (and from
+ * the quota dialog after a send is refused).
  *
  * Two ways in: paste a promo link (the same link the promo PR hands out) or
- * take the paid plan. The paid button is deliberately inert until the Polar PR
- * lands -- it must never charge or pretend an unlock happened, so it only
- * reports "coming soon" instead of calling any API.
+ * take the paid plan. The paid button opens the Polar checkout in a new tab;
+ * after paying, "我已付費" re-reads the allowance and continues into the
+ * editor (or back to the calendar being wrapped).
  */
-export default function UnlockDialog({ onClose, onClaimPromo }: {
+export default function UnlockDialog({ onClose, onClaimPromo, onPaidUnlock, paidPending, paidError, paidOpened, onCheckPaid }: {
   onClose: () => void;
   /** Called with the promo token once the link parses as one of this site's promo links. */
   onClaimPromo: (token: string) => void;
+  /** Opens the Polar checkout in a new tab. */
+  onPaidUnlock: () => void;
+  /** True while the checkout request is in flight. */
+  paidPending: boolean;
+  /** Checkout start failure to show under the paid button, if any. */
+  paidError: string;
+  /** True once the checkout tab has been opened. */
+  paidOpened: boolean;
+  /** Re-reads the allowance after payment; true when the account can now make calendars. */
+  onCheckPaid: () => Promise<boolean>;
 }) {
   const { w } = useWords();
   const [link, setLink] = useState("");
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState("");
+
+  async function confirmPaid() {
+    if (checking) return;
+    setChecking(true); setCheckError("");
+    const ok = await onCheckPaid();
+    setChecking(false);
+    if (!ok) setCheckError(w("還沒看到付款紀錄，請稍等幾秒再試一次。", "We don’t see the payment yet. Please wait a few seconds and try again."));
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -50,7 +70,7 @@ export default function UnlockDialog({ onClose, onClaimPromo }: {
     <form className={styles.claim} onSubmit={submit}>
       <label htmlFor="unlock-link">{w("貼上優惠連結", "Paste a promo link")}</label>
       <div className={styles.claimRow}>
-        <input id="unlock-link" value={link} onChange={event => { setLink(event.target.value); setError(""); setNotice(""); }}
+        <input id="unlock-link" value={link} onChange={event => { setLink(event.target.value); setError(""); }}
           placeholder={w("貼上連結", "Paste link")} autoCapitalize="none" inputMode="url" />
         <button type="submit">{w("解鎖", "Unlock")}</button>
       </div>
@@ -58,12 +78,18 @@ export default function UnlockDialog({ onClose, onClaimPromo }: {
     </form>
     <div className={styles.unlockPaid}>
       <p className="v15-editor-line">{w("付費解鎖：解鎖所有功能並製作無限日曆。", "Paid plan: unlock every feature and make unlimited calendars.")}</p>
-      <button type="button" className={styles.paidButton} aria-disabled="true"
-        onClick={() => setNotice(w("付費方案即將推出。", "Paid plans are coming soon."))}>
-        {w("付費解鎖 · NT$88", "Paid unlock · US$2.99")}
-        <small>{w("即將推出", "Coming soon")}</small>
-      </button>
-      {notice && <p role="status">{notice}</p>}
+      {paidOpened ? <>
+        <p className="v15-editor-line">{w("已在新分頁開啟結帳。付款完成後，回到這裡點「我已付費」。", "Checkout is open in a new tab. After paying, come back here and tap “I’ve paid”.")}</p>
+        <button type="button" className={styles.paidButton} disabled={checking} onClick={() => void confirmPaid()}>
+          {checking ? w("確認中…", "Checking…") : w("我已付費，繼續製作", "I’ve paid — continue")}
+        </button>
+        {checkError && <p role="status">{checkError}</p>}
+      </> : <>
+        <button type="button" className={styles.paidButton} disabled={paidPending} onClick={onPaidUnlock}>
+          {w("付費解鎖 · NT$88", "Paid unlock · US$2.99")}
+        </button>
+        {paidError && <p role="alert">{paidError}</p>}
+      </>}
     </div>
     <div className="wrap-action"><StitchedButton standalone onClick={onClose}>{w("稍後再說", "Not now")}</StitchedButton></div>
   </GiftDialog>;
