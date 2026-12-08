@@ -6,7 +6,7 @@ import {createProfile,getProfile,dashboard} from '../src/lib/account-store.ts';
 
 test('profiles and sent/received dashboards are scoped to the authenticated account',async t=>{
   const db=new PGlite();t.after(()=>db.close());
-  for(const f of ['001_init.sql','002_progress_view.sql','003_fix_gift_code_check.sql','004_allow_multiple_received_calendars.sql','014_account_profiles.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${f}`,import.meta.url),'utf8'));
+  for(const f of ['001_init.sql','002_progress_view.sql','003_fix_gift_code_check.sql','004_allow_multiple_received_calendars.sql','014_account_profiles.sql','021_promo_codes.sql','022_promo_redemptions.sql','023_account_quotas.sql','024_polar_payments.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${f}`,import.meta.url),'utf8'));
   const client={query:async(text,values=[]) => (await db.query(text,values)).rows};
   const alice='alice@example.test',bob='bob@example.test',other='other@example.test';
   assert.equal(await getProfile(client,alice),null);
@@ -28,5 +28,13 @@ test('profiles and sent/received dashboards are scoped to the authenticated acco
   assert.equal(b.received.find(x=>x.id==='abcdefghijk2').senderName,'Alice');
   assert.equal(b.received.find(x=>x.id==='abcdefghijk3').senderName,null);
   assert.doesNotMatch(JSON.stringify(b),/@example\.test|senderEmail|recipientEmail/i);
+  // entitlement rides along with the dashboard: alice used her 1 free slot,
+  // bob (only received) still has his.
+  assert.deepEqual(
+    {limit:a.entitlement.limit,used:a.entitlement.used,bonus:a.entitlement.bonus,remaining:a.entitlement.remaining},
+    {limit:1,used:1,bonus:0,remaining:0});
+  assert.deepEqual(
+    {limit:b.entitlement.limit,used:b.entitlement.used,remaining:b.entitlement.remaining},
+    {limit:1,used:0,remaining:1});
   await assert.rejects(()=>dashboard(client,bob,'Mars/Olympus',now),RangeError);
 });
