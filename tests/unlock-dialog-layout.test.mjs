@@ -13,10 +13,12 @@ test('解鎖對話框中英文文案逐字符合規格，退款說明在底部',
     'More Christmas surprises?', 'You’ve used up your free calendars', 'Unlimited calendars',
     'Make as many calendar surprises as you like with a one-time payment!', 'Unlock for US$2.99',
     'Have a promo link?', 'Paste link', '‹ Maybe later',
-    'Full refunds within 3 days of payment. Calendars made after payment are disabled if refunded.',
+    'Full refunds within 3 days of payment.', 'Calendars made after payment are disabled if refunded.',
     '解鎖更多日曆', '免費額度已用完', '無限日曆', 'NT$88 解鎖', '有優惠連結嗎？', '貼上連結', '‹ 稍後再說',
-    '付款後 3 天內可全額退款。退款後，付款後建立的日曆會被停用。',
+    '付款後 3 天內可全額退款。', '退款後，付款後建立的日曆會被停用。',
   ]) assert.ok(dialog.includes(copy), copy);
+  // 退款聲明兩句分兩行（中英文都是 <br /> 換行）
+  assert.match(dialog, /"Full refunds within 3 days of payment\."\)\}<br \/>\{w\("退款後，付款後建立的日曆會被停用。",\s*"Calendars made after payment are disabled if refunded\."\)/);
   assert.match(css, /\.unlockCentered\s*\{[^}]*text-align:\s*center;/s);
   assert.match(css, /\.unlockPaidTitle \{[^}]*text-align: center;/s);
 });

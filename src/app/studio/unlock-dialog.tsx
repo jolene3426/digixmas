@@ -99,7 +99,8 @@ export default function UnlockDialog({ billingEnabled, onClose, onClaimPromo, on
         role="alert">{error}</p>
     </form>
     <div className={styles.unlockLater}><button type="button" className={styles.unlockBack} onClick={onClose}>{w("‹ 稍後再說", "‹ Maybe later")}</button></div>
-    {billingEnabled && <p className={styles.unlockFinePrint}>{w("付款後 3 天內可全額退款。退款後，付款後建立的日曆會被停用。",
-      "Full refunds within 3 days of payment. Calendars made after payment are disabled if refunded.")}</p>}
+    {billingEnabled && <p className={styles.unlockFinePrint}>{w("付款後 3 天內可全額退款。",
+      "Full refunds within 3 days of payment.")}<br />{w("退款後，付款後建立的日曆會被停用。",
+      "Calendars made after payment are disabled if refunded.")}</p>}
   </GiftDialog>;
 }
