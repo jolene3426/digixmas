@@ -99,9 +99,9 @@ test('付費入口由伺服器開關控制，解鎖對話框有中英文退款�
   assert.match(studio, /billingEnabled && wrapError === "quota"/);
   assert.match(studio, /<UnlockDialog billingEnabled=\{billingEnabled\}/);
   assert.match(dialog, /\{billingEnabled && <div className=\{styles\.unlockPaid\}>/);
-  assert.match(dialog, /\* 付款後 3 天內可全額退款；退款後付款後建立的日曆會被停用。/);
-  assert.match(dialog, /\* Full refund within 3 days of payment; if refunded, calendars created after payment will be deactivated\./);
-  assert.match(dialog, /付費解鎖 · NT\$88/);
+  assert.match(dialog, /付款後 3 天內可全額退款。退款後，付款後建立的日曆會被停用。/);
+  assert.match(dialog, /Full refunds within 3 days of payment\. Calendars made after payment are disabled if refunded\./);
+  assert.match(dialog, /NT\$88 解鎖/);
 });
 
 test('服務條款中英文都寫明 3 天全額退款與停用後果', () => {

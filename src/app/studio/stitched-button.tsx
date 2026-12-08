@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
-export default function StitchedButton({ children, onClick, disabled, standalone = false, type = "button" }: {
-  children: ReactNode; onClick?: () => void; disabled?: boolean; standalone?: boolean; type?: "button" | "submit";
+export default function StitchedButton({ children, onClick, disabled, standalone = false, type = "button", className = "" }: {
+  children: ReactNode; onClick?: () => void; disabled?: boolean; standalone?: boolean; type?: "button" | "submit"; className?: string;
 }) {
   const button = useRef<HTMLButtonElement>(null);
   const stitch = useRef<SVGRectElement>(null);
@@ -21,7 +21,7 @@ export default function StitchedButton({ children, onClick, disabled, standalone
     return () => observer?.disconnect();
   }, [standalone]);
 
-  return <button ref={button} type={type} className={standalone ? "v15-primary v15-standalone" : "v15-primary"} disabled={disabled} onClick={onClick}>
+  return <button ref={button} type={type} className={`${standalone ? "v15-primary v15-standalone" : "v15-primary"} ${className}`.trim()} disabled={disabled} onClick={onClick}>
     <svg aria-hidden="true"><rect ref={stitch} width="100%" height="100%" rx="22" ry={standalone ? "22" : undefined} fill="none"
       stroke="currentColor" strokeWidth="1.2" strokeDasharray="6 5" strokeLinecap="round" /></svg>
     {children}

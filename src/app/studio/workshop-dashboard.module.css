@@ -337,20 +337,23 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   background: var(--ivory);
 }
 
-.workshop .claim label {
+.claim label {
   position: relative;
   z-index: 5;
+  display: block;
   margin: 0 0 6px;
   font-size: 13px;
   line-height: 1.4;
+  text-align: center;
   white-space: pre-line;
 }
 
 .claimRow { position: relative; z-index: 5; display: flex; gap: 9px; }
-.workshop .claimRow input {
+.claim .claimRow input {
   flex: 1 1 0;
   width: 0;
   min-width: 0;
+  height: 44px;
   min-height: 44px;
   padding: 0 10px;
   border: 1.2px solid var(--ink);
@@ -358,7 +361,7 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   font-size: 13px;
 }
 
-.workshop .claimRow button {
+.claim .claimRow button {
   position: relative;
   display: inline-flex;
   flex: 0 0 auto;
@@ -371,9 +374,9 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   margin: 0;
   padding: 0 16px;
   border: 0;
-  border-radius: 999px;
-  background: var(--ink);
-  color: var(--ivory);
+  border-radius: 12px;
+  background: #365b73;
+  color: #fff;
   font-size: 13px;
   font-weight: 600;
   line-height: 1.2;
@@ -383,7 +386,7 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
 }
 
 .claimRow button .stitch { inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); }
-.workshop .claimRow button:active { transform: translate(1px, 2px); box-shadow: 1px 2px 3px rgb(99 57 31 / 18%); }
+.claim .claimRow button:active { transform: translate(1px, 2px); box-shadow: 1px 2px 3px rgb(99 57 31 / 18%); }
 .workshop :is(a, button, input):focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 
 
@@ -430,7 +433,9 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   border-radius: 17px;
   background: var(--ivory);
 }
-.unlockPaid + .claim { margin-top: 10px; }
+.unlockPaid + .unlockDivider + .claim { margin-top: 0; }
+.unlockDivider { border: 0; border-top: 1px solid rgb(99 57 31 / 25%); margin: 12px 4px; }
+.unlockPaidTitle { margin: 0 0 4px; font-size: 16px; font-weight: 700; text-align: center; }
 .unlockPaid p { margin: 0 0 6px; }
 
 .unlockCentered {
@@ -451,25 +456,23 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   overflow-wrap: anywhere;
 }
 
-.paidButton {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: 44px;
-  margin: 4px 0 0;
-  padding: 8px 14px;
-  border: 1.2px dashed var(--ink);
-  border-radius: 12px;
-  background: #f8f6f1;
-  color: var(--ink);
-  font-size: 14px;
+/* Blue stitched capsule, content-sized, single-line label. */
+.unlockPaid button.paidButton.paidButton {
+  display: grid;
+  place-items: center;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 48px;
+  margin: 6px auto 0;
+  padding: 12px 24px;
+  border: 0;
+  border-radius: 999px;
+  background: #365b73;
+  color: #fff;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.2;
-  /* Was a dimmed placeholder until the Polar PR wired real payment; now an
-     available action, so it reads as one. Only the pending state dims. */
+  white-space: nowrap;
   cursor: pointer;
 }
 .paidButton:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -495,11 +498,32 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
 /* Refund disclosure as fine print at the very bottom of the unlock dialog,
    keyed to the paid plan by the * in its description. */
 .unlockFinePrint {
-  margin: 6px 4px 0;
-  font-size: 11px;
+  margin: 6px 0 0;
+  padding: 0 24px;
+  font-size: 12px;
   line-height: 1.35;
   color: #795b46;
   text-align: center;
   overflow-wrap: anywhere;
 }
-.unlockLater { margin: 12px auto 2px; }
+.unlockLater { margin: 12px auto 2px; text-align: center; }
+/* Existing flat Back pattern: chevron + label, no fill/border/shadow. */
+.unlockLater button.unlockBack {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}

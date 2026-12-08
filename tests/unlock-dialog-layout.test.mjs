@@ -8,21 +8,21 @@ const css = readFileSync(new URL('../src/app/studio/workshop-dashboard.module.cs
 const dashboard = readFileSync(new URL('../src/app/studio/workshop-dashboard.tsx', import.meta.url), 'utf8');
 const dialogCss = readFileSync(new URL('../src/app/studio/gift-editors.css', import.meta.url), 'utf8');
 
-test('解鎖對話框 subtitle 使用置中換行文案，退款揭露是底部 fine print', () => {
-  assert.ok(dialog.includes('免費額度已用完\\n選擇付費方案或用優惠連結解鎖'));
-  assert.ok(dialog.includes('You’ve used your free calendars.\\nGo paid or unlock with a promo link.'));
-  assert.ok(dialog.includes('免費額度已用完\\n用優惠連結解鎖更多日曆'));
-  assert.ok(dialog.includes('You’ve used your free calendars.\\nUnlock more with a promo link.'));
-  assert.ok(dialog.includes('* 付款後 3 天內可全額退款；退款後付款後建立的日曆會被停用。'));
-  assert.ok(dialog.includes('* Full refund within 3 days of payment; if refunded, calendars created after payment will be deactivated.'));
-  assert.ok(dialog.includes('付費解鎖：解鎖所有功能並製作無限日曆。*'));
-  assert.ok(dialog.includes('Paid plan: unlock every feature and make unlimited calendars.*'));
-  assert.ok((dialog.match(/styles\.unlockCentered/g) ?? []).length >= 1);
-  assert.match(css, /\.unlockCentered\s*\{[^}]*text-align:\s*center;[^}]*white-space:\s*pre-line;/s);
+test('解鎖對話框中英文文案逐字符合規格，退款說明在底部', () => {
+  for (const copy of [
+    'More Christmas surprises?', 'You’ve used up your free calendars', 'Unlimited calendars',
+    'Make as many calendar surprises as you like with a one-time payment!', 'Unlock for US$2.99',
+    'Have a promo link?', 'Paste link', '‹ Maybe later',
+    'Full refunds within 3 days of payment. Calendars made after payment are disabled if refunded.',
+    '解鎖更多日曆', '免費額度已用完', '無限日曆', 'NT$88 解鎖', '有優惠連結嗎？', '貼上連結', '‹ 稍後再說',
+    '付款後 3 天內可全額退款。退款後，付款後建立的日曆會被停用。',
+  ]) assert.ok(dialog.includes(copy), copy);
+  assert.match(css, /\.unlockCentered\s*\{[^}]*text-align:\s*center;/s);
+  assert.match(css, /\.unlockPaidTitle \{[^}]*text-align: center;/s);
 });
 
 test('解鎖對話框中文標題使用霞鶩漫黑 Workshop Marker', () => {
-  assert.ok(dialog.includes('title={w("解鎖更多日曆", "Unlock more calendars")} variant="unlock"'));
+  assert.ok(dialog.includes('title={w("解鎖更多日曆", "More Christmas surprises?")} variant="unlock"'));
   assert.match(
     dialogCss,
     /\.studio\[data-lang=zh\] \.v15-dialog\.v15-unlock h2 \{ font-family: "Workshop Marker", "Workshop Huninn", sans-serif; font-weight: 400; \}/,
@@ -60,17 +60,20 @@ test('付費解鎖在優惠連結上方，退款 fine print 在對話框最底�
   assert.ok(paid > -1 && promo > paid && later > promo && finePrint > later);
   const paidBlock = dialog.slice(paid, promo);
   assert.ok(!paidBlock.includes('付款後 3 天內可全額退款'));
-  assert.ok(paidBlock.includes('付費解鎖 · NT$88'));
-  assert.ok(dialog.slice(promo).includes('貼上優惠連結'));
-  assert.match(css, /\.unlockFinePrint\s*\{[^}]*font-size:\s*11px;/s);
+  assert.ok(paidBlock.includes('NT$88 解鎖'));
+  assert.ok(dialog.slice(promo).includes('有優惠連結嗎？'));
+  assert.match(css, /\.unlockFinePrint\s*\{[^}]*padding: 0 24px;[^}]*font-size:\s*12px;[^}]*text-align: center;/s);
 });
 
-test('解鎖對話框間距壓縮，Not now 不需捲動', () => {
-  assert.match(css, /\.unlockPaid\s*\{[^}]*margin:\s*10px 0 0;/s);
-  assert.match(css, /\.unlockPaid \+ \.claim \{ margin-top: 10px; \}/);
-  assert.match(css, /\.unlockLater \{ margin: 12px auto 2px; \}/);
-  assert.match(dialogCss, /dialog\.v15-dialog\.v15-unlock \{ padding: 10px 18px 14px; \}/);
-  assert.match(dialogCss, /\.v15-dialog\.v15-unlock h2 \{ margin-bottom: 6px; \}/);
+test('解鎖對話框排版：4px 標題間距、分隔線、藍色按鈕、Back 樣式', () => {
+  assert.match(dialogCss, /\.v15-dialog\.v15-unlock h2 \{ margin-bottom: 4px; \}/);
+  assert.ok(dialog.includes('styles.unlockDivider'));
+  assert.match(css, /\.unlockDivider \{[^}]*border-top: 1px solid/s);
+  assert.match(css, /\.claim \.claimRow input \{[^}]*height: 44px;/s);
+  assert.match(css, /\.claim \.claimRow button \{[^}]*height: 44px;[^}]*border-radius: 12px;[^}]*background: #365b73;[^}]*color: #fff;[^}]*white-space: nowrap;/s);
+  assert.match(css, /\.unlockPaid button\.paidButton\.paidButton \{[^}]*width: fit-content;[^}]*min-height: 48px;[^}]*border-radius: 999px;[^}]*background: #365b73;[^}]*color: #fff;[^}]*font-size: 16px;[^}]*white-space: nowrap;/s);
+  assert.match(css, /\.unlockLater button\.unlockBack \{[^}]*background: transparent;[^}]*box-shadow: none;[^}]*white-space: nowrap;/s);
+  assert.doesNotMatch(dialog.slice(dialog.indexOf('styles.unlockLater')), /StitchedButton/);
 });
 
 test('額度用完格子內兩行文案，格子下方不再有紅字 quotaNote', () => {
