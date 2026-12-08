@@ -96,18 +96,18 @@ test('preview provider sends to allowlisted recipients case-insensitively and us
   assert.match(body.text, /https:\/\/preview\.example\.test\/gift\/abcdefghijk2\?from=email/);
 });
 
-test('preview provider prefers APP_ORIGIN over VERCEL_URL', async () => {
+test('preview provider prefers the deployment VERCEL_URL over APP_ORIGIN', async () => {
   const calls = [];
   const provider = configuredReminderProvider(
     { ...baseEnv, APP_ORIGIN: 'https://app.example.test' },
     { request: stubFetch(calls) },
   );
 
-  await provider(reminder('second@example.test'));
+  await provider(reminder('second@example.test', 'recipient_confirm'));
 
   const body = JSON.parse(calls[0].init.body);
-  assert.match(body.html, /https:\/\/app\.example\.test\/gift\/abcdefghijk2\?from=email/);
-  assert.doesNotMatch(body.html, /preview\.example\.test/);
+  assert.match(body.html, /https:\/\/preview\.example\.test\/studio/);
+  assert.doesNotMatch(body.html, /app\.example\.test/);
 });
 
 test('production provider behavior does not require or apply the preview allowlist', async () => {
@@ -118,7 +118,7 @@ test('production provider behavior does not require or apply the preview allowli
       VERCEL_ENV: 'production',
       REMINDER_TEST_RECIPIENTS: undefined,
       APP_ORIGIN: 'https://app.example.test',
-      VERCEL_URL: undefined,
+      VERCEL_URL: 'deployment.example.test',
     },
     { request: stubFetch(calls) },
   );

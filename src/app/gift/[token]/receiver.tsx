@@ -122,7 +122,9 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
     // language 每次都送：之後 12/19 起的所有排程提醒信會跟著收件人選的介面語言。
     const response = await fetch("/api/gift/recipient", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: calendar.id, emailConsent: consent, timezone: zone(), language: lang, ...(early && consent ? { confirmationLanguage: lang } : {}) }) }).catch(() => null);
     if (!response?.ok) { setMessage("無法儲存提醒設定，請再試一次。"); return; }
+    const result = await response.json().catch(() => null);
     setEmailConsent(consent); setMessage("");
+    return typeof result?.confirmationEmail === "string" ? result.confirmationEmail : undefined;
   }
 
   async function saveName() {
