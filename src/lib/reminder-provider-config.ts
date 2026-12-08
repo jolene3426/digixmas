@@ -50,7 +50,9 @@ export function configuredReminderProvider(
   const previewCopy = copy?.trim();
   const previewSecret = secret?.trim();
   const vercelHost = env.VERCEL_URL?.trim().replace(/^https?:\/\//i, '').replace(/\/$/, '');
-  const origin = appOrigin?.trim() || (vercelHost ? `https://${vercelHost}` : '');
+  // Preview links must stay on the deployment where the recipient claimed the
+  // gift, so the login session matches; APP_ORIGIN may point at another alias.
+  const origin = (vercelHost ? `https://${vercelHost}` : '') || appOrigin?.trim() || '';
   if (!previewKey || !previewFrom || !previewReplyTo || !previewCopy || !origin || !previewSecret) return null;
 
   const provider = createResendProvider({

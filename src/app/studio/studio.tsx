@@ -233,7 +233,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
       // visitor to the promo landing page so they claim there (and come back to
       // a refreshed workshop). Plain gift links keep working exactly as before.
       if (/^\/promo\/[^/]+\/?$/.test(link.pathname)) { window.location.href = link.pathname + link.search; return; }
-      if (!/^\/gift\/[^/]+$/.test(link.pathname)) throw new Error("invalid");
+      if (!/^\/(?:gift|received)\/[^/]+\/?$/.test(link.pathname)) throw new Error("invalid");
       window.location.assign(link.pathname + link.search);
     } catch {
       setInviteError(w("請輸入本站的禮物或優惠連結。", "Enter a gift or promo link from this site."));

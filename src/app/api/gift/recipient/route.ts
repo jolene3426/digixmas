@@ -85,14 +85,26 @@ export async function PATCH(request: Request) {
     confirmationLanguage,
     language,
   });
+  let confirmationEmail: 'sent' | 'unknown' | 'missing' | 'not-configured' = 'missing';
   if (confirmationLanguage && settings?.email_consent) {
+    let confirmProvider: ReturnType<typeof configuredReminderProvider> = null;
     try {
-      const confirmProvider = configuredReminderProvider(process.env);
-      if (confirmProvider) await dispatchReminder(sql() as unknown as SubmissionDatabase, gift.gift_code, 'recipient_confirm', 0, new Date(), confirmProvider);
-      else console.error('recipient-confirm-not-sent', { giftCode: gift.gift_code, reason: 'reminder-provider-not-configured' });
+      confirmProvider = configuredReminderProvider(process.env);
     } catch (error) {
-      console.error('recipient-confirm-dispatch-failed', { giftCode: gift.gift_code, reason: error instanceof Error ? error.message : String(error) });
+      console.error('recipient-confirm-not-sent', { giftCode: gift.gift_code, reason: error instanceof Error ? error.message : String(error) });
+    }
+    if (!confirmProvider) {
+      confirmationEmail = 'not-configured';
+      console.error('recipient-confirm-not-sent', { giftCode: gift.gift_code, reason: 'reminder-provider-not-configured' });
+    } else {
+      try {
+        const result = await dispatchReminder(sql() as unknown as SubmissionDatabase, gift.gift_code, 'recipient_confirm', 0, new Date(), confirmProvider);
+        confirmationEmail = result === 'sent' || result === 'unknown' ? result : 'missing';
+      } catch (error) {
+        confirmationEmail = 'unknown';
+        console.error('recipient-confirm-dispatch-failed', { giftCode: gift.gift_code, reason: error instanceof Error ? error.message : String(error) });
+      }
     }
   }
-  return Response.json({ settings });
+  return Response.json({ settings, confirmationEmail });
 }

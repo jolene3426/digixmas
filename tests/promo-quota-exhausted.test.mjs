@@ -211,7 +211,8 @@ const classifyLink = (input, origin) => {
     const link = new URL(input.trim(), origin);
     if (link.origin !== new URL(origin).origin) return 'invalid';
     if (/^\/promo\/[^/]+\/?$/.test(link.pathname)) return 'promo';
-    if (/^\/gift\/[^/]+$/.test(link.pathname)) return 'gift';
+    if (/^\/gift\/[^/]+\/?$/.test(link.pathname)) return 'gift';
+    if (/^\/received\/[^/]+\/?$/.test(link.pathname)) return 'received';
     return 'invalid';
   } catch {
     return 'invalid';
@@ -222,10 +223,16 @@ test('the workshop field sends gift links to gifts and promo links to claiming',
   const origin = 'https://digixmas.example.test';
   assert.equal(classifyLink('/gift/abc123', origin), 'gift');
   assert.equal(classifyLink(`${origin}/gift/abc123`, origin), 'gift');
+  assert.equal(classifyLink('/gift/abc123/', origin), 'gift');
+  assert.equal(classifyLink(`${origin}/gift/abc123/?from=mail`, origin), 'gift');
+  assert.equal(classifyLink('/received/abc123', origin), 'received');
+  assert.equal(classifyLink(`${origin}/received/abc123/`, origin), 'received');
   assert.equal(classifyLink('/promo/tok-9', origin), 'promo');
   assert.equal(classifyLink(`${origin}/promo/tok-9?from=mail`, origin), 'promo');
   // Everything else keeps the previous "invalid link" behaviour.
   assert.equal(classifyLink('https://evil.example.test/gift/abc123', origin), 'invalid');
+  assert.equal(classifyLink('https://evil.example.test/gift/abc123/', origin), 'invalid');
+  assert.equal(classifyLink('https://evil.example.test/received/abc123/', origin), 'invalid');
   assert.equal(classifyLink('/studio', origin), 'invalid');
   assert.equal(classifyLink('not a url', origin), 'invalid');
 });

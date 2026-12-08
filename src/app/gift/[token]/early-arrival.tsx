@@ -3,15 +3,18 @@
 import { useRef, useState } from "react";
 import { useWords } from "../../studio/controls";
 import { appleReminderIcs } from "@/lib/calendar-reminder";
+import GiftDialog from "../../studio/gift-dialog";
+import StitchedButton from "../../studio/stitched-button";
 import "./early-arrival.css";
 
 export default function EarlyArrival({ days, emailConsent, onEmail, notice, giftLink }: {
-  days: number; emailConsent: boolean; onEmail: (enabled: boolean) => Promise<void>; notice: string; giftLink?: string | null;
+  days: number; emailConsent: boolean; onEmail: (enabled: boolean) => Promise<string | undefined>; notice: string; giftLink?: string | null;
 }) {
   const { w, lang } = useWords();
   const [saving, setSaving] = useState(false);
   const [exported, setExported] = useState(false);
   const [exportError, setExportError] = useState(false);
+  const [confirmationOpen, setConfirmationOpen] = useState(false);
   const eventId = useRef<string | null>(null);
   function exportCalendar() {
     try {
@@ -27,7 +30,7 @@ export default function EarlyArrival({ days, emailConsent, onEmail, notice, gift
       setExportError(false);
     } catch { setExportError(true); }
   }
-  return <main className="gift-workshop r04-early" lang={lang === "zh" ? "zh-Hant" : "en"}>
+  return <><main className="gift-workshop r04-early" lang={lang === "zh" ? "zh-Hant" : "en"}>
     <div className="v15-frame" aria-hidden="true"><i /><i /><i /><i /></div>
     <header>
       <h1>{lang === "zh" ? <>Oops 來早了<br />倒數日曆還不能開</> : "Ooh, you're early!"}</h1>
@@ -47,7 +50,10 @@ export default function EarlyArrival({ days, emailConsent, onEmail, notice, gift
       <div>
         <button type="button" aria-pressed={emailConsent} disabled={saving} onClick={async () => {
           setSaving(true);
-          try { await onEmail(!emailConsent); } finally { setSaving(false); }
+          try {
+            const confirmationEmail = await onEmail(!emailConsent);
+            if (confirmationEmail === "sent" || confirmationEmail === "unknown") setConfirmationOpen(true);
+          } finally { setSaving(false); }
         }}><span aria-hidden="true">{emailConsent && "✓"}</span>{w("發郵件提醒我", "Email reminder")}</button>
         <button type="button" aria-pressed={exported} onClick={exportCalendar}>
           <span aria-hidden="true">{exported && "✓"}</span>{w("在行事曆上提醒我", "Add to calendar")}
@@ -56,5 +62,12 @@ export default function EarlyArrival({ days, emailConsent, onEmail, notice, gift
       {(notice || exportError) && <p role="alert">{notice || w("無法建立行事曆檔案。", "Could not create the calendar file.")}</p>}
     </section>
     <a href="/studio"><span aria-hidden="true">‹</span>{w("回到我的工作坊", "Back to my workshop")}</a>
-  </main>;
+  </main>
+  {confirmationOpen && <div className="studio" data-lang={lang}>
+    <GiftDialog title={w("確認信寄出囉", "Confirmation sent")} variant="reminder-confirmation" onClose={() => setConfirmationOpen(false)} dismissOutside>
+      <p className="v15-editor-line">{w("我們已經寄出確認信，請檢查你的信箱；也可能在「推廣」或垃圾郵件裡。", "We’ve sent a confirmation email. Please check your inbox — it may be in Promotions or Spam.")}</p>
+      <StitchedButton standalone onClick={() => setConfirmationOpen(false)}>{w("知道了", "Got it")}</StitchedButton>
+    </GiftDialog>
+  </div>}
+  </>;
 }
