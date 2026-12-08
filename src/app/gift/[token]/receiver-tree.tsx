@@ -137,7 +137,7 @@ export default function ReceiverTree({ calendar, date, selected, onHang, onBack,
           : <><StitchedButton onClick={()=>void share()} disabled={shareLoading||shareBlocked}>{w("分享我的聖誕樹","Share my tree")}</StitchedButton><button className="r07-back" type="button" onClick={onBack}>{w("‹ 返回","‹ Back")}</button></>}
       </div>
     </div>
-    {activeGift&&<GiftReveal gift={activeGift} art={giftArt} onClose={()=>setActive(null)} onHang={()=>{}} onShare={()=>{}} onArtworkChange={()=>{}} shareBusy={false} notice="" treeGift />}
+    {active !== null && activeGift && <GiftReveal angle={ornamentRotation(active)} gift={activeGift} art={giftArt} onClose={()=>setActive(null)} onHang={()=>{}} onShare={()=>{}} onArtworkChange={()=>{}} shareBusy={false} notice="" treeGift />}
     {sharing&&<GiftDialog title={w("分享我的聖誕樹","Share my tree")} variant="r07-share" onClose={()=>setSharing(false)} dismissOutside>
       <div className="r07-tree r07-share-tree"><TreeArt gifts={gifts}/></div>
       <div className="r07-actions">

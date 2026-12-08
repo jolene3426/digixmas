@@ -43,8 +43,8 @@ const copy = {
   ginger: ["是薑餅人！", "Yum, gingerbread!", "戳戳麵糰吧", "Give the dough a poke"],
 } as const;
 
-export default function GiftReveal({ gift, art, onClose, onHang, onShare, onArtworkChange, shareBusy, notice, treeGift }: {
-  gift: Gift; art: RefObject<HTMLDivElement | null>; onClose?: () => void; onHang: () => void;
+export default function GiftReveal({ gift, angle, art, onClose, onHang, onShare, onArtworkChange, shareBusy, notice, treeGift }: {
+  gift: Gift; angle: number; art: RefObject<HTMLDivElement | null>; onClose?: () => void; onHang: () => void;
   onShare: () => void; onArtworkChange: () => void; shareBusy: boolean; notice: string; treeGift?: boolean;
 }) {
   const { lang, w } = useWords();
@@ -131,7 +131,7 @@ export default function GiftReveal({ gift, art, onClose, onHang, onShare, onArtw
         {enSub && !treeGift && <p className="r06-subtitle" aria-live={kind === "bear" ? "polite" : undefined}>{kind === "bear" && showAudioHint ? w("記得打開右上角的聲音喔", "Turn on sound in the top right") : w(zhSub, enSub)}</p>}
         {treeGift ? <>
           <div className="r07-pop-stage">
-            <div className="r06-art" ref={art} style={reopenedArtworkStyle(gift)} data-gift={gift.type}>
+            <div className="r06-art" ref={art} style={{ ...reopenedArtworkStyle(gift), rotate: angle + "deg" }} data-gift={gift.type}>
               {interactive ? <button className="r06-interactive" type="button" ref={gift.type === "snow" ? globe : undefined} onClick={interact} aria-label={prompt} disabled={gift.type === "bear" && !gift.audio}>
                 {reopenedArtwork}
               </button> : reopenedArtwork}
@@ -140,7 +140,7 @@ export default function GiftReveal({ gift, art, onClose, onHang, onShare, onArtw
           {prompt && <p className="r07-gift-prompt" aria-live="polite">
             {kind === "bear" && showAudioHint ? w("記得打開右上角的聲音喔", "Turn on sound in the top right") : prompt}
           </p>}
-        </> : <div className="r06-art" ref={art} data-gift={gift.type}>
+        </> : <div className="r06-art" ref={art} style={{ rotate: angle + "deg" }} data-gift={gift.type}>
           {interactive ? <button className="r06-interactive" type="button" ref={gift.type === "snow" ? globe : undefined} onClick={interact} aria-label={w(zhSub, enSub)} disabled={gift.type === "bear" && !gift.audio}>
             {gift.type === "ginger" && step < 4 ?
               /* eslint-disable-next-line @next/next/no-img-element */

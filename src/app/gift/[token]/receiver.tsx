@@ -251,19 +251,16 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
         }
       }
       await document.fonts.ready;
-      const artwork = await toCanvas(source, { pixelRatio: 2, cacheBust: false, style: { margin: "0" }, filter: node => !(node instanceof HTMLAudioElement) });
-      const position = calendar?.slots.slice().sort((a, b) => a.date.localeCompare(b.date))
-        .findIndex(item => item.id === selected);
-      if (position === undefined || position < 0 || !artwork.width || !artwork.height) throw new Error("Gift artwork unavailable");
+      const artwork = await toCanvas(source, { pixelRatio: 2, cacheBust: false, style: { margin: "0", rotate: "none" }, filter: node => !(node instanceof HTMLAudioElement) });
       const { canvas, ctx } = await createKeepsakeBackground();
       const unit = canvas.width / 1080;
-      const artHeight = canvas.height - 470 * unit;
-      const angle = ornamentRotation(position) * Math.PI / 180;
+      const artHeight = canvas.height - 220 * unit;
+      const angle = revealAngle * Math.PI / 180;
       const cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle));
       const scale = Math.min(900 * unit / (artwork.width * cos + artwork.height * sin),
         artHeight / (artwork.width * sin + artwork.height * cos));
       ctx.save();
-      ctx.translate(canvas.width / 2, 110 * unit + artHeight / 2);
+      ctx.translate(canvas.width / 2, canvas.height / 2);
       ctx.rotate(angle);
       ctx.scale(scale, scale);
       ctx.drawImage(artwork, -artwork.width / 2, -artwork.height / 2);
@@ -312,6 +309,8 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   }
 
   const slot = calendar?.slots.find(item => item.id === selected);
+  const position = calendar?.slots.slice().sort((a, b) => a.date.localeCompare(b.date)).findIndex(item => item.id === selected);
+  const revealAngle = ornamentRotation(position ?? 0);
   const content = slot?.content;
   const needsMedia = !!(content?.image || content?.audio);
   useEffect(() => {
@@ -358,7 +357,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   if (calendar && !tree && today >= "2026-12-19") {
     return <><ReceiverCalendar slots={calendar.slots} date={today} busy={busy} opening={opening}
       notice={message ? text(message) : ""} onOpen={item => selectDay(item, true)} onTree={goToTree} />
-      {slot && gift && <GiftReveal key={slot.id} gift={gift} art={giftRef}
+      {slot && gift && <GiftReveal angle={revealAngle} key={slot.id} gift={gift} art={giftRef}
         onClose={slot.progress.hangingAt ? () => { pendingShare.current = null; setSelected(null); } : undefined}
         onHang={() => { if (slot.progress.hangingAt) setTree(true); else goToTree(); }}
         onShare={() => void prepareShareImage()} onArtworkChange={() => { pendingShare.current = null; }} shareBusy={shareBusy || !slot.progress.hangingAt} notice={message ? text(message) : ""} />}
