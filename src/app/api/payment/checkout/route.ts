@@ -1,5 +1,6 @@
 import { isDbConfigured, sql } from '@/lib/db';
-import { createCheckout, hashIp, readPolarConfig, visitorIp } from '@/lib/polar-store';
+import { createCheckout, hashIp, normalizePolarCurrency, readPolarConfig, visitorIp } from '@/lib/polar-store';
+import type { PolarCurrency } from '@/lib/polar-store';
 import { POLAR_PRICES } from '@/lib/polar-store';
 
 const reply = (body: unknown, status = 200) =>
@@ -24,6 +25,19 @@ export async function POST(request: Request) {
     return reply({ error: 'payment-unavailable' }, 503);
   }
 
+  // 幣別是可選的：前端會送它顯示的那個價格對應的幣別（中文介面 NT$88 送
+  // twd、英文介面 US$2.99 送 usd），讓結帳金額跟按鈕上看到的一致。沒送
+  // 時沿用舊行為，由 Polar 依訪客 IP 決定。送了不認識的幣別就直接 400，
+  // 不能讓一個拼錯的字串悄悄變成別的價格。
+  const body = (await request.json().catch(() => ({}))) as { currency?: unknown };
+  const requested = body.currency;
+  const currency: PolarCurrency | undefined = requested === undefined || requested === null
+    ? undefined
+    : normalizePolarCurrency(requested) ?? undefined;
+  if (requested !== undefined && requested !== null && currency === undefined) {
+    return reply({ error: 'invalid-currency' }, 400);
+  }
+
   // auth 用動態 import：金鑰沒填時不載入 auth 模組（它依賴 next/server），
   // 所以沒設定也能乾淨地回 503；也讓本地測試不靠瀏覽器就能驗這條路。
   const { auth } = await import('@/auth');
@@ -38,6 +52,7 @@ export async function POST(request: Request) {
     ipHash: ip ? hashIp(ip) : null,
     customerIp: ip,
     appUrl,
+    currency,
   });
 
   if (!result.ok) {

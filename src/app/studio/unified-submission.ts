@@ -31,10 +31,21 @@ export function submissionErrorKind(status: number, error: unknown): SubmissionE
   return "other";
 }
 
-/** 建立 Polar Checkout，成功時回傳要跳轉的結帳網址；失敗時說明原因。 */
-export async function startPolarCheckout(): Promise<{ ok: true; url: string } | { ok: false; reason: "unavailable" | "login" | "failed" }> {
+/**
+ * 建立 Polar Checkout，成功時回傳要跳轉的結帳網址；失敗時說明原因。
+ *
+ * currency 是本站按鈕上顯示的那個價格對應的幣別（中文介面 NT$88 送 twd、
+ * 英文介面 US$2.99 送 usd）：明確送了，結帳金額就跟使用者看到的一致；
+ * 沒送時 Polar 依訪客 IP 決定，北京 IP 的中文使用者會被收 US$2.99，
+ * 跟按鈕上的 NT$88 對不上。
+ */
+export async function startPolarCheckout(currency?: "twd" | "usd"): Promise<{ ok: true; url: string } | { ok: false; reason: "unavailable" | "login" | "failed" }> {
   let response: Response;
-  try { response = await fetch("/api/payment/checkout", { method: "POST" }); }
+  try {
+    response = await fetch("/api/payment/checkout", currency === undefined
+      ? { method: "POST" }
+      : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ currency }) });
+  }
   catch { return { ok: false, reason: "failed" }; }
   const result = await response.json().catch(() => ({}));
   if (response.status === 401) return { ok: false, reason: "login" };

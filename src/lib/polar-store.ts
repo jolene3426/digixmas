@@ -23,6 +23,20 @@ export const POLAR_PRICES = {
 
 export type CheckoutMode = 'sandbox' | 'production';
 
+/** Polar 結帳支援的兩個幣別：中文介面顯示 NT$88，英文介面顯示 US$2.99。 */
+export type PolarCurrency = 'twd' | 'usd';
+
+/**
+ * 只接受本站賣的兩個幣別，其他一律回 null——結帳金額只能是已知價格之一，
+ * 不能讓前端隨便傳一個幣別就改價。
+ */
+export function normalizePolarCurrency(value: unknown): PolarCurrency | null {
+  if (typeof value !== 'string') return null;
+  const lower = value.trim().toLowerCase();
+  if (lower === 'twd' || lower === 'usd') return lower;
+  return null;
+}
+
 /**
  * Digi Xmas 在 Polar 的組織 ID。不是金鑰，只是 webhook 白名單：
  * 收到的 order 事件組織不是這串就拒收。寫死在程式裡當最後一道防線，
@@ -84,8 +98,14 @@ export function visitorIp(headers: Headers): string | null {
 }
 
 /**
- * 建立 Checkout 時要送出的參數。金額與幣別不在這裡決定：由 Polar 依
- * customer_ip_address 判定的地區決定，我們事後再用 webhook 的實際金額驗證。
+ * 建立 Checkout 時要送出的參數。
+ *
+ * 幣別：有指定時明確送 `currency`，Polar 就用那個幣別的目錄價；沒指定時
+ * Polar 依 customer_ip_address 判定的地區決定，地區沒有對應幣別就退回
+ * 組織預設幣別（本站是 USD）。這就是為什麼北京 IP 的測試帳號永遠拿到
+ * US$2.99：帳單國家只影響稅金，不影響幣別；幣別在建立結帳的那一刻就
+ * 定了，結帳頁上改國家也改不回來。所以本站顯示哪個價格，就要明確送
+ * 哪個幣別——中文介面按鈕寫 NT$88，結帳就要送 twd，不能只靠 IP 猜。
  */
 export function checkoutPayload(input: {
   productId: string;
@@ -94,9 +114,11 @@ export function checkoutPayload(input: {
   customerIp: string | null;
   successUrl: string;
   returnUrl: string;
+  currency?: PolarCurrency;
 }) {
   return {
     products: [input.productId],
+    ...(input.currency ? { currency: input.currency } : {}),
     success_url: input.successUrl,
     return_url: input.returnUrl,
     // 使用者從 Polar 回來時，我們只顯示「確認中」，真正解鎖等 webhook。
@@ -134,7 +156,7 @@ export type CreateCheckoutResult =
 export async function createCheckout(
   db: Queryable,
   config: PolarConfig,
-  input: { accountEmail: string; ipHash: string | null; customerIp: string | null; appUrl: string },
+  input: { accountEmail: string; ipHash: string | null; customerIp: string | null; appUrl: string; currency?: PolarCurrency },
   fetchImpl: typeof fetch = fetch,
 ): Promise<CreateCheckoutResult> {
   const base = config.mode === 'sandbox' ? 'https://sandbox-api.polar.sh' : 'https://api.polar.sh';
@@ -145,6 +167,7 @@ export async function createCheckout(
     customerIp: input.customerIp,
     successUrl: `${input.appUrl}/payment/return?checkout={CHECKOUT_ID}`,
     returnUrl: `${input.appUrl}/studio`,
+    currency: input.currency,
   });
 
   let response: Response;

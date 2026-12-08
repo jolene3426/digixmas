@@ -132,7 +132,10 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment }: 
   async function startUnlock() {
     if (payPending) return;
     setPayPending(true); setPayError(""); setPayOpened(false);
-    const result = await startPolarCheckout();
+    // 幣別跟按鈕上顯示的價格走：中文介面按鈕寫 NT$88 就送 twd，英文介面
+    // 寫 US$2.99 就送 usd。沒這一步，Polar 會依訪客 IP 定價，北京 IP 的
+    // 中文使用者會在結帳頁看到 US$2.99，跟按鈕對不上，也永遠測不到 NT$88。
+    const result = await startPolarCheckout(lang === "zh" ? "twd" : "usd");
     // 結帳頁開在新分頁：做好的七份禮物只存在這個分頁的狀態裡，整頁跳走
     // 就會不見。付完回來再按一次確認打包即可，不用重做。
     if (result.ok) { window.open(result.url, "_blank", "noopener"); setPayOpened(true); setPayPending(false); return; }

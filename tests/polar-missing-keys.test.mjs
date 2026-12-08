@@ -113,6 +113,25 @@ test('金鑰全缺時 checkout 回 503 payment-unavailable，不會去碰 auth �
   }
 });
 
+test('結帳送了不認識的幣別時回 400 invalid-currency，不會走到 auth 或 Polar', async () => {
+  const snapshot = snapshotEnv();
+  clearPolarEnv();
+  process.env.DATABASE_URL = 'postgresql://user:pass@localhost:5432/test';
+  process.env.POLAR_SANDBOX_ACCESS_TOKEN = 'polar_oat_test_only';
+  process.env.POLAR_SANDBOX_PRODUCT_ID = 'prod_test_123';
+  try {
+    const response = await checkoutPOST(new Request('http://localhost/api/payment/checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currency: 'eur' }),
+    }));
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: 'invalid-currency' });
+  } finally {
+    restoreEnv(snapshot);
+  }
+});
+
 test('webhook secret 沒填時 webhook 回 503 webhook-unavailable', async () => {
   const snapshot = snapshotEnv();
   clearPolarEnv();

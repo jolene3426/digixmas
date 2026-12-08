@@ -6,10 +6,12 @@ import { PGlite } from '@electric-sql/pglite';
 import {
   POLAR_PRICES,
   bindUnlockForCalendar,
+  checkoutPayload,
   createCheckout,
   handlePolarEvent,
   hashIp,
   isUnlockEnabled,
+  normalizePolarCurrency,
   paidUnlockCount,
   readPolarConfig,
   visitorIp,
@@ -151,6 +153,58 @@ test('建立 checkout 時帶上訪客 IP 與帳號，且只寫 polar_checkouts�
   assert.equal(checkouts.rows.length, 1);
   assert.equal(checkouts.rows[0].currency, 'TWD');
   assert.equal(checkouts.rows[0].amount, 88);
+});
+
+test('幣別驗證：只收 twd／usd（大小寫不限），其他一律不收', () => {
+  assert.equal(normalizePolarCurrency('twd'), 'twd');
+  assert.equal(normalizePolarCurrency('TWD'), 'twd');
+  assert.equal(normalizePolarCurrency('usd'), 'usd');
+  assert.equal(normalizePolarCurrency('USD'), 'usd');
+  assert.equal(normalizePolarCurrency('eur'), null);
+  assert.equal(normalizePolarCurrency(''), null);
+  assert.equal(normalizePolarCurrency(88), null);
+  assert.equal(normalizePolarCurrency(undefined), null);
+});
+
+test('有指定幣別時結帳 payload 明確帶 currency，Polar 就用那個幣別的目錄價', async t => {
+  const { client } = await freshDb(t);
+  let capturedBody = null;
+  const fakeFetch = async (_url, init) => {
+    capturedBody = JSON.parse(init.body);
+    return Response.json({ id: 'checkout-abc', url: 'https://sandbox.polar.sh/c/abc', amount: 88, currency: 'TWD' });
+  };
+  const result = await createCheckout(
+    client,
+    CONFIG,
+    { accountEmail: ACCOUNT, ipHash: null, customerIp: '203.0.113.9', appUrl: 'https://preview.test', currency: 'twd' },
+    fakeFetch,
+  );
+  assert.equal(result.ok, true);
+  assert.equal(capturedBody.currency, 'twd');
+  // 訪客 IP 還是有送：幣別明確時 IP 只影響稅金，不再決定幣別。
+  assert.equal(capturedBody.customer_ip_address, '203.0.113.9');
+});
+
+test('沒指定幣別時結帳 payload 不帶 currency，沿用舊行為由 Polar 依 IP 決定', async t => {
+  const { client } = await freshDb(t);
+  let capturedBody = null;
+  const fakeFetch = async (_url, init) => {
+    capturedBody = JSON.parse(init.body);
+    return Response.json({ id: 'checkout-abc', url: 'https://sandbox.polar.sh/c/abc', amount: 299, currency: 'USD' });
+  };
+  const result = await createCheckout(
+    client,
+    CONFIG,
+    { accountEmail: ACCOUNT, ipHash: null, customerIp: '203.0.113.9', appUrl: 'https://preview.test' },
+    fakeFetch,
+  );
+  assert.equal(result.ok, true);
+  assert.equal('currency' in capturedBody, false);
+  // checkoutPayload 本身也一樣：不傳 currency 就不出現這個 key。
+  assert.equal('currency' in checkoutPayload({
+    productId: 'prod_test_123', accountEmail: ACCOUNT, ipHash: null, customerIp: null,
+    successUrl: 'https://preview.test/payment/return', returnUrl: 'https://preview.test/studio',
+  }), false);
 });
 
 test('Polar 上游失敗時不留下 checkout 紀錄，讓使用者能重試', async t => {
