@@ -73,7 +73,7 @@ test('解鎖對話框排版：4px 標題間距、分隔線、藍色按鈕、Back
   assert.ok(dialog.includes('styles.unlockDivider'));
   assert.match(css, /\.unlockDivider \{[^}]*border-top: 1px solid/s);
   assert.match(css, /\.claim \.claimRow input \{[^}]*height: 44px;/s);
-  assert.match(css, /\.claim \.claimRow button \{[^}]*height: 44px;[^}]*border-radius: 12px;[^}]*background: #365b73;[^}]*color: #fff;[^}]*white-space: nowrap;/s);
+  assert.match(css, /\.claim \.claimRow button:not\(\[class~="v15-primary"\]\) \{[^}]*height: 44px;[^}]*border-radius: 12px;[^}]*background: #365b73;[^}]*color: #fff;[^}]*white-space: nowrap;/s);
   assert.match(css, /\.unlockPaid button\.paidButton\.paidButton \{[^}]*width: fit-content;[^}]*min-height: 48px;[^}]*border-radius: 999px;[^}]*background: #365b73;[^}]*color: #fff;[^}]*font-size: 16px;[^}]*white-space: nowrap;/s);
   assert.match(css, /\.unlockLater button\.unlockBack \{[^}]*background: transparent;[^}]*box-shadow: none;[^}]*white-space: nowrap;/s);
   assert.doesNotMatch(dialog.slice(dialog.indexOf('styles.unlockLater')), /StitchedButton/);
@@ -84,5 +84,7 @@ test('額度用完格子內兩行文案，格子下方不再有紅字 quotaNote'
   assert.ok(dashboard.includes('Free slots used up\\nTap to unlock'));
   assert.doesNotMatch(dashboard, /data-quota="empty"/);
   assert.doesNotMatch(css, /\.quotaNote\[data-quota="empty"\]/);
-  assert.match(dashboard, /!locked && left !== null/);
+  assert.doesNotMatch(dashboard, /data-quota="left"|quotaNote/);
+  assert.match(dashboard, /<StitchedButton standalone type="submit">/);
+  assert.match(dashboard, /<QuotaLine/);
 });
