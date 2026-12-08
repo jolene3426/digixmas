@@ -330,8 +330,8 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
 }
 
 .claim {
-  margin-top: 25px;
-  padding: 12px;
+  margin-top: 12px;
+  padding: 10px 12px;
   border: 1.2px solid var(--ink);
   border-radius: 17px;
   background: var(--ivory);
@@ -340,7 +340,7 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
 .workshop .claim label {
   position: relative;
   z-index: 5;
-  margin: 0 0 9px;
+  margin: 0 0 6px;
   font-size: 13px;
   line-height: 1.4;
   white-space: pre-line;
@@ -424,28 +424,29 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
 .unlockPaid {
   position: relative;
   z-index: 5;
-  margin: 25px 0 0;
-  padding: 12px;
+  margin: 10px 0 0;
+  padding: 10px 12px;
   border: 1.2px solid var(--ink);
   border-radius: 17px;
   background: var(--ivory);
 }
-.unlockPaid + .claim { margin-top: 14px; }
-.unlockPaid p { margin: 0 0 8px; }
+.unlockPaid + .claim { margin-top: 10px; }
+.unlockPaid p { margin: 0 0 6px; }
 
 .unlockCentered {
   text-align: center;
   white-space: pre-line;
 }
 
-/* Reserve two message lines even while empty, so promo/payment feedback
-   appears in place instead of stretching the dialog when it arrives. */
+/* Reserve message space even while empty, so promo/payment feedback appears
+   in place instead of stretching the dialog when it arrives. Kept compact so
+   the whole dialog, including Not now, fits one phone screen. */
 .claim .unlockMessage,
 .unlockPaid .unlockMessage {
-  min-height: 2.8em;
-  margin: 8px 0 0;
-  font-size: 13px;
-  line-height: 1.4;
+  min-height: 2.2em;
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.35;
   text-align: center;
   overflow-wrap: anywhere;
 }
@@ -459,7 +460,7 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   width: 100%;
   min-height: 44px;
   margin: 4px 0 0;
-  padding: 10px 14px;
+  padding: 8px 14px;
   border: 1.2px dashed var(--ink);
   border-radius: 12px;
   background: #f8f6f1;
@@ -490,3 +491,15 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
 }
 .secondaryButton:hover { background: rgba(0,0,0,0.04); }
 .secondaryButton:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Refund disclosure as fine print at the very bottom of the unlock dialog,
+   keyed to the paid plan by the * in its description. */
+.unlockFinePrint {
+  margin: 6px 4px 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: #795b46;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.unlockLater { margin: 12px auto 2px; }
