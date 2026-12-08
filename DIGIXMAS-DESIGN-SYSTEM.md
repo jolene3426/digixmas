@@ -1,243 +1,408 @@
-# DigiXmas — Permanent Global Design Source of Truth
+# DigiXmas — Global Design System
 
-**Version:** 1.2 · 2026-12-04
-**Owner:** Creative Director / Co-Creator
-**Scope:** All sender and receiver screens, all UI PRs, EN and Traditional Chinese (TC).
-**Status:** Global principles approved in three clarification rounds; implementation and open verification items are identified below. This document supersedes the narrower S06-1/S07 `DESIGN-SOURCE-OF-TRUTH.md` as the master design register. It is not permission to refactor unrelated screens or alter shared product requirements.
+**Version 3.0 · 2026-12-07 · Permanent creative requirements · For review**  
+**Creative Director & Co-Creator:** Melody  
+**Technical Director & Co-Creator:** Jolene  
+**Scope:** All sender, receiver, promotional and future product UI in English and Traditional Chinese.
 
-## 1. Permanent instruction to Codex — read before every UI task
+This master defines mandatory design standards, prohibitions and acceptance criteria. It is not a launch task list, an implementation authorization or a claim that production complies. It supersedes v2.1 as a proposed restructuring of the same approved requirements, subject to Melody's review. Temporary fixes belong to the existing Final UI Consistency PR tracker; local composition, copy, animation and navigation exceptions belong to approved screen handoffs. Do not infer global rules from a local prototype.
 
-Read this document before editing any DigiXmas UI. Inherit the existing approved shared components and responsive foundation. Use the supplied screen-specific HTML, screenshots and exported settings as the visual/composition reference, **not** as a replacement for production architecture or as fixed pixel coordinates. Preserve dynamic sizing, safe areas, real functionality, navigation and data. Do not simplify, duplicate or independently redesign global components. Do not import review controls, simulated browser chrome, fake data, prototype routes or simulated success into production.
+**Normative language:** MUST = required; MUST NOT = prohibited; VERIFY = evidence required before creative review. A stated reference dimension or template-specific value is not a universal token. Explicit approved local exceptions take precedence only within their stated scope.
 
-Before editing, identify the relevant shared components and screen reference; compare them against this specification. Flag discrepancies explicitly, including the affected file/component, conflicting sources, intended rule, proposed resolution and scope. If the rule here clearly resolves a conflict, implement only the authorized correction and report it. If the conflict is ambiguous or changes approved creative direction, shared product scope or technical feasibility, request a decision rather than silently choosing. Do not reopen approved screens merely to make them resemble a new prototype. Record unrelated differences in the Final UI Consistency PR tracker for the consolidated pass.
+## 1. Authority and implementation contract
 
-## 2. Authority and reference register
+### MUST DO
 
-Authority is domain-specific, not simply whichever file is newest.
+- Melody owns art direction, visual identity, creative UX/UI, copy approval and final creative approval. Jolene owns engineering, architecture, functional implementation and feasibility. Shared product decisions require shared agreement.
+- Read this master, the relevant latest approved screen reference, current PRD/functional requirements and existing production components before editing. Read the Final UI Consistency PR tracker for any later approved correction.
+- This master governs global visuals; the latest explicitly approved screen handoff governs local composition, copy and intentional exceptions; the PRD and integrated backend govern behavior, data, authorization and navigation. A later explicit creative approval supersedes older styling within its stated scope.
+- Reuse existing production tokens, components, font loaders, assets, responsive utilities, interaction handlers and localization. Do not introduce a parallel design system or transplant prototype CSS wholesale. Check effective styles, not just declarations: older HTML exports may contain layered overrides and obsolete defaults.
+- Reference HTML is a composition and interaction illustration, not production architecture. Never ship preview selectors, fake data, simulated authentication or success, artificial browser chrome or review routes.
+- If sources conflict, identify the component/file, expected rule, actual behavior and proposed resolution. Resolve clearly authorized in-scope corrections; flag ambiguous decisions for Melody/Jolene. Log unrelated visual defects for the Final UI Consistency PR. Do not silently redesign other screens.
+- Follow the agreed repository and approval workflow: verify base/dependencies, preserve worktrees, implement approved scope, provide review evidence, obtain creative approval and coordinate submission/merge with Jolene.
 
-| Source | Governs | Verification status |
+### MUST NOT DO
+- Do not silently redesign unrelated screens, invent parallel components, ship prototype-only UI, change backend behavior or merge without authorization.
+
+### VERIFY
+- Record the governing master version, approved local reference, applicable PRD requirements and any conflicts. Report missing references instead of guessing.
+
+## 2. Visual identity, branding and color
+
+### MUST DO
+
+Warm, sentimental, playful, charming, nostalgic and handmade. Original crayon/storybook artwork is intentionally imperfect; functional UI is clean, structured, readable and restrained. A hybrid of simple color blocking and selected handmade details. Decoration supports hierarchy, never competes with tasks.
+
+#### Color tokens
+
+| Role | Value | Usage |
 |---|---|---|
-| This master document + subsequent explicitly approved creative decisions | Global design rules, intentional overrides, inheritance and conflict handling | Consolidated from supplied S01–S05 summary and S06-1/S07 decisions |
-| Final UI Consistency PR tracker | Approved corrections and deferred consistency work | Named by user; full current tracker not independently inspected |
-| `references/PR5_S05_Final_Approved_Copy.zip` (original upload, unchanged) | Approved component geometry, SVG stitching, controls, Back navigation, artwork/interaction reference | Actual ZIP inspected; historical rules in it must not override newer explicit approvals |
-| DigiXmas Core UI Design System | Global colors, typography and component styling | Supplied summary; full original document not independently inspected |
-| Approved responsive foundation — PR #6 | Production viewport, scaling, safe areas, overflow | Supplied summary; PR code not audited in this consolidation |
-| DigiXmas PRD + integrated production architecture | Product behavior, data, navigation, technical constraints | Named authority; current PRD and production code not audited |
-| Bilingual Copy Master | Approved EN/TC copy, with later explicitly approved screen corrections | Named authority; full master not audited |
-| Asset List / Asset Library | Original illustrations, approved exports, production status | Named authority; full library not audited |
-| Latest approved screen-specific package/screenshots/settings | Screen composition, content grouping, screen-specific approved overrides | S06-1/S07 V2 and S05 inspected; earlier packages not independently reopened |
+| Page ivory | `#F8F6F1` | Main surface, primary button text/stitches |
+| Frame cream | `#F6EED3` | Existing decorative outer frame tone |
+| Cocoa | `#63391F` | Main text, default primary CTA, outlines where approved |
+| Cherry red | `#A12F2B` | Accent, approved outlined variant and explicitly approved CTA emphasis |
+| Dusty blue | `#8EADC3` | Existing accent |
+| Marigold | `#DDB45B` | Existing selection/accent |
+| Chestnut | `#986044` | Existing component-specific outline where approved |
 
-**Conflict policy:** Explicitly approved later creative rules override older design settings in their stated scope. The PRD and production architecture govern functional requirements, not arbitrary visual redesign. Existing shared components and approved S05 source establish exact inherited geometry and behavior where this document does not override them. Screen references specify visual intent and explicitly approved screen exceptions; they cannot silently change global components. A screenshot is not an absolute layout specification. For unresolved conflicts between these authorities, report them and obtain the relevant Creative Director / Technical Director decision.
+Always write **DigiXmas** (capital D and X, no spaces or hyphens) in user-facing EN and TC copy, emails, sharing, metadata, legal text and credits. Do not change technical identifiers, URLs, filenames or original logo artwork. Use the original logo wherever specified; a typed name is not a logo substitute.
+- Default primary is cocoa; use cherry red or other colors only for their approved roles. Preserve lighter receiver styling. The illustration palette does not authorize recoloring original assets.
 
-### Screen reference register
+### MUST NOT DO
+- Invent colors, gradients, glows, shadows, emphasis treatments or substitute logos. Do not use an existing accent token as permission to add unapproved emphasis.
+- Do not use Digi Xmas, Digi-Xmas, Digixmas or other inconsistent spellings in user-facing text.
 
-| Implementation group | Reference | Scope |
+### VERIFY
+- Compare actual rendered colors, original logo and spelling in both languages, including email, metadata, credits and shared output.
+
+## 3. Typography, hierarchy and bilingual copy
+
+### MUST DO
+
+| Role | English | Traditional Chinese |
 |---|---|---|
-| PR 1 | `DigiXmas_S01-S03_Final(1).zip` | S01–S02 |
-| PR 2 | Same package, final merged settings + approved account footer | S03 |
-| PR 3 | `DigiXmas_S04-S06_V15(1).zip` | S04 Workshop |
-| PR 4 | Same V15 package | Photo, Letter, Trinket editors |
-| PR 5 | `PR5_S05_Final_Approved_Copy.zip` | S05 Arrange Gifts |
-| S06 | `DigiXmas_S06_Final_Export.html` plus approved screenshots | Calendar and Christmas Tree preview, unlocked for implementation |
-| S06-1/S07 | `screen-handoff/DigiXmas_S06-1_S07_Optical_Final_v2.html` (original V2 handoff, unchanged) | Wrap confirmation; Share and optional inline feedback |
-| Receiver | Subsequent approved screen references | Do not infer unapproved receiver compositions from sender prototypes |
+| Display headings / titles | Comic CAT | LXGW Marker Gothic（霞鶩漫黑） |
+| Body, subtitle, helper, label, button | Manrope | Huninn |
 
-Use actual approved screenshots and final settings accompanying each package. Older iterations are superseded where a later approval exists. PR grouping is the supplied project register; confirm actual target branches with implementation owner.
+JasonHandwriting is no longer approved. Reuse `LXGWMarkerGothic.woff2`; verify the actual asset and loader. Every English display-title role must map to the corresponding TC display-title role, including page, modal, gift reveal, celebration, error and conditional headings. Assign fonts by semantic role rather than translated string; preserve intentionally English-only titles and approved mixed-language runs. Use the actual project font files and production font-family/weight mappings. Do not merely declare font names and assume they work. Inspect network/font loading, computed styles and actual rendered faces after `document.fonts.ready`; check glyph coverage and intentional mixed-language runs. A fallback font is not an approved final rendering. Never replace missing typefaces with a similar-looking typeface without approval. Report missing assets before calling typography QA complete. Retain native Google sign-in component typography rather than forcing product display typography onto it. Approved local mixed-language font exceptions are retained.
 
-## 3. Visual identity and tokens
+#### Scale and spacing
 
-Cocoa Toyshop: warm, whimsical, nostalgic, sweet, handmade and deliberately imperfect crayon/storybook illustration. Hybrid UI: structured color blocking and selective handmade details; decorative framing is a signature, patterns are not mandatory everywhere. Preserve legibility and usability.
-
-| Token | Value / rule |
+| Role | Current reference |
 |---|---|
-| Page ivory | `#F8F6F1` |
-| Decorative outer frame cream | `#F6EED3` |
-| Main cocoa text / default primary fill | `#63391F` |
-| Cherry red | `#A12F2B`; accent, standard outlined secondary text/border, explicitly approved wrap CTA |
-| Dusty blue | `#8EADC3` |
-| Marigold / selection | `#DDB45B` |
-| Chestnut | `#986044`; existing approved component-specific outline where applicable, not a replacement for global cocoa |
-| Primary text / stitches | `#F8F6F1` |
+| Standard page title | Existing named display variant; 32px reference on approved arrangement screens |
+| Modal title | Existing named modal variant; 28–30px reference |
+| Subtitle | 15px, reference line-height 1.4 |
+| Helper / functional labels | 13px |
+| Supporting copy / flat Back | 12px; Back reference weight 600 |
+| Primary CTA | 16px |
+| Secondary / utility CTA | 13px |
+| Compact receiver CTA (both tiers) | 14px; see §6.9 |
 
-Texture is the default background treatment; use plain ivory in explicitly approved functional sections. Cocoa is the default primary CTA; cherry red is reserved for explicitly approved emphasis. No new color tokens without approval. Do not globally change all CTAs to cherry red. Preserve original wallpaper, decorative frame and illustrations. Use plain ivory where approved for functional focus (S07 feedback); no added blue or cream celebration color block was approved.
+Do not convert all headings to one size: celebration, workshop, modal, section and compact variants retain approved differences (e.g. 40px celebration, 24px feedback heading in earlier approved references). These title sizes are template references, not universal hardcoded dimensions. Use shared type tokens and actual approved components. Body weights and detailed spacing inherit from production rather than newly invented universal values.
 
-## 4. Typography, copy and optical alignment
+- Title and subtitle are one information group: **4px title-to-subtitle gap** for standard adjacent title/subtitle pairs in the approved latest result/modal patterns. Apply consistently; do not let a generic flex gap or compact breakpoint override it. Where an approved screen intentionally separates them with artwork or specifies a different composition, retain that exception.
+- Information/action groups have clearly more separation than related text. Use existing shared spacing tokens and approved per-template settings. No arbitrary giant spacers or invisible reserved illustration slots. Closely attach signatures to their messages; use the approved local spacing.
+- EN copy uses sentence case, not globally uppercased stored strings. Use natural Traditional Chinese (Taiwan-style phrasing), not Simplified Chinese or literal translation. Keep approved wording, punctuation and intentional line breaks; allow sensible responsive reflow. Audit grammar, spelling, capitalization and punctuation in both languages; all English button labels use sentence case (e.g. Next: Arrange gifts). Use 工作坊 consistently, never 工作臺 or 工作台; Back to my workshop / 回到我的工作坊. No unnecessary trailing periods or Chinese full stops in subtitles and supporting instructions; preserve intentional questions, exclamations and tildes; explicit approved punctuation is retained. Exclamation marks support emotional emphasis. Use actual outlined heart ♡ where specified, not an emoji or literal less-than-three.
+- Preserve user-facing naming and bilingual copy from the latest approved screen reference/copy master; no unsolicited rewrites. Keep semantic text accessible even when punctuation positioning is adjusted.
 
-| Role | Font |
-|---|---|
-| EN display title | Comic CAT |
-| EN body, labels and functional UI | Manrope |
-| TC display title | LXGW Marker Gothic (existing `public/fonts/LXGWMarkerGothic.woff2`) |
-| TC body | Huninn (current working body assignment; verify against approved integrated font setup) |
+### MUST NOT DO
+- Use JasonHandwriting, unapproved fallback typefaces, or body fonts for translated display headings. Do not flatten distinct title variants, force all caps, introduce unsolicited rewrites or use Simplified Chinese.
+- Do not add blank lines or spacers just to equalize languages. Preserve approved expressive spelling and punctuation, including Sweeet! where specified.
 
-Use the actual project font assets and verified font-family mapping. Do not silently accept fallback rendering as approved typography. Reuse the existing Workshop Marker declaration and its bundled LXGW Marker Gothic asset for TC display headings. Verify production mapping and glyph coverage. Fonts are not distributed with this master file or the V2 handoff. Review-only font pickers do not belong in product UI.
+### VERIFY
+- After fonts load, inspect actual glyph faces and computed styles for every equivalent EN/TC title, modal, conditional and success/error state. Check optical balance, line breaks, grammar, spelling, terminology and sizing.
 
-- Display headings are playful; explanatory copy is plain, concise and functional; CTA labels describe the action. EN buttons sentence case (Comic CAT may visually render capitals in headings). Do not globally uppercase stored copy.
-- Translate intent naturally, not word-for-word. Use approved bilingual strings. Avoid repeated words or punctuation. Exclamation marks are reserved for emotional emphasis; no unnecessary trailing periods in subtitles.
-- Use a shared typography scale with named display variants (standard page, modal, celebration, section heading). Reuse the established variant on equivalent screens; the reference sizes below establish starting mappings, not permission to invent new sizes or globally resize approved screens. Exact shared token mappings must be verified against approved components before implementation.
-- Group title and subtitle closely; give more space between information and action groups. Preserve screen-specific size differences. S05 exported settings use title 32, subtitle 15, modal title 28 as reference values, not universal hardcoded scales. S06-1 modal title increased to 30; S07 celebration title 40; feedback display heading 24; subtitle 15, line-height 1.4, title/subtitle gap 4px in final review. These are screen reference values, responsive to available space, not a reason to resize earlier approved screens.
-- Intentional line breaks may be used in approved compositions; allow natural reflow on narrower screens and longer TC strings. Avoid clipped text and forced line widths.
-- **Optical centering is locked:** where visual mass differs from geometric width (leading icons, punctuation, asymmetric glyphs), center the perceived label/heading on the intended content axis. Centered Back labels use equal leading/trailing tracks (18px chevron and equivalent invisible trailing space, 5px gap each); text midpoint aligns with the modal/content midpoint. Do not use arbitrary pixel nudges or center the combined icon/text bounding box instead. Keep left-aligned Back navigation left-aligned. Use punctuation hanging or an equivalent robust approach when needed, with no clipping, accessible text intact and responsive wrap. Verify both EN and TC using loaded fonts.
+## 4. Optical alignment, spacing and responsive layout
 
-## 5. Shared button and navigation system
+### MUST DO
 
-Use existing shared components and actual S05 SVG decoration (`style.css`, `app.js` / `decorateButtons`, scoped `s05.css`, `review.css`). Do not recreate with approximated CSS dashed pill borders or duplicate stitch layers.
+**Centered CSS boxes are not evidence of optical centering.** The perceived visual mass of the actual rendered text, artwork and CTA must align on the intended visual axis.
 
-### Page-template consistency and width
+#### Horizontal
 
-Three button tiers (primary, secondary, utility) plus a separate Back navigation component are locked. Equivalent actions on similar screens must use the same placement, width, height and proportions. In particular, progression/Next actions and the Photo, Letter and Trinket editor primary actions inherit their approved template dimensions and anchor. Full content width is not mandatory; do not independently size equivalent progression actions to each label. Standalone actions and modal confirmations may remain content-sized, with stable dimensions across success states. No new fixed percentage or universal progression width was approved; derive exact dimensions from the corresponding approved template and report conflicts. The Creative Director explicitly approved this width hierarchy on 2026-12-04: Next/sequential progression and editor Done actions use consistent dimensions within their equivalent templates; standalone Copy link, Send it, modal confirmations and utility actions are content-sized; Back navigation is optically centered where appropriate. Content-sized does not mean changing dimensions during interaction states. All widths remain bounded by the available viewport and retain usable touch targets.
+- Center visible titles, subtitles, signature and standalone CTA labels on the same intended content axis. Do not center an icon-plus-label bounding box at the expense of the visible label. Centered Back uses equal leading/trailing tracks (18px chevron, matching invisible trailing track, 5px gaps); preserve intentionally left-aligned Back.
+- Evaluate Chinese full-width punctuation and asymmetric glyph spacing after the actual fonts load. Use robust punctuation hanging/optical adjustment only where necessary; no clipping, no changes to accessible text, no universal arbitrary offset. Inspect both languages individually.
+- Size and align artwork by its visible alpha bounds, not the transparent file rectangle. Preserve proportions, aspect ratio and approved rotations. Do not stretch art to fill a box.
 
-### Primary CTA
+#### Vertical
 
-- Default fill cocoa `#63391F`, ivory label and stitch, pill radius 999px, no solid outer border. S06-1 Confirm & wrap is the approved cherry-red override; S07 Copy link and Send it are cocoa.
-- Standalone reference: 16px label, 48px minimum visible height, 12px vertical / 24px horizontal padding, content-sized unless approved composition calls for a wider CTA. Minimum accessible target 44×44 CSS px; preserve earlier screen-specific responsive sizing such as workshop row alignment. Do not stretch a button merely to fill a container.
-- Stitch SVG inset 4px on every side; stroke 1.2px, dasharray `6 5`, rounded line caps, ivory; rounded rect radius `(rendered button height - 8)/2`, update on resize. One stitch layer only, no CSS dashed approximation. Preserve stitch in translated labels and state changes.
-- Resting shadow `3px 4px 6px rgba(99,57,31,.25)`; pressed movement `translate(1px,2px)` with shadow `1px 2px 3px rgba(99,57,31,.18)`; 100ms transition. These actual S05 values supersede the earlier exploratory `0 3px 5px` shadow. Do not replace with generic scale-only or shadowless behavior. Honor reduced motion.
-- Use approved focus-visible treatment (S05 shared primary uses 3px selection outline with 3px offset); do not remove accessible focus indications. Disabled/unavailable styling must be distinguishable from success.
+- On centered primary screens, center the main content group (title/artwork/message/actions as applicable) in the usable framed viewport, accounting for visible visual weight. Logo, global controls and edge decorations should not accidentally push this group down or up. Keep them independently anchored where the approved composition calls for it.
+- Center the complete group for each state. When artwork is removed, collapse its slot and spacing, then recenter; do not leave phantom placeholders. Keep intentional hierarchy and grouping, not identical global gaps between every element.
+- Within the same template, switching languages must not resize or reposition hero artwork. Standalone button widths may adapt to the translated label, but their optical center and vertical anchor must remain stable. Conditional copy must not cause avoidable layout shifts; reserve only the space genuinely needed for both translations. Never create conspicuous blank lines between related text just to equalize language heights. If stable anchors and optical centering conflict, preserve readability and approved composition; report the tradeoff.
+- No universal fixed pixel offset is approved. A preview-specific offset is not a production rule. Compare rendered screenshots with actual fonts, not just DOM measurements. Adjust using bounded template layout, not a collection of per-language hacks.
 
-### Other variants (do not collapse into one generic secondary style)
+#### Responsive foundation
 
-| Variant | Rule |
-|---|---|
-| Standard outlined secondary | Ivory fill, cherry-red text/outline, pill; approved S05 shared secondary has elevation and press behavior. Preserve existing component-specific rules unless explicitly overridden. |
-| Lightweight flat secondary action | Where explicitly approved, solid outline, 13px label, 44px minimum touch target, approximately 18px side padding, no shadow; do not apply this override indiscriminately to all legacy outlined buttons. |
-| Workshop utility | Approved S05 dashed outline rounded rectangle, 13px reference text, 44px minimum target, approximately 14px side padding, flat treatment for Shuffle and drag-to-delete. Preserve approved icons and actual drag semantics; delete drop zone is not necessarily a tap button. |
-| Back navigation | Flat text + chevron, no fill/border/shadow; cocoa, 12px / 600, 18px chevron, 5px gap, 44px minimum target. Use optical centering for centered placement; keep top-left Back anchored as approved. |
-| Language/sound | Existing round control component; separate from primary pill/flat navigation system. |
+Mobile-first, phone-focused. Reuse the integrated responsive viewport foundation (PR #6). The frame fills the actual available dynamic viewport, with real safe-area and browser chrome handling. Reference dimensions are test fixtures, not fixed production page sizes.
 
-**Scope note:** S05 base CSS gives `button.secondary` and workshop pill actions a shadow; the S06-1/S07 review approved flat navigation and lightweight/utility treatments, not deletion of every pre-existing secondary shadow. Preserve the variants, and flag any ambiguous component mapping before global cleanup. The abandoned compact 32px outlined Back experiment is not approved; use the flat Back pattern.
+- Reference iPhone 15 Pro: 393×852 CSS px; Safari usable-height fixture: 393×696.
+- Also check compact 375×667 and larger 430×932, expanded/collapsed mobile browser bars, safe areas, keyboard and text scaling.
+- Primary screens should not scroll unnecessarily. Keep frame and controls stationary where approved. Use bounded responsive spacing and artwork scaling first; preserve legibility and touch sizes. If accessibility or real constraints require overflow, use appropriate internal scrolling rather than clip content or shrink the entire interface.
+- Do not expand page height just to fit content; do not hardcode screenshot positions, browser chrome, device dimensions, or a single fold location. S07 share/feedback and necessary editor/modal internal overflow are approved exceptions.
 
-### Success, failure and disabled states
+### MUST NOT DO
+- Treat transparent image rectangles or geometric text boxes as proof of visual centering. Do not use arbitrary global offsets, fixed device canvases, unnecessary scrolling, clipped actions, phantom slots or uniform spacing between unrelated groups.
+- Do not resize or move hero illustrations when switching languages; do not lock button widths merely to prevent language-related shifts.
 
-- Show success only when the underlying operation actually succeeds. Label changes in place; preserve original color, stitch, size, alignment and shadow. Reserve enough width for default/success labels in both languages. Keep CTA placement stable; no extra Copy link confirmation line.
-- Grey communicates unavailable/disabled, not successful completion. Keep success visually active even when duplicate submit is prevented; expose the correct semantic state and avoid implying a new action that cannot happen.
-- Use the shared interaction system across screens, with only explicitly approved screen-specific animations. Reuse press/release interaction for actual activation. Prevent duplicate irreversible actions and submissions while pending. Use existing production errors/retry patterns; do not show success or celebration on failure.
-- S07 note acknowledgement is an intentional exception to no extra success text: small centered Thank you! beneath the button, only after success.
+### VERIFY
+- Compare actual rendered screenshots in EN/TC at 393×852, 393×696, 375×667 and 430×932. Test mobile browser chrome, safe areas, keyboard and text scaling. Confirm hero and CTA anchors, content balance, hit areas and no unintended overlap or overflow.
 
-## 6. Global controls, forms and modals
+## 5. Background, frame, artwork and image rendering
 
-### Language and sound
+### MUST DO
 
-**Language toggle — sender and receiver.** Use the same circular control in both languages. In English, display CN with cocoa fill and ivory text. In Traditional Chinese, display EN with ivory fill and cocoa text. The label shows the destination language. Use Manrope at the approved bold weight, one thin cocoa border, the existing shadow and identical geometry and position across both states. Keep a separate keyboard-only focus indicator. Preserve the language preference across navigation.
+- **Wallpaper opacity is exactly 4% (`0.04`).** Use the original wallpaper asset and the existing approved scale/repeat behavior. It must actually render behind content. Do not omit it or increase opacity to compensate for a rendering error. Apply opacity to the wallpaper layer, never to the whole page. Plain ivory is used only in explicitly approved functional areas. Do not add solid section backgrounds unless explicitly approved.
+- Use the approved original decorative frame WebP, anchored flush to the viewport edges. Retain the 18px reference layout width and existing content padding. Artwork thickness must provide full edge coverage without moving the content inward.
+- All four edges must be flush, visible and continuous: no missing right edge, exposed strip outside the frame, awkward corners or distorted strip direction. Inspect transparency margins and actual visible bounds; reuse the existing edge construction or correct orientation/cropping within the authorized scope. Do not approximate the frame with CSS borders.
+- Use the original DigiXmas logo asset where specified, not typed branding, SVG recreation or generated substitute. Follow approved screen-specific logo placement.
+- Use original WebP artwork from the approved asset package/library, with existing approved crops and placement. If multiple background illustrations are supplied on one sheet, extract them as independent assets without redrawing; preserve their approved page-specific placement, angle and visible size. Verify filenames/mapping and alpha bounds before replacing production assets. Do not indiscriminately substitute unrelated illustrations. Use the approved corresponding WebP assets consistently across editors, previews, receiver surfaces and exports; preserve transparency, aspect ratios and visible dimensions. Do not replace fonts, audio or SVG controls with artwork. Preserve original placement after extracting individual decorations; gingerbread dough decoration is exclusive to S03.
+- Layering: ivory base → wallpaper → decorative frame → approved decorative artwork where it overlays the frame → legible content/interactive controls. Decorative art must not obscure text, hit areas or focus. Edge-anchored art stays attached to the intended edge across screen sizes; preserve intentional cropping. Functional artwork and explicitly approved foreground animation are exceptions to the decorative layer rule.
+- No replacement illustrations, generic icons in place of art, additional ornament designs, or new decorative treatments without creative approval. Keep any missing asset visible as a reported blocker in development rather than silently inventing a replacement.
 
-**Sound control.** Preserve the original approved icons, on/off state, geometry, warm shadow, safe-area anchors and keyboard focus. The broader sender and receiver sound-control consistency pass remains deferred to the Final UI Consistency PR.
+#### 5.1 Canonical artwork sizing and ornament normalization
 
-### Fields
+- Determine visible alpha bounds, excluding transparent canvas padding, before calculating scale or alignment. Preserve original proportions; never stretch images to match a container.
+- All five ornament types (letter, photo, teddy, snow globe, gingerbread) must have the same visible artwork height before rotation. Use the final approved Receiver PR 5 sizing as the canonical reference across S06 Sender Preview, R07 Receiver Tree, hanging states and exported tree images. Obtain the actual reference height from the approved implementation; do not invent one.
+- For each ornament, scale uniformly by target visible height divided by its unrotated visible artwork height. Widths may differ naturally. Center the visible artwork, not its transparent canvas. Apply approved rotations only after sizing; never normalize rotated bounding rectangles, force equal widths or distort the original art. Preserve intentional cropping and alignment.
+- Verify all five types side by side at the same scale and in actual preview, tree and exported image. If alpha fringes make bounds ambiguous, compare with the original approved artwork; do not destructively trim source assets.
 
-Reuse approved existing field components and apply the following reference hierarchy to new forms: label 13px/600 cocoa, left aligned; 3px label-to-field gap, 12px between groups, minimum input height 44px. Labels, input/select/textarea outer edges align on a common axis; use consistent inner text inset, borders, radius and focus treatment from approved editor components. No accidental native sizing differences. Use box-sizing border-box, responsive widths and visible focus; do not clip labels or keyboard input. Required indicators consistent. Preserve screen-specific editor fields; apply unrelated corrections via consistency PR rather than changing old screens in new work.
+#### 5.2 Photo frame apertures
 
-### Modals
+- All four frame styles must use their own approved aperture bounds and clipping/mask. Uploaded photos fill the aperture completely, preserving aspect ratio; crop excess image rather than stretching or letterboxing. Keep the photo behind the decorative frame. Preserve intentional white areas of the frame itself, existing adjustment/zoom controls and the selected crop.
+- Test portrait, landscape and square photos across every frame; no unintended white gaps, leakage, distortion or inconsistent crop between editor, gift slot, preview, receiver reveal and export. Reuse the same crop geometry and stored adjustment rather than independently fitting each surface.
 
-Use standard cocoa-brown border, ivory surface, existing approved radius and close component. Close X is transparent with no unexpected red fill; accessible touch area. Overlay for S06-1 `#392014` at 45%. Information group and action group distinct. Fit visible viewport and keyboard; allow internal overflow if needed for access. Preserve escape/close/back behavior from product requirements; no accidental commit on dismiss. S06-1 normally no scrolling, but do not clip essential actions under constrained height or accessibility settings.
+### MUST NOT DO
+- Omit wallpaper, change its 4% opacity, apply opacity to the entire page, inset the frame, expose white strips, distort frame edges or approximate original artwork with CSS.
+- Use a combined decorative sheet as a single background when its elements are intended to be independently placed. Do not allow decoration to intercept functional touch areas.
+- Size ornaments by transparent canvas or rotated bounding boxes, force identical widths, stretch artwork, or destructively trim originals. Do not letterbox photos inside apertures or discard saved crop adjustments.
 
-## 7. Responsive composition, assets and browser integration
+### VERIFY
+- Inspect all four viewport edges, wallpaper opacity, asset mapping, independent decoration placement and stacking, visible alpha bounds and actual aspect ratios.
+- Compare all five ornament types at the canonical unrotated visible height and compare preview, tree and export. Verify every photo aperture with portrait, landscape and square images and check consistency of saved crops.
 
-- Phone-only/mobile-first. Reference iPhone 15 Pro logical screen is 393×852 CSS px. Screenshot with browser bars approximates 393×696 usable content; these are review fixtures only. Neither is a hardcoded production container size. Browser controls, orientation, keyboard and safe areas change available viewport.
-- Use a shared spacing scale inherited from approved components, with bounded responsive adjustments and explicitly approved exceptions. Preserve component dimensions, typography and touch targets; adjust spacing and decorative artwork proportionally within limits first. If content still cannot fit comfortably, permit necessary internal scrolling instead of shrinking text or controls. Do not uniformly scale the whole interface.
-- Inherit integrated PR #6 responsive foundation; use actual available dynamic viewport and safe-area handling. Preserve proportional composition, bounded responsive spacing, readable text and touch targets across smaller/taller phones. Avoid unbounded spacers, absolute screen-coordinate anchoring and forcing a heading to a predetermined fold position.
-- Outer decorative frame flush to all four available viewport edges. Extend background into extra available space without enlarging, stretching or unnecessarily repositioning approved content. Browser tint matching outer frame where supported is pending refinement; OS/browser chrome is not app-controlled everywhere. Black simulated bars are review-only and must not ship.
-- Decorative artwork anchored relative to edges, retaining intentional cropping; edge-anchored assets stay attached to their approved viewport edges across sizes. Decorative artwork must sit behind text and interactive elements if they overlap; never obscure legibility, focus or hit areas. Intentional functional artwork interactions and explicitly approved foreground animations remain distinct exceptions. Check actual visible alpha bounds and contrast even when artwork is behind content. Size according to visible alpha bounds rather than transparent PNG canvas; account for rotation and overlap. Preserve aspect ratios, original artwork and alpha. Do not stretch illustrations. Use original assets from library; do not invent replacements. Keep review sliders/settings as reference metadata only.
-- Avoid unnecessary page scrolling. Preserve existing approved non-scrolling screens and necessary internal scrolling in editors/modals/accessibility cases. S07 is the intentional scrollable sender-page exception in this review: stationary frame/global controls, internally scrolling content, primary share action first, optional feedback below. Never expand the phone preview to fit scroll content. Do not prevent access on constrained devices merely to keep a screen fixed.
-- QA reference modes: 393×696 Safari content, 393×852 full logical screen, 375×667 compact, 430×932 large; also test actual mobile Safari expanded/collapsed chrome, keyboard, long TC strings and text scaling. The exact visual fold varies by device.
+## 6. Component system
 
-### Tree ornament sizing and style
+Reuse approved production components; preserve equivalent action hierarchy and screen-template differences. Sender actions may be more substantial than receiver actions. Do not flatten this intentional distinction or apply one universal button to every use case.
 
-Use the approved S06 Christmas Tree as the shared visual reference for every hung-gift display. Give photos, letters, snow globes, teddy bears and gingerbread their type- and variant-specific scale from the artwork’s visible alpha bounds. Ignore transparent PNG padding. Gingerbread establishes the visible footprint baseline. The approved optical adjustment shares the visible-height difference between the reference letter and gingerbread: letters come down, and the other ornaments come up. Use the integrated S06 calculation as the reference so a given gift displays consistently wherever it is hung on the tree. Preserve its original illustration, aspect ratio, approved center and rotation.
+### 6.1 Primary stitched pill
 
-Scale the tree and ornaments together across viewports. Keep the approved tree size, artwork layering and clear spacing around the rotated illustrations. Verify with mixed gifts and repeated types. Reuse the approved S06 styling and sizing for subsequent sender and receiver tree work within its authorized scope.
+**MUST DO**
 
-## 8. Approved S06-1/S07 screen-specific rules
+- Default cocoa fill `#63391F`, ivory text/stitch `#F8F6F1`; approved cherry-red override only where specified. Pill radius, no solid outer border.
+- 16px label, minimum 48px visible height, 24px horizontal padding, content-based width for standalone actions. Standard progression and editor Done actions keep consistent dimensions/anchors within their approved equivalent templates. Never stretch standalone buttons to fill the page. Keep center stable across language changes.
+- Current primary resting shadow: `0 3px 5px rgba(99,57,31,0.24)`; this replaces the historical S05 resting-shadow value in the December 4 master. Use existing approved press behavior and verify it with the current component; do not reintroduce obsolete shadow overrides.
+- Exactly one SVG stitch layer, inset 4px on all sides, equal rounded geometry based on rendered dimensions. Existing approved reference stroke 1.2px, dasharray `6 5`, rounded caps, ivory. Radius follows inset pill geometry; regenerate on resize, no stretching or uneven corner dashes. Do not use an approximate CSS dashed border, double stitch, extra ring, or raster stretch.
+- Keep width stable for default/pending/success labels within a state. Preserve approved press/release behavior and reduced-motion support. Accessible hit target at least 44×44 CSS px.
 
-These are local composition and copy decisions, not global defaults. Use V2 final HTML and README for visuals; use master rules above for inherited components. S06 Preview follows the separately approved final export and screenshots. Real wrap/share/feedback behavior is governed by PRD and production APIs, not prototype simulation.
+**MUST NOT DO**
 
-### S06-1 — Wrap confirmation
+Do not stretch stitches, add a second stitch or border, use a CSS approximation, or make standalone actions full width by default.
 
-| Element | EN | TC |
-|---|---|---|
-| Title | Ready to wrap? | 準備好了嗎？ |
-| Subtitle | Once your calendar is wrapped, / you can’t make any changes | 打包好就不能修改囉～ |
-| Primary | Confirm & wrap | 確認打包 |
-| Back | One last look | 我再看一下 |
+**VERIFY**
 
-Slash denotes intentional EN reference line break, not literal text. Cherry-red stitched primary with shared shadow/press, flat optically centered Back, standard brown modal border and dimming. Wrap is irreversible; closing/Back returns to preview without committing. Trigger foreground holiday burst only after actual wrapping succeeds, from center of confirmation button; quick outward burst then transition to S07 (~900ms approved placeholder reference), no burst on modal open. Red/marigold/blue snowflakes, ribbons, stars and paper bits. Prevent duplicate wrap, honor reduced motion, show error/retry on failure. Custom hand-drawn particles parked; experimental gravity/jitter version rejected, not part of final handoff.
+Measure visible height, padding, text, shadow, one SVG and 4px inset. Inset radius = (rendered button height − 8px) / 2; verify geometry after width changes.
 
-### S07 — Share first; optional feedback below
+### 6.2 Secondary outline pill
 
-| Element | EN | TC |
-|---|---|---|
-| Title | Sweeet! | 驚喜完成囉！ |
-| Subtitle | Your surprise is ready to share | 快去分享吧 |
-| Link label | Recipient link | 收件人連結 |
-| Copy button | Copy link | 複製連結 |
-| Copy success | Link copied! | 已複製！ |
-| Back | Back to my workshop | 回到我的工作坊 |
-| Feedback heading | Leave us a note | 留言給開發者 |
-| Feedback subtitle | A suggestion or just a hello | 你覺得這個 project 怎麼樣？ |
-| Name | Name * | 名字 * |
-| Role | I am… * | 你是… * |
-| Role options | Gift maker / Gift receiver / Both | 做禮物的 / 收禮物的 / 兩個都有 |
-| Note | Note * | 留言 * |
-| Submit | Send it | 送出 |
-| Success | Note sent! | 送出囉！ |
-| Acknowledgement | Thank you! | 謝謝你！ |
+**MUST DO**
 
-Keep existing TC feedback heading/subtitle rather than translating the new EN heading; verify exact retained strings against final HTML/copy master. English role remains I am… (do not apply rejected How did you use DigiXmas? to English). All three fields required **only if submitting optional feedback**; role must be deliberately selected, no silent default. Do not gate sharing or Back on feedback. Inline form, not popup. Keep optional form below primary sharing, no standalone thank-you on initial page.
+- 13px label, minimum 44px visible height and touch height, 18px horizontal padding, content-sized. Flat/no shadow for the current approved lightweight secondary treatment.
+- Use the approved outline/text color and surface for its specific role (existing cherry-red or cocoa variants). Preserve the lighter receiver outline styling. Do not add primary stitching or bulky elevation. Existing explicitly approved screen-specific exceptions remain; report any conflicting historical component styling rather than globally changing unrelated screens.
 
-Composition: signature texture in share section, plain ivory feedback section, divider, centered feedback display title/subtitle; left-aligned common field edges. Share field group narrower than full content (85% reference with compact fallback). Cocoa Copy link centered as visual anchor around midpoint of usable Safari reference, natural content-based width stable across success. Flat Back text centered optically beneath it. Reduced gap from Back to divider (one-third reduction from previous review), with bounded responsive spacing. Feedback heading may peek near bottom; do not force it to the fold with a large spacer. S07 scrolls internally. Keep exact approved reference composition where compatible with dynamic viewport rules.
+**MUST NOT DO**
 
-Copy success only after actual clipboard success. Keep brown success button; no additional status text below. Note success keeps brown button and small acknowledgement below, using S05 Christmas Day label typography as reference (verify actual effective style from `s05.css`, not generic caption). Prevent duplicates, allow appropriate new-note flow if supported by product behavior. Handle error/retry and keyboard using existing architecture. Prototype sample URL, wrap, sound, workshop navigation and feedback backend are simulations; never ship them.
+No primary stitching, shadow or bulky elevation. Do not convert flat Back into this variant.
 
-## 9. Implementation and QA gate
+**VERIFY**
 
-Before edits: identify authoritative files, approved screen exceptions, target branch/PR, existing shared components and potential discrepancies. Reuse components, tokens and responsive utilities. Keep unrelated screens untouched; consolidate historical small fixes in Final UI Consistency PR. Do not make production screens depend on obsolete prototypes or review-only routes.
+Verify 44px standard visible height and hit area, 13px label, 18px horizontal padding, approved outline and natural width.
 
-Before requesting review, test both languages and actual loaded fonts; inspect SVG stitch geometry at multiple widths and in resting/pressed/success/disabled states; compare controls and shadows against S05; verify optical label midpoint for both centered Back controls, and punctuation-heavy headings; verify label/input alignment, focus, touch targets and keyboard access; verify compact/tall/browser viewport behavior and S07 internal scroll; confirm artwork alpha bounds/cropping; check real backend/clipboard success, errors, pending/duplicate protection and reduced motion. Compare screenshots to approved reference for intent and hierarchy, not pixel equality across different viewports. Report what was actually tested, which tests were simulated and what remains unverified.
+### 6.3 Utility dashed rectangle
 
-### Mandatory overlap audit
+**MUST DO**
 
-For every changed screen, inspect all visible elements and hit areas at compact, reference and tall viewport sizes, in EN and TC, including modal, keyboard, scrolling and relevant interaction states. Check text/text, text/control, control/control, artwork/content, frame/content, global controls and clipping/overflow. Distinguish intentional decorative overlap (behind content and legible) from unintended collisions. Check rotated artwork and actual visible alpha bounds, not only rectangular image boxes. Flag every unintended overlap with screen, viewport, language/state, affected elements, screenshot or measured evidence where available, severity and proposed adjustment. Adjust spacing and artwork first within approved bounds; keep edge anchors, type scale and touch targets. Fix in-scope issues when the master clearly authorizes the correction; flag out-of-scope issues for the consistency PR and seek approval for design exceptions. Do not mark an unresolved blocking overlap as passed. Do not claim a viewport or state was tested if it was not.
+- Existing rounded rectangle with dashed outline, 13px label, minimum 44px visible height and target, 14px horizontal padding, no shadow. Reuse actual approved icons/semantics for Shuffle and other utility actions. Shuffle and Drag to delete use matching dashed treatment, padding, 13px labels and left-side icons; Shuffle uses a cocoa icon without colored emoji or background. Retain approved rounded-square Add Photo, Letter and Trinket controls; do not force these into pill variants. Drag-to-delete drop zones retain drag behavior rather than being converted into ordinary buttons.
 
-### Required discrepancy report in every UI handoff
+**MUST NOT DO**
 
-| Component / file | Expected rule + source | Actual behavior / conflict | Resolution / scope | Status |
+Do not use colored system emoji, extra icon backgrounds or convert drop zones into ordinary buttons.
+
+**VERIFY**
+
+Verify 44px standard height/target, 13px label, 14px padding, matching dashed treatments, left icons and functional drop zone.
+
+### 6.4 Back navigation
+
+**MUST DO**
+
+- Flat cocoa text and existing chevron; no fill, border or shadow. Reference 12px/600, 18px chevron, 5px gap, at least 44px accessible target. Preserve approved left or optical-center anchor. No resurrected compact outlined Back button. Do not introduce extra Back when the screen already has an approved close/navigation path.
+
+**MUST NOT DO**
+
+No outlined or filled Back, duplicate navigation, or asymmetrically centered label.
+
+**VERIFY**
+
+Check 18px equal tracks and 5px gaps on centered Back, approved alignment and touch target in both languages.
+
+### 6.5 Language and sound
+
+**MUST DO**
+
+- Reuse the original single-circle components with actual SVG icons. 44px round hit area; approved visible circle inset 2px, single approximately 1.2px cocoa outline, approved warm shadow. No second visible circle or arbitrary highlight ring.
+- One EN/CN toggle, showing the language to switch to: EN mode shows CN (cocoa fill/ivory); TC mode shows EN (ivory/cocoa). Not two competing language buttons. Sound on cocoa/ivory icon, off ivory/cocoa icon. Preserve existing persistence and audio behavior; use accessible names and correct toggle semantics.
+- Anchor according to existing screen safe-area rules (12px top/right reference for arrangement/editor screens), not screenshot coordinates. No unintended movement when copy changes.
+
+**MUST NOT DO**
+
+No double circles, gold rings, rounded-square replacements or duplicate language buttons.
+
+**VERIFY**
+
+Compare original control reference in EN/CN and sound on/off states against light and dimmed surfaces; check persistence, touch target and actual icon/label sizes.
+
+### 6.6 Google sign-in
+
+**MUST DO**
+
+Reuse the actual approved Google sign-in component, logo, styling, accessible target and real authentication handler. Do not draw a substitute Google mark, recreate a lookalike button, or simulate login in production.
+
+**MUST NOT DO**
+
+Do not draw or simulate a substitute Google sign-in control or authentication success.
+
+**VERIFY**
+
+Compare with approved component and verify actual sign-in behavior with engineering.
+
+### 6.7 Fields
+
+**MUST DO**
+
+Reuse existing field components: 13px/600 cocoa labels, left aligned; 3px label-to-field gap; 12px between field groups; minimum 44px input height as approved reference. Common outer alignment axis and consistent inner inset, radius, border and focus treatment. Responsive widths, box-sizing border-box, readable labels, correct keyboard/required semantics. Character counts sit bottom-right approximately 4px below their input. Show one localized validation message on the active surface; no duplicate or wrong-language errors. No native sizing inconsistencies, clipping or new decorative containers.
+
+**MUST NOT DO**
+
+No additional rectangular focus boxes, duplicate errors, wrong-language validation or read-only fields styled as editable inputs.
+
+**VERIFY**
+
+Check field metrics, character count placement, localized error, keyboard access and normal vs keyboard-focused appearance.
+
+### 6.8 Pop-ups / modals
+
+**MUST DO**
+
+Reuse approved ivory surface, cocoa border, radius, overlay, close component and existing focus management. Default modal overlay `#392014` at 45%, visibly dimming underlying content; other explicitly approved variants remain. Transparent cocoa X, 24px visible glyph, minimum 44×44px touch area, consistent top-right placement; no extra circular or rectangular outline or surprise red background. Remove unnecessary dividers above Done actions. Information group and action group separated; preserve close/Back/Escape behavior, focus return and accessible touch targets. No accidental irreversible commit on dismissal. Fit available viewport/keyboard; internal scrolling only when necessary. Do not turn a standalone external-link page into a modal or add duplicate warning/payment steps without approval.
+
+**MUST NOT DO**
+
+No extra X rings, surprise red close surfaces, redundant Back, unnecessary Done dividers or irreversible action on dismissal.
+
+**VERIFY**
+
+Verify overlay, 24px X glyph, 44px hit target, top-right placement, approved navigation and focus return.
+
+### 6.9 Compact receiver actions — intentional exception
+
+**MUST DO**
+
+Apply to R06, R06-1 and R07-2: both primary and secondary have 36px visible height, 14px label, at least 44×44px actual interactive area, 174px reference minimum width. Keep copy on one line; expand paired buttons equally when necessary while keeping the group centered. Ensure invisible hit areas do not overlap. Primary cocoa fill, ivory text and one SVG stitch layer with 4px inset and standard shadow. Secondary flat cherry-red outline/text, no shadow. Preserve breathing room around gift artwork.
+
+The dimmed R07 tree page uses the approved compact reversed ivory primary, cocoa text/stitch and subtle primary shadow, with one-line copy. Sharing modals retain cocoa primary. Do not apply compact dimensions indiscriminately to all receiver screens or sender progression; use approved local references elsewhere.
+
+**MUST NOT DO**
+
+Do not apply compact sizing to all receiver screens or enlarge compact buttons to sender standards. Do not use reversed night styling in sharing modals.
+
+**VERIFY**
+
+Measure paired 36px visible heights, 14px labels, equal widths at least 174px, independent 44px hit areas, one-line copy and correct night/share colors.
+
+## 7. Interaction, accessibility and strict prohibitions
+
+### MUST NOT DO — unwanted highlights are prohibited
+
+Do not wrap titles, subtitles, counters, messages, selected text, artwork, navigation, buttons or sections in an extra visible colored rectangle, translucent background block, outline, bounding box, shadow card, debug overlay, pill, or selection glow merely to emphasize or group them. No yellow highlight circles, blue native tap highlights, extra focus rings on ordinary touch, or CSS-generated duplicate outlines. No unsolicited containers behind copy or icons. Use whitespace, hierarchy, typography and approved components instead.
+
+This does **not** remove intentionally approved cards, fields, actual selection states, functional outlines, stitch decoration, modals, or keyboard focus indicators. Preserve accessibility: distinguish `:focus-visible` keyboard focus from ordinary pointer/touch focus; suppress unwanted browser tap flash without disabling keyboard focus, text entry or assistive semantics. Inspect both pointer and keyboard interactions. Never solve the visual rule by globally disabling focus outlines.
+
+**Implementation and regression contract (mandatory):**
+
+- Applies to all sender, receiver and promotional screens, both languages, every interactive element: buttons, links, modal X, inputs/textareas, icons, illustrations, gift slots, drawers, ornaments, playback and drag/drop zones. No unapproved yellow, gold, blue, black or other highlight rectangles or rings on ordinary touch/mouse interaction, including initial modal autofocus, opening/closing, focus restoration, navigation, dragging or dropping. Read-only content must not resemble an editable field.
+- Inspect shared CSS and component overrides for `:focus`, `:focus-visible`, `:focus-within`, `:active`, `:hover`, `outline`, `box-shadow`, `-webkit-tap-highlight-color`, selected/drag states and programmatic focus. Trace computed styles and event/focus behavior; fix root causes rather than hiding one screenshot symptom. Preserve actual selection semantics and intentional borders.
+- Keyboard focus must remain visible, contrast adequately and follow the approved component geometry/palette; no generic rectangular ring around a circular or irregular control. Never use a blanket outline reset that removes accessible focus. Preserve text selection, caret, input validation and assistive technology semantics.
+- Test default, hover, pressed, pointer-focused, keyboard-focused, selected, disabled and modal states on mobile Safari and Chrome, including repeated navigation. Add applicable shared-component regression tests and visual evidence. An existing accent token is not permission to introduce a highlight. Do not call this complete without checking recurrence.
+
+### MUST DO — interaction and feedback
+
+- Use existing press/release and functional interaction patterns. Animation only when explicitly approved per screen. No extra confetti, pulse, bounce, jiggle or scale animation by default. Locked receiver drawers jiggle on tap only, not automatically. Where gift movement was approved as rotational jiggle, do not replace it with size pulsing.
+- Success only after the real operation succeeds. No fake redemption, login, copy, share, wrap, submission or payment success. Prevent duplicate irreversible actions; use real loading/error/retry behavior. Grey means unavailable, not successful. Preserve success CTA styling and position when label changes; no extra confirmation line unless explicitly approved (e.g. S07 optional note acknowledgment).
+- Use approved functional SVG/icons rather than system emoji substitutes (e.g. cocoa triangular playback icon, not ▶️ emoji). During drag interactions only the gift artwork moves; date/slot geometry stays stationary; entire trash drop zone remains functional. Stop gift attention animation immediately when grabbed.
+- Preserve functionality, sound preferences, reduced-motion preferences, keyboard access, accessible labels and semantic state. No accidental changes to data, authorization, countdown, navigation or quota logic while refining visuals.
+
+### VERIFY
+- Inspect actual computed styles and repeated pointer/touch, keyboard, modal autofocus/restoration, selection and drag states. Verify real mobile Safari and Chrome, preserve accessible keyboard focus and add shared regression coverage.
+- Verify approved audio, real success/error feedback, touch targets, reduced motion and stable slot geometry. Never claim a simulated operation is production success.
+
+## 8. Local exceptions and source boundaries
+
+### MUST DO
+- Use the latest explicitly approved screen handoff for exact composition, artwork placement, strings, animation origins/timings and navigation behavior. The global master defines reusable rules; the local handoff defines their approved application.
+- Preserve standard sender and scoped compact receiver variants (§6.9), the approved cherry-red wrap primary, reversed ivory tree night-state primary, approved local overflow and other documented exceptions. The S07 feedback section uses the continuous 4% wallpaper, not a separate solid surface. These are scoped permanent design requirements, not permission to redesign other screens.
+- Maintain approved local behavior and copy. Report an ambiguous or conflicting reference to the relevant owner; do not silently select a new design.
+
+### MUST NOT DO
+- Treat a local exception as a global token or import obsolete prototype overrides. Do not store temporary correction tasks, pending asset revisions, exact screen copy inventories or launch blockers in this master.
+
+### VERIFY
+- Identify the approved local source for each exception and verify the actual rendered result. The extracted local-reference notes accompanying this revision are a handoff aid, not a competing master or new approval.
+
+## 9. Mandatory QA gate — before requesting creative review
+
+### MUST DO / VERIFY
+
+Test every affected screen, state, modal and language. Do not ask Melody to repeatedly discover violations of already approved global rules.
+
+### Test matrix
+
+- EN and TC, correct actual loaded fonts, each relevant state (initial, pending, success, error, disabled, modal open/closed, language toggle, sound toggle).
+- 393×852 and 393×696 at minimum; 375×667 and 430×932 for responsive checks; real mobile Safari and Chrome where available. Record which environments were actually tested. Include browser chrome, keyboard, safe areas, text scaling, longer localized labels and reduced motion where applicable.
+- Verify real functional behavior against the backend, not just mocks. Clearly label simulations or unavailable services.
+
+### Visual acceptance checklist
+
+- [ ] Correct actual rendered heading/body fonts for both languages; no silently substituted glyphs/families.
+- [ ] Visible horizontal optical axis shared by title, subtitle, artwork and CTA label as intended; punctuation, asymmetric icons and transparent canvas accounted for.
+- [ ] Entire main content group vertically balanced, independent of logo/global controls where specified. No arbitrary fixed offset, phantom art slot, oversized spacer or language-specific drift.
+- [ ] Adjacent title/subtitle gap follows approved 4px pattern where applicable; signature attached to message; information/action grouping and line breaks correct.
+- [ ] Original logo and artwork; correct alpha bounds, aspect ratios, layering, approved crops and edge anchoring.
+- [ ] Original wallpaper visible at exactly 0.04 opacity; approved frame visible and flush on all four edges, no exposed outer strip.
+- [ ] Correct button hierarchy and sender/receiver variant; correct label size, min height, padding, width, shadow and SVG stitch geometry. No double outlines or stretched stitches.
+- [ ] Original single-circle language/sound controls and original Google sign-in component; no unintended touch highlight, extra ring or decorative box anywhere.
+- [ ] All approved copy, punctuation, capitalization and translations preserved; no accidental cutoffs or redundant wording.
+- [ ] No unwanted page scroll, clipping or inaccessible actions; necessary internal scroll works; actual hit targets at least 44×44 where applicable.
+- [ ] Full overlap audit: text/text, text/control, control/control, art/content, frame/content, overlays, global controls and hit areas. Inspect visible alpha bounds and rotated artwork, not just rectangles. Intentional decorative overlap remains legible and nonblocking.
+- [ ] Correct press, disabled, loading, success, failure and retry behavior; accessibility focus still visible for keyboard; no unsolicited animations.
+
+### Additional mandatory regression coverage
+
+- [ ] Verify brand spelling in all localized user-facing strings, metadata, email and sharing templates; verify equivalent display-role fonts in both languages.
+- [ ] Verify actual pointer/keyboard focus and modal autofocus/restoration, drag/drop and repeated navigation; no prohibited highlight boxes or lost keyboard access.
+- [ ] Verify every photo aperture with portrait, landscape and square images; compare saved crops across surfaces and exports.
+- [ ] Verify all five visible ornament heights before rotation, stationary tree and consistent export geometry.
+- [ ] Verify all corresponding WebP assets, transparent bounds, independent decoration positions and frame coverage.
+- [ ] Verify standard sender and compact receiver sizing separately; confirm paired buttons and invisible hit areas.
+- [ ] Verify approved sound effects, recording/playback and sound toggle behavior.
+- [ ] Complete affected end-to-end journeys in EN/TC against the actual backend; coordinate technical verification with Jolene and do not change backend logic in a UI PR.
+- [ ] No production sample-data banners, fake authentication, placeholder assets or review-only controls.
+
+### Evidence and discrepancy report
+
+Provide local review links and actual rendered screenshots for affected states/languages/viewport fixtures. Include the font-loading evidence and note any missing real-device or backend checks. Geometry measurements and automated tests support visual QA but do not substitute for inspecting actual screenshots. Never label an untested case as passed.
+
+| Screen/component/file | Expected rule & source | Actual issue/evidence | Resolution/scope | Status |
 |---|---|---|---|---|
-| Example: shared primary CTA | Section 5 + S05 SVG | CSS dashed border replaced SVG | Reuse shared SVG component in authorized scope | Fixed / pending review |
+| Example: TC result title | Optical alignment with loaded LXGW | Screenshot / actual font evidence | Correct template alignment | Fixed / pending creative QA |
 
-If no conflicts found, say what was compared and report none found. For out-of-scope discrepancies, log in Final UI Consistency PR tracker; do not silently modify. For unresolved conflicts, obtain explicit approval. Separate confirmed decisions, proposed changes, parked items and implementation verification. Update this master only after explicit approval of a new global rule; screen-specific exceptions belong in screen references or Section 8, not new universal defaults.
+Report overlaps with viewport, language, state, affected elements, severity and proposed adjustment. Distinguish fixed, pending verification, blocked and out-of-scope. If none found, state what was actually compared. Do not mark unresolved blocking defects as passed. No PR submission until required review/approval workflow is satisfied.
 
-## 10. Known discrepancies / outstanding verification at consolidation
+### MUST NOT DO
+- Ask Melody to discover violations already covered by these rules, mark an untested case as passed, use DOM measurements as a substitute for screenshots, or introduce unrelated fixes just because an audit finds them.
 
-- S05 `design.js` contains historical blue primary and 18px subtitle settings; approved effective core CSS uses cocoa primary and saved review settings use 15px subtitle. Do not treat old `design.js` defaults as the latest visual rules. Blue is not the global primary.
-- S05 base CSS has a generic scale/no-shadow pressing rule and shared component-specific translate/shadow rules; use the latter for the approved primary/control variants. Do not remove all secondary shadows indiscriminately (see Section 5).
-- LXGW Marker Gothic is the approved TC display font. Audit earlier screens for consistent application in the Final UI Consistency PR. Local preview font loading is not proof of deployed font loading.
-- S06-1/S07 V2 HTML includes older CSS declarations beneath later overrides. Inspect effective styles; do not transplant layered prototype CSS wholesale. Verify centered Back alignment with loaded fonts in both languages; final optical correction is approved in intent, visual QA remains.
-- Safari browser tint/background integration is pending. Actual Safari, backend success/failure and clipboard operation need production QA. The V2 handoff reports Chromium/simulated interaction tests; this consolidation did not rerun them.
-- Full Final UI Consistency PR tracker, PRD, bilingual copy master, original Core UI Design System, PR #6 implementation and S01–S04 packages were not independently audited in this consolidation. Their supplied reference register and rules are preserved; reconcile any additional approved detail without silently overriding it. This master is a foundational specification, not a claim that every production component has already passed QA.
-- Custom illustrated confetti remains parked. Receiver-specific creative review remains separate.
+## 10. Change control
 
-### Parked — future CTA color exploration (not authorized for implementation)
+### MUST DO
+- Maintain one canonical `DIGIXMAS-DESIGN-SYSTEM.md` in the repository (recommended root). Reference it from agent instructions and UI tasks. Record explicit approved changes with date, scope and superseded rule. Archive earlier versions as history.
+- Keep implementation improvements and production QA findings in the existing Final UI Consistency PR tracker; keep local composition and exact copy in approved screen handoffs. Only explicit creative approval changes design standards. Coordinate shared and technical decisions with Jolene.
 
-Explore dark cocoa for main journey progression and a lighter brown for editing/adjustment completion (e.g., Done) during the Final UI Consistency PR. Preserve existing approved colors now, including cherry red for Confirm & wrap and cocoa for Copy link / Send it. No light-brown token or new color assignment is approved. Evaluate the full sender journey and text contrast before requesting approval.
+### MUST NOT DO
+- Maintain competing active masters or interpret a bug report, proposed improvement or unresolved question as a new permanent standard.
 
-## 11. Change control
+### VERIFY
+- Before updating the master, distinguish permanent requirement, local exception and temporary task. Preserve all applicable approved requirements and report ambiguities.
 
-### 2026-12-04 — single-outline language and sound controls
+---
 
-Confirmed the Creative Director’s original single-border reference (`my version.png`) as the global standard. Sender and receiver rollout and verification remain deferred to the Final UI Consistency PR.
-
-### 2026-12-04 — TC title font correction
-
-The Creative Director confirmed LXGW Marker Gothic for all TC display titles. Reuse the bundled WOFF2 and its existing font declaration. Existing approved body typography is unchanged.
-
-### 2026-12-04 — final width approval and parked color exploration (v1.2)
-
-Confirmed role/template-based button widths, including consistent editor Done sizing. Light/dark brown action hierarchy is parked; existing approved colors remain in effect. This export consolidates the latest screen handoff without revising its HTML.
-
-### 2026-12-04 — clarification rounds (v1.1)
-
-Creative Director confirmed: three button tiers plus separate Back; named typography variants; bounded responsive spacing/artwork with preserved component dimensions; artwork behind text when overlapping and edge anchors retained; cocoa default/red approved emphasis; texture default/plain ivory selected functional sections; shared spacing scale; equivalent action placement and dimensions across similar templates; shared interactions with approved exceptions; necessary internal overflow rather than shrinking readable text or touch targets; master precedence, discrepancy reporting, approval for exceptions and mandatory overlap checks. Exact progression width and numeric spacing-token mapping remain inherited, not newly specified.
-
-
-One canonical master in the repository (recommended root path `DIGIXMAS-DESIGN-SYSTEM.md`); link to it from existing Codex/agent instructions and every UI task. Do not keep competing master copies. Individual screen handoffs remain separate. The Creative Director approves design changes; Technical Director owns architecture and feasibility; shared scope decisions remain shared. Record date, change, scope, approval and superseded rule for later revisions. No repository write is authorized by this document alone.
-
-**Consolidation sources actually inspected:** user-supplied S01–S05 summary; current S06-1/S07 conversation approvals; `PR5_S05_Final_Approved_Copy(1).zip` (style.css, s05.css, review.css, app.js, design.js, review-settings.json, README); `DigiXmas_S06-1_S07_Source_of_Truth_Handoff_v2.zip` (master excerpt, README, reference file list); `DigiXmas_S06-1_S07_Optical_Final_v2.html` (relevant CSS/copy). No production repository changes made.
+**Revision provenance:** Restructured from the supplied v2.1 master and recorded tracker decisions. Reference values (including the 4px adjacent title/subtitle gap, named title sizes, stitch stroke/dash values, control metrics and field metrics) are retained from the supplied source, not independently re-approved or verified against production. Exact ornament target height, actual font/asset paths, local screen references and production components must be retrieved rather than guessed. No repository, PRD or shared file was modified or audited in preparing this revision.

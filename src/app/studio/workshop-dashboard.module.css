@@ -220,18 +220,7 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
 }
 .workshop .sectionHead > h2 { margin: 26px 0 10px; }
 
-.workshop .quota {
-  position: relative;
-  z-index: 5;
-  flex: 0 1 auto;
-  min-width: 0;
-  margin: 0 0 10px;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-.workshop .quota[data-quota="empty"] { color: #a12f2b; }
+
 
 .rail {
   display: grid;
@@ -526,4 +515,10 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   line-height: 1.2;
   white-space: nowrap;
   cursor: pointer;
+}
+.allowance {
+  margin-inline-start: auto;
+  color: #63391f;
+  font-size: 13px;
+  white-space: nowrap;
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const dialog = readFileSync(new URL('../src/app/studio/unlock-dialog.tsx', import.meta.url), 'utf8');
-const quota = readFileSync(new URL('../src/app/studio/quota-display.tsx', import.meta.url), 'utf8');
+import { allowanceLabel } from '../src/app/studio/allowance-label.ts';
 const css = readFileSync(new URL('../src/app/studio/workshop-dashboard.module.css', import.meta.url), 'utf8');
 const dashboard = readFileSync(new URL('../src/app/studio/workshop-dashboard.tsx', import.meta.url), 'utf8');
 const dialogCss = readFileSync(new URL('../src/app/studio/gift-editors.css', import.meta.url), 'utf8');
@@ -46,12 +46,13 @@ test('優惠與付款訊息使用永遠存在的固定高度槽位', () => {
   );
 });
 
-test('used 大於 limit 時額度顯示不使用誤導分數', () => {
-  assert.match(quota, /const overLimit = quota\.used > quota\.limit;/);
-  assert.match(quota, /overLimit\s*\?\s*w\(`已做 \$\{quota\.used\} 份`/);
-  assert.match(quota, /`Made \$\{quota\.used\} \$\{quota\.used === 1 \? "calendar" : "calendars"\}`/);
-  assert.match(quota, /: w\(`已做 \$\{quota\.used\} \/ \$\{quota\.limit\} 份`, `Made \$\{quota\.used\} of \$\{quota\.limit\}`\)/);
-  assert.match(quota, /!overLimit && left > 0/);
+test('M01 displays remaining allowance even after usage exceeds the limit', () => {
+  const label = (remaining, used = 0, exempt = false) => allowanceLabel({ remaining, used, limit: 3, exempt });
+  assert.deepEqual(label(0, 5), { en: 'Available: 0 calendars', zh: '可製作：0 個' });
+  assert.deepEqual(label(1, 2), { en: 'Available: 1 calendar', zh: '可製作：1 個' });
+  assert.deepEqual(label(3), { en: 'Available: 3 calendars', zh: '可製作：3 個' });
+  assert.deepEqual(label(null, 5, true), { en: 'Available: unlimited', zh: '可製作：不限' });
+  for (const unknown of [null, undefined, -1, NaN, 1.5]) assert.equal(label(unknown), null);
 });
 
 test('付費解鎖在優惠連結上方，退款 fine print 在對話框最底部', () => {
