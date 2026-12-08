@@ -29,3 +29,26 @@
 .ginger-leg.left { left: 6px; transform: rotate(15deg); }
 .ginger-leg.right { right: 6px; transform: rotate(-15deg); }
 .ginger-step-3 .ginger-head::after { content: "••"; display: block; padding-top: 10px; color: #493027; font-size: 18px; letter-spacing: 8px; }
+
+.sender-own-link .sender-own-content {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.studio.sender-own-link h1 {
+  margin: 0;
+  font: 400 32px/1.12 var(--font-english-title), sans-serif;
+}
+.studio.sender-own-link header p { margin: 4px 0 0; font-size: 15px; line-height: 1.4; }
+.studio.sender-own-link .secondary {
+  width: fit-content;
+  min-height: 44px;
+  margin: 12px 0 0;
+  padding: 6px 18px;
+  border: 1px solid #a12f2b;
+  background: transparent;
+  color: #a12f2b;
+  font-size: 13px;
+}

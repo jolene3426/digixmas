@@ -10,7 +10,7 @@ import styles from "./sender-landing.module.css";
 const artwork = "/v14/sender-landing";
 const muteKey = "digixmas-muted";
 const knockDuration = 816;
-const steps = [[745, 597], [806, 570], [751, 771]] as const;
+const steps = [[736, 597], [786, 549], [740, 821]] as const;
 
 type Phase = "hint" | "ready" | "knocking" | "open" | "login";
 
@@ -61,7 +61,10 @@ export default function SenderLanding() {
   }, []);
 
   useEffect(() => {
-    if (phase === "login") login.current?.showModal();
+    if (phase === "login") {
+      login.current?.showModal();
+      login.current?.focus();
+    }
   }, [phase]);
 
   useEffect(() => {
@@ -186,13 +189,13 @@ export default function SenderLanding() {
           <div className={styles.sceneViewport}>
             <div className={styles.scene}>
               <h1 className={styles.title}>
-                <Image src={`${artwork}/title.webp`} alt="DigiXmas" width={626} height={191} sizes="261px" preload />
+                <Image src={`/v14/final-art/title.webp`} alt="DigiXmas" width={626} height={191} sizes="261px" preload />
               </h1>
               <p className={styles.subtitle}>{words.subtitle}</p>
-              <Image className={styles.pedestal} src={`${artwork}/pedestal.webp`} alt="" width={1424} height={667} sizes="301px" />
+              <Image className={styles.pedestal} src={`/v14/final-art/pedestal.webp`} alt="" width={1424} height={667} sizes="301px" />
               <div className={styles.house}>
-                <Image src={`${artwork}/house-closed.webp`} alt="" width={1800} height={2250} sizes="312px" preload hidden={open} />
-                <Image src={`${artwork}/house-door-open.webp`} alt="" width={1800} height={2250} sizes="312px" loading="eager" hidden={!open} />
+                <Image src={`/v14/final-art/house-closed.webp`} alt="" width={1800} height={2250} sizes="312px" preload hidden={open} />
+                <Image src={`/v14/final-art/house-door-open.webp`} alt="" width={1800} height={2250} sizes="312px" loading="eager" hidden={!open} />
                 <p className={styles.hint} ref={hint}>{words.hint}</p>
                 <button className={styles.door} ref={door} type="button" disabled={phase !== "ready"}
                   aria-label={words.hint.replace("\n", " ")} onClick={knockOnDoor} />
@@ -201,7 +204,7 @@ export default function SenderLanding() {
               <ol className={styles.steps}>
                 {[words.step1, words.step2, words.step3].map((caption, index) => (
                   <li key={index}>
-                    <Image src={`${artwork}/landing-instructions${index + 1}.webp`} alt=""
+                    <Image src={`/v14/final-art/landing-step-${index + 1}.webp`} alt=""
                       width={steps[index][0]} height={steps[index][1]} sizes="106px" />
                     <span>{caption}</span>
                   </li>

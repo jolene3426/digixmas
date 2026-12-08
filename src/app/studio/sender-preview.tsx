@@ -17,23 +17,14 @@ function visibleBounds(hull: number[][]) {
   return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
 }
 
-const gingerbread = visibleBounds(giftArtworkHull({ type: "ginger", text: "", signature: "" }));
-const gingerHeight = (447 / 451) * 1.326;
-const gingerWidth = gingerHeight * (gingerbread.right - gingerbread.left) / (gingerbread.bottom - gingerbread.top);
-const ornamentFootprint = gingerHeight * gingerWidth;
-
-const letter = visibleBounds(giftArtworkHull({ type: "letter", text: "", signature: "" }));
-const letterHeight = Math.sqrt(ornamentFootprint * (letter.bottom - letter.top) / (letter.right - letter.left));
-const midpointAdjustment = (letterHeight - gingerHeight) / 2;
-
 function ornamentTransform(gift: Gift, index: number) {
   const hull = giftArtworkHull(gift);
   if (!hull) return undefined;
   const { left, right, top, bottom } = visibleBounds(hull);
   const visibleHeight = bottom - top;
-  const currentHeight = Math.sqrt(ornamentFootprint * visibleHeight / (right - left));
-  // Share the letter-to-gingerbread height difference between both groups.
-  const scale = (currentHeight + (gift.type === "letter" ? -midpointAdjustment : midpointAdjustment)) / visibleHeight;
+  // Match Receiver PR5's unrotated artwork height relative to the tree width.
+  const visibleHeightInTreeWidths = .17 * 419 / 328;
+  const scale = visibleHeightInTreeWidths / (0.121 * 1089 / 850) / visibleHeight;
   const x = -(left + right) * 50;
   const y = -(top + bottom) * 50;
   return `rotate(${index % 2 ? 9 : -9}deg) scale(${scale}) translate(${x}%, ${y}%)`;
@@ -71,11 +62,11 @@ export default function SenderPreview({
       </header>
       <div className="s06-stage">
         {view === "calendar" ? <div className="s06-house" onKeyDown={event => { if (event.key === "Escape") setDay(null); }}>
-          <img src={`${art}/calendar.png`} className="s06-base" alt={w("薑餅屋倒數日曆", "Gingerbread advent calendar")} />
+          <img src={`/v14/final-art/house-closed.webp`} className="s06-base" alt={w("薑餅屋倒數日曆", "Gingerbread advent calendar")} />
           {drawers.map(item => {
             const position = { left: `${item.x}%`, top: `${item.y}%`, width: `${item.w}%`, height: `${item.h}%` };
             return <div key={item.day}>
-              {day === item.day && <img className="s06-open-drawer" src={`${art}/drawer-${item.day}.png`} alt="" style={position} />}
+              {day === item.day && <img className="s06-open-drawer" src={`/v14/final-art/drawer-${item.day}.webp`} alt="" style={position} />}
               <button type="button" className="s06-drawer" aria-label={w(`12 月 ${item.day} 日`, `December ${item.day}`)}
                 aria-pressed={day === item.day} onClick={() => setDay(day === item.day ? null : item.day)} style={position} />
             </div>;
@@ -117,7 +108,7 @@ export default function SenderPreview({
         </StitchedButton>
         {retry && <div className="s06-retry">
           <button type="button" className="secondary" disabled={pending} onClick={onCloseAttempt}>{w("結束這次送出並返回修改", "Close this attempt and edit")}</button>
-          <button type="button" className="secondary" disabled={pending} onClick={onCheckStatus}>{w("返回工作台查看狀態", "Check status in workshop")}</button>
+          <button type="button" className="secondary" disabled={pending} onClick={onCheckStatus}>{w("返回工作坊查看狀態", "Check status in workshop")}</button>
         </div>}
       </form>
     </div>

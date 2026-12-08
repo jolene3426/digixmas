@@ -26,7 +26,7 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
 
   useEffect(() => {
     let active = true;
-    const sources = ["/v14/receiver-claim-house.png", "/v14/receiver-calendar-drawers-open.png"];
+    const sources = ["/v14/final-art/house-closed.webp", "/v14/final-art/house-drawers-open.webp"];
     void Promise.all(sources.map(async src => {
       const image = new Image();
       image.src = src;
@@ -47,9 +47,10 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
       ctx.clearRect(0, 0, 834, 1189);
       ctx.save();
       ctx.translate(-133, -89);
-      ctx.drawImage(closed, 0, 0);
+      ctx.drawImage(closed, 0, 0, 1100, 1375);
+      const scale = closed.naturalWidth / 1100;
       for (const [day, x, y, width, height, faceX, faceY, faceW, faceH, dx, dy] of drawers) {
-        if (opened.has(day)) ctx.drawImage(open, x, y, width, height, x, y, width, height);
+        if (opened.has(day)) ctx.drawImage(open, x * scale, y * scale, width * scale, height * scale, x, y, width, height);
         else if (locked?.id === day - 18 && pull > 0) {
           ctx.save();
           ctx.beginPath();
@@ -57,7 +58,7 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
           ctx.clip();
           ctx.fillStyle = "#69412a";
           ctx.fillRect(faceX, faceY, faceW, faceH);
-          ctx.drawImage(closed, faceX, faceY, faceW, faceH, faceX + dx * pull, faceY + dy * pull, faceW, faceH);
+          ctx.drawImage(closed, faceX * scale, faceY * scale, faceW * scale, faceH * scale, faceX + dx * pull, faceY + dy * pull, faceW, faceH);
           ctx.restore();
         }
       }

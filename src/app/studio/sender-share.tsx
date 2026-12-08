@@ -7,12 +7,7 @@ import StitchedButton from "./stitched-button";
 import { WorkshopBackdrop } from "./gift-workshop";
 import "./sender-share.css";
 
-function BackAction({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
-  return <button type="button" className="sender-flat-back" onClick={onClick} disabled={disabled}>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5L8 12L15 19" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" /></svg>
-    <span>{label}</span>
-  </button>;
-}
+import BackAction from "./back-action";
 
 function DisplayTitle({ value }: { value: string }) {
   const { lang } = useWords();
@@ -96,6 +91,7 @@ export function ShareCalendar({ url, onBack }: { url: string; onBack: () => void
       sendingNote.current = false;
     }
   }
+  const [hasCopied, setHasCopied] = useState(false);
   const copyLabel = w("複製連結", "Copy link");
   const copiedLabel = w("已複製！", "Link copied!");
   async function copy() {
@@ -104,6 +100,7 @@ export function ShareCalendar({ url, onBack }: { url: string; onBack: () => void
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      setHasCopied(true);
       setCopyError(false);
     } catch {
       setCopied(false);
@@ -134,6 +131,10 @@ export function ShareCalendar({ url, onBack }: { url: string; onBack: () => void
         {copyError && <p role="alert">{w("請手動複製已選取的連結。", "Copy the selected link manually.")}</p>}
         <BackAction label={w("回到我的工作坊", "Back to my workshop")} onClick={onBack} />
       </div>
+      {hasCopied && <section className="share-coffee" aria-labelledby="coffee-prompt">
+        <p id="coffee-prompt">{w("喜歡這次製作的小驚喜嗎？", "Enjoyed making your surprise?")}</p>
+        <button type="button" className="secondary share-coffee-button" disabled>{w("請我們喝杯咖啡！", "Buy us a coffee!")}</button>
+      </section>}
       <section className="share-feedback" aria-labelledby="share-note-title">
         <h2 id="share-note-title">{w("留言給開發者", "Leave us a note")}</h2>
         <p>{w("給我們一點建議，或打聲招呼！", "A suggestion or just a hello")}</p>

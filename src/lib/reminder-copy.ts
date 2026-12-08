@@ -13,7 +13,7 @@ export type ReminderCopy = { subject: string; from: string; replyTo: string; tex
 const kinds = ['sender_unbound', 'start', 'catchup', 'final'];
 
 /** 信件草稿 v2 的固定署名；不從文案 JSON 取，避免模板漏字就寄出無署名信件。 */
-const signatureLine = 'Digi Xmas Team';
+const signatureLine = 'DigiXmas Team';
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /*

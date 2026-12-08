@@ -46,7 +46,7 @@ export function WorkshopBackdrop({ arrange = false, decorations = true }: { arra
         const y = arrange ? id === 4 ? 108 : id === 3 ? workshopY + 24 : workshopY : workshopY;
         const left = x < 196.5;
         const top = y < 426;
-        return <img key={id} src={`/v14/workshop/${id}.png`} alt="" style={{
+        return <img key={id} src={`/v14/final-art/decor-${id}.webp`} alt="" style={{
           [left ? "left" : "right"]: `calc(${left ? x : 393 - x} * var(--v15-unit))`,
           [top ? "top" : "bottom"]: `calc(${top ? y : 852 - y} * var(--v15-unit))`,
           width: `calc(${width} * var(--v15-unit))`,
@@ -67,7 +67,7 @@ export default function GiftWorkshop({ gifts, selected, error, onBack, onSelect,
   return <section className="gift-workshop">
     <WorkshopBackdrop />
     <div className="v15-scroll">
-      <button type="button" className="v15-back" onClick={onBack} aria-label={w("返回工作台", "Back to workshop")}>
+      <button type="button" className="v15-back" onClick={onBack} aria-label={w("返回工作坊", "Back to workshop")}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5L8 12L15 19" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"/></svg>
         {w("返回", "Back")}
       </button>
@@ -98,7 +98,7 @@ export default function GiftWorkshop({ gifts, selected, error, onBack, onSelect,
           ))}
         </div>
         <div className="v15-tools">
-          <div className="v15-trash" data-drop-target="trash"><span aria-hidden="true">🗑</span> {w("拖拽到此刪除", "Drag here to delete")}</div>
+          <div className="v15-trash" data-drop-target="trash"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7" /></svg> {w("拖拽到此刪除", "Drag here to delete")}</div>
           <div className="v15-add">
             <button type="button" onClick={onPhoto}>＋ {w("照片", "Photo")}</button>
             <button type="button" onClick={onLetter}>＋ {w("信件", "Letter")}</button>
@@ -108,7 +108,7 @@ export default function GiftWorkshop({ gifts, selected, error, onBack, onSelect,
           {error && <p role="alert">{error}</p>}
         </div>
         <div className="v15-next">
-          <StitchedButton disabled={!gifts.every(Boolean)} onClick={onNext}>{w("下一步：調整送禮順序", "Next: Arrange Gifts")}</StitchedButton>
+          <StitchedButton disabled={!gifts.every(Boolean)} onClick={onNext}>{w("下一步：調整送禮順序", "Next: Arrange gifts")}</StitchedButton>
         </div>
       </div>
     </div>

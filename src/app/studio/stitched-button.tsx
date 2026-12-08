@@ -8,7 +8,7 @@ export default function StitchedButton({ children, onClick, disabled, standalone
   useEffect(() => {
     const target = button.current;
     const rect = stitch.current;
-    if (!standalone || !target || !rect) return;
+    if (!target || !rect) return;
     function resize() {
       if (!target || !rect) return;
       const radius = String(Math.max(0, (target.offsetHeight - 8) / 2));
@@ -19,10 +19,10 @@ export default function StitchedButton({ children, onClick, disabled, standalone
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(resize) : null;
     observer?.observe(target);
     return () => observer?.disconnect();
-  }, [standalone]);
+  }, []);
 
   return <button ref={button} type={type} className={`${standalone ? "v15-primary v15-standalone" : "v15-primary"} ${className}`.trim()} disabled={disabled} onClick={onClick}>
-    <svg aria-hidden="true"><rect ref={stitch} width="100%" height="100%" rx="22" ry={standalone ? "22" : undefined} fill="none"
+    <svg aria-hidden="true"><rect ref={stitch} width="100%" height="100%" rx="22" ry="22" fill="none"
       stroke="currentColor" strokeWidth="1.2" strokeDasharray="6 5" strokeLinecap="round" /></svg>
     {children}
   </button>;

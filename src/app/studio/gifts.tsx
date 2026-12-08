@@ -14,13 +14,13 @@ export type Gift = { type: Kind; text: string; signature: string; photo?: string
 export const labels: Record<Kind, string> = { letter: "信件", photo: "照片", bear: "泰迪熊", snow: "雪球", ginger: "薑餅人" };
 export const emptyGift = (type: Kind): Gift => ({ type, text: "", signature: "" });
 
-const assetPath = "/v14/workshop";
+const assetPath = "/v14/final-art";
 const choices = [0, 1, 2, 3];
 const count = (text: string) => Array.from(text).length;
 const limit = (text: string, size: number) => Array.from(text).slice(0, size).join("");
 function trinketPath(kind: Kind, dough?: string, stage = 4, popup = false) {
-  return `${assetPath}/${kind === "bear" ? (popup ? "teddybear-popup.png" : "teddybear.png") :
-    kind === "snow" ? "snow-globe.png" : `cookie-${dough === "巧克力豆" ? "chocolate" : "gingerbread"}-0${stage}.png`}`;
+  return `${kind === "bear" && popup ? "/v14/workshop" : assetPath}/${kind === "bear" ? (popup ? "teddybear-popup.png" : "teddybear.webp") :
+    kind === "snow" ? "snow-globe.webp" : `cookie-${dough === "巧克力豆" ? "chocolate" : "gingerbread"}-0${stage}.webp`}`;
 }
 
 function Polaroid({ gift, showCaption = false }: { gift: Gift; showCaption?: boolean }) {
@@ -28,8 +28,8 @@ function Polaroid({ gift, showCaption = false }: { gift: Gift; showCaption?: boo
   const [left, top, width, height] = photoApertures[frame] ?? photoApertures[0];
   return <span className="v15-polaroid" data-frame={frame}>
     {gift.photo && <img className="v15-photo-window" src={gift.photo} alt=""
-      style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }} />}
-    <img className="v15-photo-frame" src={`${assetPath}/polaroid-0${frame + 1}.png`} alt="" />
+      style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%`, objectFit: "cover" }} />}
+    <img className="v15-photo-frame" src={`${assetPath}/polaroid-0${frame + 1}.webp`} alt="" />
     {showCaption && gift.caption && <span className="v15-photo-caption">{gift.caption}</span>}
   </span>;
 }
@@ -40,7 +40,7 @@ export function GiftArt({ gift, hideAudio = false, thumbnail = false, captionInF
   const { w, lang } = useWords();
   const names = lang === "zh" ? labels : { letter:"Letter", photo:"Photo", bear:"Teddy Bear", snow:"Snow Globe", ginger:"Gingerbread" };
   if (gift.type === "letter") {
-    const art = <img src={`${assetPath}/letter-0${(gift.paper ?? 0) + 1}.png`} alt={thumbnail ? "" : w("信紙", "Stationery")} />;
+    const art = <img src={`${assetPath}/letter-0${(gift.paper ?? 0) + 1}.webp`} alt={thumbnail ? "" : w("信紙", "Stationery")} />;
     return thumbnail ? art : <div className="letter-paper">{art}<div className="letter-words"><div tabIndex={accessibleLetter ? 0 : undefined}>{gift.text}</div><span>{gift.signature}</span></div></div>;
   }
   if (gift.type === "photo") return thumbnail ? <Polaroid gift={gift} /> :
@@ -196,7 +196,7 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
       <StitchedButton disabled={!draft.photo || captionTooLong} onClick={() => onSave(draft)}>{done}</StitchedButton>
     </> : draft.type === "letter" ? <>
       <Carousel type="letter" value={paper} onChange={i => setDraft({...draft,paper:i})}>
-        <img src={`${assetPath}/letter-0${paper+1}.png`} alt={w("信紙預覽", "Stationery preview")} />
+        <img src={`${assetPath}/letter-0${paper+1}.webp`} alt={w("信紙預覽", "Stationery preview")} />
       </Carousel>
       <label htmlFor="letter">{w("信件內容", "Letter content")}</label>
       <textarea id="letter" value={draft.text} onChange={e => setDraft({...draft,text:limit(e.target.value,250)})} />
@@ -209,7 +209,6 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
     </> : <>
       {draft.type === "bear" ? <>
         <img className="v15-trinket-stage" src={trinketPath("bear",undefined,4,true)} alt="" />
-        <p className="v15-editor-line">{w("讓小熊開口說話！", "Let the bear speak!")}</p>
         <VoiceRecorder audio={draft.audio} onChange={audio => setDraft(current => ({...current,audio,recorded:!!audio}))}
           onBusyChange={busy => { pauseForRecording(busy); setVoiceBusy(busy); }} />
       </> : draft.type === "snow" ? <>

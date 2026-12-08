@@ -21,7 +21,7 @@ test('reminder copy must be supplied and always includes a scoped unsubscribe li
   assert.match(confirmation.html, /聖誕驚喜，已經好好收著了 🎁/);
   assert.match(confirmation.html, /12 月 19 日那天我們會寄信提醒你/);
   assert.doesNotMatch(confirmation.html, /還在包裝中/);
-  assert.match(confirmation.html, /Digi Xmas Team/);
+  assert.match(confirmation.html, /DigiXmas Team/);
   assert.doesNotMatch(confirmation.html, /6:30/);
   // The confirmation button returns the recipient to their own workshop, not a locked calendar.
   assert.match(confirmation.html, /href="https:\/\/example\.test\/studio"/);
@@ -34,7 +34,7 @@ test('reminder copy must be supplied and always includes a scoped unsubscribe li
   assert.match(english.html, /Christmas surprise from Alice is safe and sound/);
   assert.match(english.html, /Peek at my Christmas workshop/);
   assert.match(english.html, /email reminder on December 19/);
-  assert.match(english.html, /Digi Xmas Team/);
+  assert.match(english.html, /DigiXmas Team/);
   for (const [kind, consentAt] of [['start', '2026-11-24T01:00:00Z'], ['sender_unbound', null]]) {
     const message = render({ code: 'abcdefghijk2', kind, consentAt });
     assert.doesNotMatch(message.html, /<script>/);
@@ -92,10 +92,10 @@ test('each body line becomes its own paragraph with its own spacing', () => {
   assert.match(html, /padding:0 0 16px;[^>]*>First line</);
   assert.match(html, /padding:0 0 16px;[^>]*>Second line</);
   assert.doesNotMatch(html, /<br/, 'no hard line breaks inside one paragraph');
-  const signature = /<td align="center" style="padding:0 0 8px;[^>]*>Digi Xmas Team</.exec(html);
+  const signature = /<td align="center" style="padding:0 0 8px;[^>]*>DigiXmas Team</.exec(html);
   assert.ok(signature, 'the last line is the signature under the button');
-  assert.ok(html.indexOf('Digi Xmas Team') > html.indexOf('border-radius:999px'), 'signature sits below the button');
-  assert.ok(html.indexOf('/api/gift/unsubscribe?token=') > html.indexOf('Digi Xmas team'), 'unsubscribe sits at the bottom');
+  assert.ok(html.indexOf('DigiXmas Team') > html.indexOf('border-radius:999px'), 'signature sits below the button');
+  assert.ok(html.indexOf('/api/gift/unsubscribe?token=') > html.indexOf('DigiXmas team'), 'unsubscribe sits at the bottom');
   assert.deepEqual(splitCopyLines('a\n\n  b  \n'), ['a', 'b']);
 });
 
@@ -119,7 +119,7 @@ test('plain text version carries heading, body, signature and the unsubscribe li
   assert.ok(message.text.includes('Hi Bob,'), 'plain text opens with Hi Bob,');
   assert.ok(message.text.includes('Christmas surprise from Alice is safe and sound'), 'plain text names the sender');
   assert.ok(message.text.includes('Peek at my Christmas workshop: https://example.test/studio'), 'plain text carries the workshop button as a URL');
-  assert.ok(lines.includes('Digi Xmas Team'));
+  assert.ok(lines.includes('DigiXmas Team'));
   assert.match(message.text, /\nUnsubscribe: https:\/\/example\.test\/api\/gift\/unsubscribe\?token=/);
   assert.doesNotMatch(message.text, /<[a-z]/i, 'plain text has no tags');
   const chinese = render({ code: 'abcdefghijk2', kind: 'recipient_confirm', consentAt: '2026-11-24T01:00:00Z', language: 'zh', recipient: '小明', sender: 'Alice' });
@@ -136,13 +136,13 @@ test('placeholder copy from REMINDER_COPY_JSON is filled with real names for eve
   const zh = placeholderCopy({
     subject: '嗨 {recipient}，{sender} 為你準備了禮物',
     heading: '{recipient}，{sender} 的禮物',
-    body: '嗨 {recipient}，{sender} 為你準備了禮物\n\nDigi Xmas team',
+    body: '嗨 {recipient}，{sender} 為你準備了禮物\n\nDigiXmas team',
     openLabel: '{recipient} 的禮物日曆',
   });
   const en = placeholderCopy({
     subject: 'Hi {recipient}, {sender} made this',
     heading: '{recipient}, a gift from {sender}',
-    body: 'Hi {recipient}, {sender} made this.\n\nDigi Xmas team',
+    body: 'Hi {recipient}, {sender} made this.\n\nDigiXmas team',
     openLabel: "Open {recipient}'s calendar",
   });
   const renderZh = createReminderRenderer(zh, 'https://example.test', 'local-secret', mail);

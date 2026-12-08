@@ -9,7 +9,7 @@ import shell from "../../sender-landing/sender-landing.module.css";
 import "../../studio/gift-workshop.css";
 import "./claim-landing.css";
 
-const house = "/v14/receiver-claim-house.png";
+const house = "/v14/final-art/house-closed.webp";
 const drawers = [
   [374, 414, 138, 126, -23, 44, 0, 1], [587, 414, 138, 126, -22, 44, 55, .96],
   [303, 653, 138, 126, -23, 44, 28, 1.04], [662, 653, 138, 126, -22, 44, 82, .93],
@@ -32,7 +32,8 @@ function ClaimHouse() {
       context.clearRect(0, 0, 834, 1189);
       context.save();
       context.translate(-133, -89);
-      context.drawImage(image, 0, 0);
+      context.drawImage(image, 0, 0, 1100, 1375);
+      const scale = image.naturalWidth / 1100;
       for (const [x, y, width, height, dx, dy, delay, amplitude] of drawers) {
         const time = phase - delay;
         if (time < 0 || time >= 800) continue;
@@ -43,7 +44,7 @@ function ClaimHouse() {
         context.clip();
         context.fillStyle = "#69412a";
         context.fillRect(x, y, width, height);
-        context.drawImage(image, x, y, width, height, x + dx * pull, y + dy * pull, width, height);
+        context.drawImage(image, x * scale, y * scale, width * scale, height * scale, x + dx * pull, y + dy * pull, width, height);
         context.restore();
       }
       context.restore();
@@ -87,7 +88,7 @@ export default function ClaimLanding({ sender, token, accountEmail, busy, messag
   const [switching, setSwitching] = useState(false);
   const returnUrl = `/gift/${encodeURIComponent(token)}`;
   useEffect(() => {
-    if (accountEmail && !confirmation.current?.open) confirmation.current?.showModal();
+    if (accountEmail && !confirmation.current?.open) openConfirmation();
   }, [accountEmail]);
   const title = useRef<HTMLHeadingElement>(null);
   const stage = useRef<HTMLElement>(null);
@@ -135,6 +136,11 @@ export default function ClaimLanding({ sender, token, accountEmail, busy, messag
     };
   }, [open]);
 
+  function openConfirmation() {
+    confirmation.current?.showModal();
+    confirmation.current?.querySelector<HTMLElement>("h2")?.focus();
+  }
+
   return <main ref={stage} className={`${shell.shell} gift-workshop r01-claim`} lang={lang === "zh" ? "zh-Hant" : "en"}>
     <div className="v15-frame" aria-hidden="true"><i /><i /><i /><i /></div>
     <div className="studio r01-content">
@@ -147,7 +153,7 @@ export default function ClaimLanding({ sender, token, accountEmail, busy, messag
       </header>
       <div className="r01-house"><ClaimHouse /></div>
       {message && !accountEmail && <p className="r01-status" role="status">{message}</p>}
-      <StitchedButton disabled={busy} onClick={() => accountEmail ? confirmation.current?.showModal() : setOpen(true)}>
+      <StitchedButton disabled={busy} onClick={() => accountEmail ? openConfirmation() : setOpen(true)}>
         {w("領取吧！", "Claim it!")}
       </StitchedButton>
     </div>
@@ -157,7 +163,7 @@ export default function ClaimLanding({ sender, token, accountEmail, busy, messag
       onClick={event => { if (event.target === event.currentTarget && !busy && !switching) confirmation.current?.close(); }}>
       <div className={`${shell.loginPanel} r02-confirmation`}>
         <ModalClose label={w("關閉", "Close")} disabled={busy || switching} onClick={() => confirmation.current?.close()} />
-        <h2 id={confirmationTitle}>{w("確認帳號", "Is this you?")}</h2>
+        <h2 id={confirmationTitle} tabIndex={-1}>{w("確認帳號", "Is this you?")}</h2>
         <div className="r02-account">
           <p>{w("目前登入帳號", "Signed in as")}</p>
           <p>{accountEmail}</p>

@@ -122,7 +122,7 @@ export default function WorkshopDashboard({
               transform: `translate(${horizontal === "left" ? -50 : 50}%, ${vertical === "top" ? -50 : 50}%) rotate(${rotation}deg) scale(${scale})`,
               opacity,
             }}>
-              <Image src={`/v14/sender-workshop/workshop-crop-${index + 1}.png`} alt="" fill
+              <Image src={`/v14/final-art/decor-${index + 1}.webp`} alt="" fill
                 sizes={`${Math.ceil(width * scale)}px`} />
             </div>
           );
@@ -217,7 +217,7 @@ export default function WorkshopDashboard({
                     <Image src="/v14/sender-workshop/received-present.png" alt="" width={48} height={48} />
                   </span>
                   <span className={styles.caption}>
-                    {item.senderName ? w(`來自 ${item.senderName}`, `From ${item.senderName}`) : w("收到的日曆", "Received calendar")}
+                    {item.senderName ? w(`來自 ${item.senderName}\n的驚喜`, `A Surprise\nfrom ${item.senderName}`) : w("收到的日曆", "Received calendar")}
                     {item.todayUnopened && <small>{w("今天有禮物可以打開", "A gift is ready today")}</small>}
                   </span>
                 </a>

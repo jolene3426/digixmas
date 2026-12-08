@@ -29,8 +29,8 @@ export async function createTreeKeepsake(room: HTMLElement, tree: HTMLElement, d
   const bodyFace=lang==="zh"?"Calendar Huninn":"Calendar Manrope";
   await Promise.all([document.fonts.load(`28px "${titleFace}"`),document.fonts.load(`15px "${bodyFace}"`)]);
   const [paper, vertical, horizontal, artwork] = await Promise.all([
-    loadImage("/v14/sender-landing/wallpaper.png"),loadImage("/v14/sender-landing/frame.png"),
-    loadImage("/v14/sender-landing/frame-horizontal.png"),loadImage(treeAsset),
+    loadImage("/v14/final-art/wallpaper.webp"),loadImage("/v14/final-art/frame-edge.webp"),
+    loadImage("/v14/final-art/frame-cross.webp"),loadImage(treeAsset),
   ]);
   const viewport=room.getBoundingClientRect(), stage=tree.getBoundingClientRect();
   const unit=900/viewport.width, canvas=document.createElement("canvas");
