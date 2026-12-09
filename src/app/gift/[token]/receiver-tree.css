@@ -1,0 +1,179 @@
+.r07-room.studio {
+  height: 100dvh;
+  min-height: 0;
+  isolation: isolate;
+  background: #f8f6f1;
+  padding: 0;
+  color: #63391f;
+  font: 15px/1.4 "Calendar Manrope", sans-serif;
+}
+.r07-room:lang(zh) { font-family: "Calendar Huninn", sans-serif; }
+.r07-room::after {
+  content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  opacity: 0; transition: opacity 1.15s ease;
+  background: radial-gradient(ellipse farthest-corner at 50% 48%, #74524342 15%, #67463591 62%, #402012e5 100%);
+  box-shadow: inset 0 0 60px #4120123d;
+}
+.r07-room.night::after { opacity: 1; }
+.r07-room .v15-frame { z-index: 4; transition: opacity 1.15s ease; }
+.r07-room.night .v15-frame { opacity: .65; }
+.r07-content {
+  position: absolute;
+  inset: max(68px, env(safe-area-inset-top, 0px)) 27px max(calc(var(--v15-edge) + 12px), env(safe-area-inset-bottom, 0px));
+  z-index: 3; display: grid; grid-template: 94px minmax(0,1fr) 100px / minmax(0,1fr);
+  gap: 5px; text-align: center; pointer-events: none;
+}
+.r07-content header { display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.studio .r07-content h1 { margin: 0; font: 400 28px/1.15 var(--font-english-title), sans-serif; }
+.r07-room:lang(zh) .r07-content h1 { font-family: "Receiver Marker", sans-serif; }
+.studio .r07-content header p { margin: 0; white-space: pre-line; }
+.r07-room.night .r07-content header { color: #fff3df; }
+.r07-stage { min-height: 0; container-type: size; display: grid; place-items: center; }
+.r07-tree { position: relative; width: min(100%, calc(100cqh * .78), 315px); aspect-ratio: 1129/1446; isolation: isolate; }
+.r07-stage > .r07-tree { translate: 0 -9px; }
+.r07-tree-crop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.r07-tree-crop img { position: absolute; max-width: none; width: 120.967742%; height: 141.657922%; left: -10.483871%; top: -13.168940%; }
+.r07-room .r07-ornament, .r07-room button.r07-ornament {
+  position: absolute; transform: translate(-50%,-50%); padding: 0; min-height: 0; margin: 0;
+  border: 0; border-radius: 0; background: transparent; pointer-events: auto;
+}
+.r07-visible { display: block; position: relative; overflow: hidden; transform: rotate(var(--tilt, 0deg)); pointer-events: none; }
+.r07-visible .r07-art-box { position: absolute; inset: auto; display: block; }
+.r07-light { position: absolute; translate: -50% -50%; width: 5px; height: 5px; border-radius: 50%; background: #fff1bb; box-shadow: 0 0 8px 3px #ffe184; opacity: 0; pointer-events: none; }
+.r07-room.night .r07-light { animation: r07-twinkle 3.4s ease-in-out var(--delay) infinite; }
+.r07-room.finale .r07-light { animation-duration: 1.8s; }
+.r07-room.night .r07-star { width: 9px; height: 9px; }
+@keyframes r07-twinkle { 0%,100%{opacity:.15} 50%{opacity:.96} }
+.r07-snow { position: absolute; inset: 18px; z-index: 3; overflow: hidden; pointer-events: none; }
+.r07-snow i { position: absolute; top: -12px; left: var(--x); width: var(--size); height: var(--size); border-radius: 50%; background: #fff; opacity: var(--opacity); filter: blur(.55px); animation: r07-fall var(--duration) var(--delay) linear infinite; }
+@keyframes r07-fall { 50%{transform:translate3d(var(--drift),50dvh,0)} 100%{transform:translate3d(0,110dvh,0)} }
+.r07-actions { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; }
+.studio.r07-room .r07-actions button.v15-primary { width: min(100%,174px); min-height: 44px; margin: 0; font-size: 14px; }
+.r07-content .r07-actions > * { pointer-events: auto; }
+.studio.r07-room.night .r07-content button.v15-primary { background: #f8f6f1; color: #63391f; }
+.studio.r07-room .r07-back { display: inline-flex; align-items: center; width: auto; min-height: 44px; margin: 0; padding: 0 8px; border: 0; background: transparent; color: #63391f; text-decoration: none; font-size: 13px; }
+.studio.r07-room.night .r07-back { color: #fff3df; }
+.r07-top { position: absolute; top: max(12px,env(safe-area-inset-top,0px)); left: 25px; z-index: 5; }
+.studio.r07-room button.r07-pending { position: relative; z-index: 6; width: 61px; min-height: 44px; padding: 0; margin: 0; border: 0; background: transparent; touch-action: none; }
+.r07-pending:not([data-grabbed]) .r07-visible { animation: r07-invite 1.8s ease-in-out infinite; }
+@keyframes r07-invite { 0%,100% { transform:rotate(-9deg) } 50% { transform:rotate(9deg) } }
+.studio.r07-room :is(a,button) { -webkit-tap-highlight-color: transparent; }
+.studio.r07-room :is(a,button):focus:not(:focus-visible) { outline: none; }
+.studio.r07-room :is(a,button):focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.r07-share-tree { width: min(225px,100%,36dvh); margin: 0 auto 12px; }
+.studio.r07-room .v15-r07-share h2 { font: 400 28px/1.15 var(--font-english-title), sans-serif; }
+.studio.r07-room:lang(zh) .v15-r07-share h2 { font-family: "Receiver Marker", sans-serif; }
+.studio.r07-room .r07-share-site { width:min(174px,100%); min-height:44px; margin:0; border:1px solid #a12f2b; color:#a12f2b; background:transparent; font-size:14px; }
+/* Only reopened gifts use this layout. The stage reserves room for the widest
+   animated silhouette, and the transparent PNG canvas may extend past its hit box. */
+.studio dialog.v15-tree-gift {
+  box-sizing: border-box;
+  width: min(343px, calc(100vw - 32px));
+  container-type: inline-size;
+  --reopened-art-height: min(269px, 38.65dvh, 96cqw);
+  padding: 16px 24px 24px;
+  font-family: "Calendar Manrope", sans-serif;
+}
+.r06-shell:lang(zh) dialog.v15-tree-gift { font-family: "Calendar Huninn", sans-serif; }
+.studio dialog.v15-tree-gift button.v15-close { position: relative; z-index: 2; font-size: 24px; }
+.studio .v15-tree-gift h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* The stage reserves layout space. Artwork is centered against the modal itself,
+   independently of the close row, interaction prompt, or playback status. */
+.v15-tree-gift .r07-pop-stage { height: calc(var(--reopened-art-height) + 12px); }
+.studio .v15-tree-gift .r06-art {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: var(--reopened-art-height);
+  translate: calc(-50% + var(--optical-shift)) -50%;
+  width: auto;
+  aspect-ratio: var(--visible-ratio);
+  margin: 0;
+}
+.studio .v15-tree-gift .r07-gift-status {
+  position: absolute;
+  inset: auto 24px 0;
+  max-height: 24px;
+  overflow: auto;
+  margin: 0;
+  font: inherit;
+  font-size: 11px;
+  line-height: 12px;
+}
+.studio .v15-tree-gift .r07-pop-viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  /* Remove only the transparent canvas margin before animating the visible box. */
+  overflow: clip;
+  overflow-clip-margin: 1px;
+}
+.studio .v15-tree-gift .r07-pop-art {
+  position: absolute;
+  left: var(--asset-left);
+  top: var(--asset-top);
+  width: var(--asset-width);
+  height: var(--asset-height);
+  pointer-events: none;
+}
+.studio .v15-tree-gift .r06-art :is(.letter-paper, .v15-photo-gift, .r06-interactive, .v15-polaroid) { width: 100%; height: 100%; }
+.studio .v15-tree-gift .r06-art img { max-height: none; }
+.studio .v15-tree-gift .r06-art .v15-photo-frame { height: 100%; }
+.studio .v15-tree-gift .r06-art button.r06-interactive {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+}
+.studio .v15-tree-gift .r06-interactive:focus:not(:focus-visible) { outline: none; }
+/* The caption band is measured on the original 520 × 650 frame, between
+   the photo opening and the lower trim. Center the entire wrapped block. */
+.studio .v15-tree-gift .v15-photo-caption {
+  top: calc(var(--caption-top) / 650 * 100%);
+  height: calc((var(--caption-bottom) - var(--caption-top)) / 650 * 100%);
+  color: #63391f;
+}
+.v15-tree-gift [data-frame="0"] { --caption-top: 504; --caption-bottom: 591; }
+.v15-tree-gift [data-frame="1"] { --caption-top: 524; --caption-bottom: 597; }
+.v15-tree-gift [data-frame="2"] { --caption-top: 505; --caption-bottom: 597; }
+.v15-tree-gift [data-frame="3"] { --caption-top: 520; --caption-bottom: 598; }
+.studio .v15-tree-gift [data-frame="1"] .v15-photo-caption {
+  color: #fff;
+  inset-inline: 26%;
+}
+.studio .v15-tree-gift .letter-words { padding-block: 4px; gap: 4px; pointer-events: auto; }
+.studio .v15-tree-gift [data-gift=snow] .falling-snow {
+  clip-path: ellipse(33.27% 26% at 50.38% 39.69%);
+}
+.studio .v15-tree-gift .falling-snow span {
+  top: 23%;
+  font-size: 10px;
+  animation: r07-globe-drift 2.2s ease-out both;
+}
+.studio .v15-tree-gift .falling-snow span:nth-child(3n) { top: 28%; animation-duration: 2.65s; }
+.studio .v15-tree-gift .falling-snow span:nth-child(4n) { top: 18%; animation-duration: 1.8s; }
+@keyframes r07-globe-drift {
+  from { transform: translate(0, 0); opacity: .9; }
+  to { transform: translate(9px, 100px) rotate(35deg); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio .v15-tree-gift .falling-snow span { animation: none; }
+}
+.studio .v15-tree-gift .r07-gift-prompt { font-family: "Calendar Manrope", sans-serif; margin: 12px 0 0; height: 1.4em; color: #63391f; font-size: 13px; font-weight: 400; line-height: 1.4; }
+.r06-shell:lang(zh) .v15-tree-gift .r07-gift-prompt { font-family: "Calendar Huninn", sans-serif; }
+.r07-shake { animation: r07-shake .65s ease-in-out; }
+@keyframes r07-shake { 25% { transform: rotate(-5deg) } 75% { transform: rotate(5deg) } }
+@media (prefers-reduced-motion: reduce) { .r07-shake { animation: none; } }
+.r07-poke { animation: r07-poke .46s ease-out; }
+@keyframes r07-poke { 35%{transform:scale(1.15,.76)} 65%{transform:scale(.94,1.08)} }
+@media(max-height:560px){.r07-content{grid-template-rows:82px minmax(0,1fr) 88px}.studio .r07-content h1{font-size:22px}}
+@media(prefers-reduced-motion:reduce){.r07-snow{display:none}.r07-room::after,.r07-room .v15-frame{transition:none}.r07-room.night .r07-light{animation:none;opacity:.55}.r07-pending:not([data-grabbed]) .r07-visible,.r07-poke{animation:none}}
+.r07-ornament.fresh .r07-visible { animation: r07-settle 620ms ease-out both; }
+@keyframes r07-settle {
+  0% { transform: translateY(12px) rotate(calc(var(--tilt) - 12deg)); opacity: .6; }
+  55% { transform: translateY(-3px) rotate(calc(var(--tilt) + 5deg)); }
+  100% { transform: translateY(0) rotate(var(--tilt)); opacity: 1; }
+}
+@media(prefers-reduced-motion:reduce){.r07-ornament.fresh .r07-visible{animation:none}}
+body:has(.r07-room[lang="zh-Hant"]) .studio-controls button:first-child,
+body:has(.r07-room) .studio-controls button[aria-pressed=false] { background:#f8f6f1;color:#63391f; }

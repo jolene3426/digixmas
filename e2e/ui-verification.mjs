@@ -1,0 +1,366 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium } from "playwright-core";
+import { encode } from "next-auth/jwt";
+
+const scratch = await mkdtemp(join(tmpdir(), "digixmas-ui-"));
+const screenshots = process.env.UI_SCREENSHOTS || scratch;
+await mkdir(screenshots, { recursive: true });
+const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", "0"], {
+  env: {
+    PATH: process.env.PATH,
+    NODE_ENV: "production",
+    AUTH_SECRET: "isolated-ui-verification-session-secret",
+    AUTH_TRUST_HOST: "true",
+    REMINDER_EMAIL_ENABLED: "false",
+    NEXT_TELEMETRY_DISABLED: "1",
+  },
+  stdio: ["ignore", "pipe", "inherit"],
+});
+
+function serverOrigin() {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("Local UI server did not start")), 20_000);
+    server.once("error", error => { clearTimeout(timeout); reject(error); });
+    server.once("exit", code => { clearTimeout(timeout); reject(new Error(`Local UI server exited (${code})`)); });
+    let output = "";
+    server.stdout.on("data", chunk => {
+      output += chunk;
+      const url = output.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+      if (url && output.includes("Ready")) {
+        clearTimeout(timeout);
+        resolve(url);
+      }
+    });
+  });
+}
+
+const ink = "rgb(99, 57, 31)";
+const ivory = "rgb(248, 246, 241)";
+const shadow = "rgba(99, 57, 31, 0.25) 3px 4px 6px 0px";
+const pressed = "rgba(99, 57, 31, 0.18) 1px 2px 3px 0px";
+
+async function style(locator) {
+  return locator.evaluate(element => {
+    const css = getComputedStyle(element);
+    return {
+      outline: css.outlineStyle, outlineColor: css.outlineColor, outlineWidth: css.outlineWidth,
+      background: css.backgroundColor, border: css.borderTopColor, borderWidth: css.borderTopWidth,
+      borderRadius: css.borderTopLeftRadius, shadow: css.boxShadow, tap: css.webkitTapHighlightColor,
+      family: css.fontFamily, weight: css.fontWeight, size: css.fontSize, lineHeight: css.lineHeight,
+      width: css.width, height: css.height,
+      focus: element.matches(":focus"), focusVisible: element.matches(":focus-visible"),
+      focusWithin: element.matches(":focus-within"), active: element.matches(":active"), hover: element.matches(":hover"),
+    };
+  });
+}
+
+function noHighlight(result, allowedShadows = [shadow, pressed, "none"]) {
+  assert.equal(result.outline, "none", JSON.stringify(result));
+  assert(allowedShadows.includes(result.shadow), JSON.stringify(result));
+}
+
+function keyboardFocus(result) {
+  assert(result.focus && result.focusVisible && result.focusWithin, JSON.stringify(result));
+  assert.equal(result.outline, "solid");
+  assert.equal(result.outlineWidth, "2px");
+  assert.equal(result.outlineColor, ink);
+}
+
+async function actualFonts(session, selector) {
+  const { root } = await session.send("DOM.getDocument");
+  const { nodeId } = await session.send("DOM.querySelector", { nodeId: root.nodeId, selector });
+  const { fonts } = await session.send("CSS.getPlatformFontsForNode", { nodeId });
+  assert(fonts.length && fonts.every(font => font.isCustomFont && font.postScriptName.startsWith("Manrope")),
+    JSON.stringify(fonts));
+  return fonts;
+}
+
+async function waitForLanguage(page, lang) {
+  await page.locator(`.language-toggle[data-language-destination="${lang === "en" ? "zh" : "en"}"]`).waitFor();
+}
+
+async function verifyPromo(page, base, input) {
+  const url = base + "/promo/ui-verification-placeholder";
+  await page.route("**/api/promo/status", route => route.fulfill({ json: { state: "valid", bonusCalendars: 2 } }));
+  await page.goto(url);
+  await waitForLanguage(page, "zh");
+  const language = page.locator(".language-toggle:visible");
+  const sound = page.getByRole("button", { name: /music/ });
+  const google = page.getByRole("button", { name: "Sign in with Google" });
+  await google.waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  const session = await page.context().newCDPSession(page);
+  await session.send("DOM.enable");
+  await session.send("CSS.enable");
+  const buttonImage = {};
+  const typography = {};
+  const activate = locator => input === "touch" ? locator.tap() : locator.click();
+
+  for (const lang of ["zh", "en"]) {
+    await waitForLanguage(page, lang);
+    const current = await style(google);
+    assert.match(current.family, /^"Sender Manrope"/);
+    assert.equal(current.weight, "400");
+    assert.equal(current.size, "16px");
+    assert.equal(current.lineHeight, "23.2px");
+    assert.equal(current.height, "44px");
+    assert.equal(current.border, "rgb(161, 47, 43)");
+    assert.equal(current.background, ivory);
+    assert.equal(current.shadow, shadow);
+    const { family, weight, size, lineHeight, width, height } = current;
+    typography[lang] = { family, weight, size, lineHeight, width, height };
+    console.log(input, lang, typography[lang], await actualFonts(session, "form button[type=submit]"));
+    noHighlight(await style(language));
+    buttonImage[lang] = await google.screenshot({ animations: "disabled", scale: "css" });
+
+    // Reproduce sticky :focus-visible: keyboard focus followed by a press on the same control.
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press("Tab");
+    if (!(await style(language)).focus) await page.keyboard.press("Shift+Tab");
+    keyboardFocus(await style(language));
+    if (input === "mouse") {
+      await language.hover();
+      await page.mouse.down();
+      try {
+        const down = await style(language);
+        assert(down.hover && down.active);
+        assert.equal(down.shadow, pressed);
+        noHighlight(down);
+      } finally {
+        await page.mouse.up();
+      }
+    } else {
+      await activate(language);
+    }
+    const next = lang === "zh" ? "en" : "zh";
+    await waitForLanguage(page, next);
+    const toggled = await style(language);
+    noHighlight(toggled);
+    assert.equal(toggled.background, next === "en" ? ink : ivory);
+    assert.equal(toggled.border, ink);
+    assert.equal(toggled.tap, "rgba(0, 0, 0, 0)");
+    assert.equal(toggled.borderRadius, "50%");
+    await page.screenshot({ path: join(screenshots, `promo-${input}-${next}.png`), animations: "disabled" });
+    const before = await sound.getAttribute("aria-pressed");
+    await activate(sound);
+    assert.notEqual(await sound.getAttribute("aria-pressed"), before);
+    noHighlight(await style(sound));
+    // Programmatic focus must preserve the pointer modality too.
+    await language.focus();
+    noHighlight(await style(language));
+  }
+  assert.deepEqual(typography.zh, typography.en);
+  assert(buttonImage.en.equals(buttonImage.zh), "Google button pixels differ between languages");
+  await page.goto(base + "/");
+  await waitForLanguage(page, "zh");
+  await page.goto(url);
+  await waitForLanguage(page, "zh");
+  noHighlight(await style(language));
+}
+
+async function verifyDialogs(page, base, input) {
+  await page.goto(base + "/");
+  const doorName = /敲一下門|Tap to knock/;
+  const door = page.getByRole("button", { name: doorName });
+  const openLogin = page.getByRole("dialog", { name: "Who's there?" });
+  const activate = locator => input === "touch" ? locator.tap() : locator.click();
+  await door.waitFor();
+  await activate(door);
+  await openLogin.waitFor({ timeout: 15_000 });
+  const loginClose = openLogin.getByRole("button", { name: /關閉登入視窗|Close login/ });
+  noHighlight(await style(loginClose));
+  const submit = openLogin.locator('button[type="submit"]');
+  assert(await submit.isDisabled());
+  noHighlight(await style(submit));
+  const terms = openLogin.getByRole("button", { name: /服務條款|Terms of Service/ });
+  const legal = page.getByRole("dialog", { name: /服務條款|Terms of Service/ });
+  const legalElement = page.locator('dialog[aria-label="服務條款"], dialog[aria-label="Terms of Service"]');
+  const close = legal.getByRole("button", { name: /關閉|Close/, exact: true });
+  await activate(terms);
+  await legal.waitFor();
+  const autofocus = await style(close);
+  assert(autofocus.focus, JSON.stringify(autofocus));
+  noHighlight(autofocus);
+  await activate(close);
+  await legalElement.waitFor({ state: "detached" });
+  await page.waitForFunction(() => document.activeElement?.textContent?.match(/服務條款|Terms of Service/));
+  noHighlight(await style(terms));
+
+  if (input === "mouse") {
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    keyboardFocus(await style(terms));
+    await page.keyboard.press("Enter");
+    await legal.waitFor();
+    keyboardFocus(await style(close));
+    await page.keyboard.press("Escape");
+    await legalElement.waitFor({ state: "detached" });
+    await page.waitForFunction(() => document.activeElement?.textContent?.match(/服務條款|Terms of Service/));
+    keyboardFocus(await style(terms));
+  } else {
+    await activate(terms);
+    await legal.waitFor();
+    noHighlight(await style(close));
+    await activate(close);
+    await legalElement.waitFor({ state: "detached" });
+    await page.waitForFunction(() => document.activeElement?.textContent?.match(/服務條款|Terms of Service/));
+    noHighlight(await style(terms));
+  }
+  await activate(loginClose);
+  await openLogin.waitFor({ state: "hidden" });
+  await page.waitForFunction(name => name.test(document.activeElement?.getAttribute("aria-label") || ""), doorName);
+  noHighlight(await style(door));
+}
+
+async function assertPromoLayout(heading) {
+  const layout = await heading.evaluate(async element => {
+    await document.fonts.ready;
+    const content = element.closest("section").getBoundingClientRect();
+    const logo = document.querySelector('img[alt="DigiXmas"]').getBoundingClientRect();
+    return { contentTop: content.top, contentBottom: content.bottom, logoBottom: logo.bottom,
+      axis: (content.left + content.right) / 2, width: window.innerWidth, height: window.innerHeight };
+  });
+  assert(Math.abs(layout.axis - layout.width / 2) < 1 && layout.contentTop >= layout.logoBottom &&
+    layout.contentBottom <= layout.height, JSON.stringify(layout));
+}
+
+async function verifyClaimContracts(page, base) {
+  const context = page.context();
+  const cookie = "authjs.session-token";
+  const value = await encode({ secret: "isolated-ui-verification-session-secret", salt: cookie, token: {
+    sub: "creative-qa", email: "creative-qa@example.invalid", name: "Melody",
+  } });
+  let status = { state: "valid", bonusCalendars: 2 };
+  let claimResponse = { status: 200, json: { state: "claimed", bonusCalendars: 2 } };
+  let remaining = 3;
+  let exempt = false;
+  let claims = 0;
+  const promo = base + "/promo/contract-review-placeholder";
+  await page.route("**/api/promo/status", route => {
+    assert.equal(route.request().method(), "POST");
+    assert.deepEqual(route.request().postDataJSON(), { token: "contract-review-placeholder" });
+    return route.fulfill({ json: status });
+  });
+  await page.route("**/api/promo/claim", route => {
+    assert.deepEqual(route.request().postDataJSON(), { token: "contract-review-placeholder" });
+    claims++;
+    return route.fulfill(claimResponse);
+  });
+  await page.route("**/api/profile", route => route.fulfill({ json: { name: "Melody" } }));
+  await page.route("**/api/dashboard?*", route => route.fulfill({ json: { sent: [], received: [] } }));
+  await page.route("**/api/account/quota", route => route.fulfill({
+    json: { limit: remaining === null ? null : 3, used: remaining === 0 ? 5 : 0, remaining, exempt },
+  }));
+
+  async function show(en, zh, name) {
+    const heading = page.locator("#promo-heading");
+    await heading.filter({ hasText: en }).waitFor();
+    await assertPromoLayout(heading);
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    await page.screenshot({ path: join(screenshots, `contract-${name}-en-${page.viewportSize().height}.png`) });
+    await page.locator(".language-toggle:visible").click();
+    await heading.filter({ hasText: zh }).waitFor();
+    await assertPromoLayout(heading);
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    await page.screenshot({ path: join(screenshots, `contract-${name}-tc-${page.viewportSize().height}.png`) });
+    await page.locator(".language-toggle:visible").click();
+    await heading.filter({ hasText: en }).waitFor();
+  }
+
+  await page.addInitScript(() => localStorage.setItem("digixmas-lang", "en"));
+  await page.goto(promo);
+  await page.getByRole("button", { name: "Sign in with Google" }).waitFor();
+  await show("Make two more calendars on us!", /免費多做/, "logged-out");
+  await context.addCookies([{ name: cookie, value, url: base }]);
+  await page.reload();
+  await page.getByRole("button", { name: "Claim my gift!" }).waitFor();
+  await show("Make two more calendars on us!", /免費多做/, "logged-in");
+  assert.equal(claims, 0, "Neither navigation nor sign-in may redeem");
+  await page.getByRole("button", { name: "Claim my gift!" }).click();
+  await show("Sweeet!", "太棒了！", "success");
+  assert.equal(claims, 1);
+  await page.getByRole("button", { name: "To my workshop" }).click();
+  await page.getByText("Available: 3 calendars", { exact: true }).waitFor();
+  await page.screenshot({ path: join(screenshots, `workshop-en-${page.viewportSize().height}.png`) });
+  await page.locator(".language-toggle:visible").click();
+  await page.getByText("可製作：3 個", { exact: true }).waitFor();
+  await page.screenshot({ path: join(screenshots, `workshop-tc-${page.viewportSize().height}.png`) });
+  remaining = 0;
+  await page.reload();
+  await page.getByText("Available: 0 calendars", { exact: true }).waitFor();
+  remaining = 1;
+  await page.reload();
+  await page.getByText("Available: 1 calendar", { exact: true }).waitFor();
+  remaining = null;
+  exempt = true;
+  await page.reload();
+  await page.getByText("Available: unlimited", { exact: true }).waitFor();
+  exempt = false;
+  await page.reload();
+  await page.getByRole("heading", { name: "Calendars I made:" }).waitFor();
+  assert.equal(await page.getByText(/Available:|可製作：/).count(), 0);
+
+  for (const [state, en, zh] of [
+    ["expired", "Oh crumbs!", "哎呀！"],
+    ["claimed", /A little\s*too late!/i, "晚了一點點！"],
+    ["invalid", "Oopsie!", "哎呀！"],
+    ["claimed-by-you", "Sweeet!", "太棒了！"],
+  ]) {
+    status = { state, bonusCalendars: state === "invalid" ? null : 2 };
+    await page.goto(promo);
+    await show(en, zh, state);
+  }
+
+  status = { state: "valid", bonusCalendars: 2 };
+  claimResponse = { status: 409, json: { state: "account-already-used" } };
+  await page.goto(promo);
+  await page.getByRole("button", { name: "Claim my gift!" }).click();
+  await show("You're all set!", "已經領取囉！", "account-already-used");
+  await page.getByRole("button", { name: "To my workshop" }).waitFor();
+
+  claimResponse = { status: 503, json: { error: "claim-unavailable" } };
+  await page.goto(promo);
+  await page.getByRole("button", { name: "Claim my gift!" }).click();
+  await page.getByText("Could not claim the gift. Please try again.").waitFor();
+
+  status = { state: "unavailable", bonusCalendars: null };
+  await page.goto(promo);
+  await page.getByText("Could not check this link. Please try again.").waitFor();
+  status = { state: "valid", bonusCalendars: 2 };
+  await page.getByRole("button", { name: "Try again" }).click();
+  await page.getByRole("button", { name: "Claim my gift!" }).waitFor();
+  console.log("PASS seven promo states and Workshop allowance (EN/TC, API fixtures)");
+}
+
+let browser;
+try {
+  const base = await serverOrigin();
+  browser = await chromium.launch({ executablePath: process.env.UI_CHROMIUM_EXECUTABLE });
+  for (const input of ["mouse", "touch"]) {
+    const context = await browser.newContext({
+      viewport: { width: 393, height: input === "mouse" ? 852 : 696 },
+      isMobile: input === "touch",
+      hasTouch: input === "touch",
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    await verifyPromo(page, base, input);
+    await verifyDialogs(page, base, input);
+    await context.close();
+    console.log(`PASS ${input}: language, Google styling, sound, navigation, autofocus and focus restoration`);
+  }
+  for (const [width, height] of [[393, 852], [393, 696], [375, 667], [430, 932]]) {
+    const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
+    await verifyClaimContracts(await context.newPage(), base);
+    await context.close();
+  }
+} finally {
+  await browser?.close();
+  server.kill();
+  if (!process.env.UI_SCREENSHOTS) await rm(scratch, { recursive: true, force: true });
+}

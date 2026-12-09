@@ -1,0 +1,469 @@
+@font-face {
+  font-family: Sender Manrope;
+  src: url("/fonts/Manrope.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Sender Huninn;
+  src: url("/fonts/Huninn.woff2") format("woff2");
+  font-display: swap;
+}
+
+.shell {
+  --sender-reference-width: 393;
+  --sender-reference-height: 852;
+  --sender-safe-top: env(safe-area-inset-top, 0px);
+  --sender-safe-right: env(safe-area-inset-right, 0px);
+  --sender-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --sender-safe-left: env(safe-area-inset-left, 0px);
+  --sender-modal-width: 343px;
+  --ivory: #f8f6f1;
+  --ink: #63391f;
+  --red: #a12f2b;
+  --button-shadow: 3px 4px 6px rgb(99 57 31 / 25%);
+  --pressed-shadow: 1px 2px 3px rgb(99 57 31 / 18%);
+  color: var(--ink);
+  font: 16px / 1.45 Sender Manrope, Sender Huninn, system-ui, sans-serif;
+}
+
+.stage {
+  container-type: size;
+  position: relative;
+  isolation: isolate;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: #f8f6f1;
+  text-align: center;
+}
+
+.stage::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: url("/v14/final-art/wallpaper.webp") center top / 100% auto repeat-y;
+  opacity: .04;
+  pointer-events: none;
+}
+
+.sceneViewport {
+  position: absolute;
+  inset: var(--sender-safe-top) var(--sender-safe-right)
+    var(--sender-safe-bottom) var(--sender-safe-left);
+}
+
+.scene {
+  position: relative;
+  height: 100%;
+  container-type: size;
+}
+
+.frame {
+  --safe-width: calc(100cqw - var(--sender-safe-left) - var(--sender-safe-right));
+  --safe-height: calc(100cqh - var(--sender-safe-top) - var(--sender-safe-bottom));
+  --thickness: max(10px, min(
+    calc(18 * var(--safe-width) / var(--sender-reference-width)),
+    calc(18 * var(--safe-height) / var(--sender-reference-height))
+  ));
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.frame i { position: absolute; }
+
+.frame i:nth-child(-n+2) {
+  inset-block: 0;
+  width: var(--thickness);
+  background: url("/v14/final-art/frame-edge.webp") right top / calc(var(--thickness) * 1.22) auto repeat-y;
+}
+
+.frame i:nth-child(1) { left: 0; }
+.frame i:nth-child(2) { right: 0; transform: scaleX(-1); }
+
+.frame i:nth-child(n+3) {
+  inset-inline: 0;
+  height: var(--thickness);
+  background: url("/v14/final-art/frame-cross.webp") left bottom / auto calc(var(--thickness) * 1.22) repeat-x;
+}
+
+.frame i:nth-child(3) { top: 0; }
+.frame i:nth-child(4) { bottom: 0; transform: scaleY(-1); }
+
+.controls {
+  position: absolute;
+  z-index: 5;
+  top: max(20px, calc(var(--sender-safe-top) + 4px));
+  right: max(20px, calc(var(--sender-safe-right) + 4px));
+  display: flex;
+  gap: 4px;
+}
+
+.controls button {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.controls button::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 2px;
+  border: 1.2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--ivory);
+  box-shadow: var(--button-shadow);
+}
+
+.controls button[aria-pressed="true"] { color: var(--ivory); }
+.controls button[aria-pressed="true"]::before { background: var(--ink); }
+.controls button:active { transform: translate(1px, 2px); }
+.controls button:active::before { box-shadow: var(--pressed-shadow); }
+.controls svg { width: 20px; height: 20px; fill: currentColor; }
+
+.controls button, .loginPanel button, .legalPanel button, .door { -webkit-tap-highlight-color: transparent; }
+
+.controls button:focus,
+.loginPanel button:focus,
+.legalPanel button:focus,
+.legalContent:focus,
+.door:focus { outline: none; }
+
+:global(html:not([data-input-modality="pointer"])) :is(.controls button, .loginPanel button:not([type="submit"]), .legalPanel button):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.title, .subtitle, .pedestal, .house, .steps li {
+  /* Fit art with one scale; distribute spare height across the approved anchors. */
+  --unit: min(calc(100cqw / var(--sender-reference-width)), calc(100cqh / var(--sender-reference-height)));
+  --vertical-unit: calc(100cqh / var(--sender-reference-height));
+  position: absolute;
+}
+
+.title, .subtitle, .pedestal, .house {
+  left: 50%;
+  height: auto;
+  transform: translateX(-50%);
+}
+
+.title, .subtitle {
+  --title-top: calc(66 * var(--vertical-unit));
+  --title-width: calc(261 * var(--unit));
+}
+.title { top: var(--title-top); width: var(--title-width); }
+@container (max-width: 480px) {
+  .title, .subtitle {
+    --title-top: max(calc(66 * var(--vertical-unit)), calc(64px - var(--sender-safe-top)), 48px);
+    --title-width: min(calc(261 * var(--unit)), calc((151 * var(--vertical-unit) - var(--title-top) - 4px) * 626 / 191));
+  }
+}
+.title img, .house img, .steps img { width: 100%; height: auto; }
+
+.subtitle {
+  top: calc(var(--title-top) + var(--title-width) * 191 / 626 + 4px);
+  width: calc(310 * var(--unit));
+  font-size: max(11px, calc(14 * var(--unit)));
+  line-height: 1.45;
+  white-space: pre-line;
+}
+
+.pedestal { top: calc(516 * var(--vertical-unit)); width: calc(301 * var(--unit)); }
+
+.house {
+  /* V12 scales the visible artwork width to the 1800 px image canvas. */
+  --house-width: calc(235 * 1800 / 1358 * var(--unit));
+  --house-reference-top: calc(208 - 235 * 148 / 1358);
+  --door-left: calc(156 / 360 * 100%);
+  --door-top: calc(309 / 450 * 100%);
+  --door-width: calc(48 / 360 * 100%);
+  --door-height: calc(97 / 450 * 100%);
+  left: calc(50% - var(--house-width) / 2);
+  top: calc(var(--house-reference-top) * var(--vertical-unit));
+  width: var(--house-width);
+  aspect-ratio: 4 / 5;
+  transform: none;
+  pointer-events: none;
+}
+
+.hint, .door, .marks { position: absolute; }
+
+.hint {
+  top: calc((407 - var(--house-reference-top)) * var(--vertical-unit));
+  left: calc((26 - 196.5) * var(--unit) + var(--house-width) / 2);
+  width: calc(82 * var(--unit));
+  margin: 0;
+  color: var(--ink);
+  font-size: max(10px, calc(12 * var(--unit)));
+  line-height: 1.15;
+  text-align: center;
+  white-space: pre-line;
+  overflow-wrap: normal;
+  transform: rotate(-10deg);
+  transform-origin: left center;
+  animation: reveal-hint 400ms ease 2s both;
+  pointer-events: none;
+}
+
+@keyframes reveal-hint { from { opacity: 0; } to { opacity: 1; } }
+
+.door {
+  top: var(--door-top);
+  left: var(--door-left);
+  width: max(44px, var(--door-width));
+  height: max(44px, var(--door-height));
+  margin-left: calc((var(--door-width) - max(44px, var(--door-width))) / 2);
+  z-index: 2;
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.door:enabled::before {
+  content: "";
+  position: absolute;
+  inset-inline: min(0px, calc((100% - 44px) / 2));
+  inset-block: min(0px, calc((100% - 44px) / 2));
+}
+
+.door:disabled { pointer-events: none; }
+:global(html:not([data-input-modality="pointer"])) .door:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
+
+.house .marks {
+  z-index: 3;
+  top: calc(var(--door-top) + var(--door-height) * .34);
+  left: calc(var(--door-left) + var(--door-width) * .67);
+  width: calc(var(--door-width) * .58);
+  height: auto;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: knock 1500ms ease-in-out both;
+}
+
+@keyframes knock {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  12%, 64% { transform: translate(calc(-50% + 1px), calc(-50% - 1px)) scale(1.2); }
+  25%, 51% { transform: translate(-50%, -50%) scale(1); }
+  38% { transform: translate(calc(-50% - 1px), -50%) scale(1.2); }
+  78%, 88% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1); }
+}
+
+.steps { list-style: none; }
+
+.steps li {
+  top: calc(654 * var(--vertical-unit));
+  width: calc(106 * var(--unit));
+  transform: translateX(-50%);
+  font-size: max(11px, calc(13 * var(--unit)));
+  line-height: 1.35;
+  white-space: pre-line;
+}
+
+.steps li:nth-child(1) { left: calc(50% + (81 - 196.5) * var(--unit)); }
+.steps li:nth-child(2) { left: 50%; }
+.steps li:nth-child(3) { left: calc(50% + (311 - 196.5) * var(--unit)); }
+
+.steps img {
+  display: block;
+  height: calc(91 * var(--unit));
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+.steps span { display: block; margin-top: calc(8 * var(--unit)); }
+
+@media (max-height: 500px) {
+  /* Landscape and high zoom can scroll the scene without moving the frame. */
+  .sceneViewport { overflow: auto; overscroll-behavior: contain; }
+  .scene { min-height: 520px; }
+}
+
+.login, .login *, .controls button::before { box-sizing: border-box; }
+
+html:has(.shell), body:has(.shell) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.login, .legal {
+  position: fixed;
+  inset: var(--sender-visible-top, 0px) 0 auto;
+  margin: 0;
+  width: 100%;
+  height: 100vh;
+  height: var(--sender-visible-height, 100dvh);
+  max-width: none;
+  max-height: none;
+  padding: max(25px, env(safe-area-inset-top, 0px))
+    max(25px, env(safe-area-inset-right, 0px))
+    max(25px, env(safe-area-inset-bottom, 0px))
+    max(25px, env(safe-area-inset-left, 0px));
+  border: 0;
+  background: rgb(58 32 18 / 42%);
+  color: var(--ink);
+  font: inherit;
+}
+
+.login[open], .legal[open] {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+}
+
+.login::backdrop, .legal::backdrop { background: transparent; }
+.login:focus-visible { outline: none; }
+
+.loginPanel, .legalPanel {
+  width: min(100%, var(--sender-modal-width));
+  min-width: 0;
+  padding: 26px 23px;
+  border-radius: 18px;
+  background: var(--ivory);
+  box-shadow: 0 8px 24px #63391f30;
+  text-align: left;
+}
+
+.loginPanel {
+  --login-form-width: min(100%, 272px);
+  max-height: 95%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.modalTop {
+  display: flex;
+  justify-content: flex-end;
+  margin: -18px -12px 6px;
+}
+
+.close {
+  min-width: 44px;
+  min-height: 44px;
+  appearance: none;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.loginPanel > h2 {
+  width: var(--login-form-width);
+  margin: 0 auto 22px;
+  text-align: center;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-family: var(--font-english-title), Sender Manrope, Sender Huninn, sans-serif;
+  font-size: min(36px, calc(36 * 100cqw / 393));
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.loginPanel form {
+  width: var(--login-form-width);
+  margin-inline: auto;
+}
+
+.loginPanel label {
+  display: block;
+  margin: 15px 0 5px;
+  font-size: 14px;
+}
+
+@media (max-width: 600px) {
+  .loginPanel label { margin: 8px 0 3px; }
+}
+
+.loginPanel input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 10px;
+  border: 1px solid var(--ink);
+  border-radius: 8px;
+  background: var(--ivory);
+  color: var(--ink);
+  font: inherit;
+}
+
+.loginPanel input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.loginPanel [class~="legal-links"] {
+  margin: 24px 0 10px;
+  text-align: center;
+  font-size: 12px;
+}
+
+.loginPanel [class~="legal-links"] button {
+  appearance: none;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.legalPanel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  max-height: 100%;
+  overflow: hidden;
+}
+
+.legalContent {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  padding: 0 8px 2px 0;
+}
+
+:global(html:not([data-input-modality="pointer"])) .legalContent:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.legalContent h2 { margin: 0 0 12px; font-size: 22px; font-weight: 700; }
+.legalContent h3 { margin-top: 12px; font-weight: 700; }
+.legalContent p { margin-top: 8px; }
+
+@media (max-height: 400px) {
+  .login, .legal {
+    padding-block: max(8px, var(--sender-safe-top)) max(8px, var(--sender-safe-bottom));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hint { animation-duration: 1ms; }
+  .marks { animation: none; }
+}

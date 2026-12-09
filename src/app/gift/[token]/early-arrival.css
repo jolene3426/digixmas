@@ -1,0 +1,35 @@
+.r04-early {
+  display: grid;
+  grid-template-rows: auto minmax(100px, 1fr) auto auto;
+  min-height: 0;
+  height: 100dvh;
+  gap: 8px;
+  padding: max(62px, 10.9dvh) 27px clamp(19px, 5.45dvh, 38px);
+  text-align: center;
+  font: 15px/1.4 "Sender Manrope", sans-serif;
+  color: #63391f;
+  overflow: auto;
+}
+.r04-early:lang(zh) { font-family: "Sender Huninn", sans-serif; }
+.r04-early > :is(header, .r04-mail-stage, .r04-reminders, a) { position: relative; z-index: 1; }
+.r04-early header { min-height: 106px; display: flex; flex-direction: column; justify-content: center; }
+.r04-early :is(h1,h2) { margin: 0; font: 400 28px/1.15 var(--font-english-title), sans-serif; }
+.r04-early:lang(zh) :is(h1,h2) { font-family: "Receiver Marker", sans-serif; }
+.r04-early header p { margin: 4px 0 0; }
+.r04-mail-stage { container-type: size; display: grid; place-items: center; }
+.r04-mail { position: relative; width: min(100%, calc(100cqh * 781 / 1132)); aspect-ratio: 781 / 1132; }
+.r04-mail img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.r04-mail img + img { transform-origin: 60.0665% 29.081%; animation: r04-flag 2.8s ease-in-out infinite; }
+@keyframes r04-flag { 0%, 68%, 100% { transform: rotate(0); } 24% { transform: rotate(-15deg); } 48% { transform: rotate(9deg); } }
+@media (prefers-reduced-motion: reduce) { .r04-mail img + img { animation: none; } }
+.r04-reminders h2 { font-size: 22px; }
+.r04-reminders > div { display: inline-grid; }
+.r04-reminders button { display: flex; align-items: center; min-height: 44px; gap: 9px; padding: 0 8px; border: 0; background: transparent; font: inherit; color: inherit; }
+.r04-reminders button span { display: grid; place-items: center; flex: 0 0 17px; width: 17px; height: 17px; border: 1px solid; border-radius: 4px; }
+.r04-reminders button[aria-pressed=true] span { background: #63391f; color: #f8f6f1; }
+.r04-early > a { min-height: 44px; justify-self: center; display: flex; align-items: center; gap: 9px; font-size: 13px; color: inherit; text-decoration: none; }
+.r04-early > a span { font-size: 21px; }
+.r04-early :is(a,button) { -webkit-tap-highlight-color: transparent; }
+.r04-early :is(a,button):focus-visible { outline: 2px solid #63391f; outline-offset: 2px; }
+body:has(.r04-early) .studio-controls { top: max(8px, env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); }
+body:has(.gift-workshop.r04-early):not(:has(:is(.s05-arrange, .s06-preview, .sender-share))) .studio-controls .control:not(.language-toggle) { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }

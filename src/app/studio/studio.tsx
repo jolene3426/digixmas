@@ -1,39 +1,356 @@
 "use client";
-import { useState, type ReactNode } from "react";
+/* eslint-disable @next/next/no-img-element */
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Controls, useWords } from "./controls";
-import { DragHandle } from "./drag-handle";
-import { GiftArt, GiftEditor, labels, emptyGift, type Gift, type Kind } from "./gifts";
+import type { DisplayEnvironment } from "@/lib/display-environment";
+import GiftDialog from "./gift-dialog";
+import GiftWorkshop from "./gift-workshop";
+import WorkshopDashboard, { type DashboardData } from "./workshop-dashboard";
+import ArrangeGifts from "./arrange-gifts";
+import SenderPreview from "./sender-preview";
+import { ShareCalendar, WrapConfirmation } from "./sender-share";
+import { closeAttempt, newAttempt, startPolarCheckout, submitAttempt, SubmissionError, type Attempt, type SubmissionErrorKind } from "./unified-submission";
+import { GiftEditor, emptyGift, type Gift, type Kind } from "./gifts";
+import { QuotaExceededDialog, useQuota } from "./quota-display";
+import UnlockDialog from "./unlock-dialog";
 function shuffle<T>(items: T[]): T[] { const next = [...items]; for (let i = next.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [next[i], next[j]] = [next[j], next[i]]; } return next; }
 
-export default function Studio({ account }: { account: ReactNode }) { return <Controls><StudioContent account={account}/></Controls>; }
+type StudioProps = {
+  accountEmail?: string | null;
+  signOutControl?: ReactNode;
+  signedIn: boolean;
+  environment: DisplayEnvironment;
+  /** Server-decided BILLING_ENABLED switch; false hides every paid entry. */
+  billingEnabled: boolean;
+};
 
-function StudioContent({ account }: { account: ReactNode }) {
+export default function Studio(props: StudioProps) {
+  return <Controls workshopIcons><StudioContent {...props} /></Controls>;
+}
+
+function StudioContent({ accountEmail, signOutControl, signedIn, environment, billingEnabled }: StudioProps) {
   const { w, lang } = useWords();
-  const names = lang === "zh" ? labels : { letter:"Letter", photo:"Photo", bear:"Teddy bear", snow:"Snow globe", ginger:"Gingerbread" };
-  const [step, setStep] = useState<"home" | "dashboard" | "edit" | "order" | "preview" | "share">("home");
+  const names: Record<Kind, string> = { letter: w("信件", "Letter"), photo: w("照片", "Photo"), bear: w("泰迪熊", "Teddy Bear"), snow: w("雪花球", "Snow Globe"), ginger: w("薑餅人", "Gingerbread") };
+  const [step, setStep] = useState<"dashboard" | "edit" | "order" | "preview" | "share">("dashboard");
   const [gifts, setGifts] = useState<(Gift | null)[]>(Array(7).fill(null));
+  const [inviteInput, setInviteInput] = useState("");
+  const [inviteError, setInviteError] = useState("");
+  const [trinketOpen, setTrinketOpen] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
+  const [hintIndex, setHintIndex] = useState<number | null>(null);
   const [newKind, setNewKind] = useState<Kind>("letter");
-  const [inspecting, setInspecting] = useState<number | null>(null);
-  const [comment, setComment] = useState(""); const [comments, setComments] = useState<string[]>([]);
+  const [wrapOpen, setWrapOpen] = useState(false);
+  const [wrapped, setWrapped] = useState(false);
+  const [wrapError, setWrapError] = useState<"incomplete" | SubmissionErrorKind | null>(null);
+  const [payPending, setPayPending] = useState(false);
+  const [payError, setPayError] = useState("");
+  const [payOpened, setPayOpened] = useState(false);
+  const [unlockFrom, setUnlockFrom] = useState<"dashboard" | "wrap" | null>(null);
+  const [quotaOpen, setQuotaOpen] = useState(false);
+  const [unlockOpen, setUnlockOpen] = useState(false);
   const [recipient, setRecipient] = useState("");
   const [view, setView] = useState<"calendar" | "tree">("calendar");
-  const [url, setUrl] = useState(""); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
+  const [url, setUrl] = useState(""); const [error, setError] = useState("");
+  const [dashboard, setDashboard] = useState<DashboardData | null>(null);
+  const [dashboardError, setDashboardError] = useState("");
+  const [sending, setSending] = useState(false);
+  const [attemptActive, setAttemptActive] = useState(false);
+  const attempt = useRef<Attempt | null>(null);
+  const sendLock = useRef(false);
+  const [profileName, setProfileName] = useState<string | null>(null);
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [nameInput, setNameInput] = useState("");
+  const [profileError, setProfileError] = useState("");
+  const [quota, refreshQuota] = useQuota(signedIn ? accountEmail ?? null : null);
+
+  const hasEdits = gifts.some(Boolean) || editing !== null || recipient.trim().length > 0;
+  const editingFlow = step === "edit" || step === "order" || step === "preview";
+  useEffect(() => {
+    if (!editingFlow || !hasEdits) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [editingFlow, hasEdits]);
+  function showPaywall(from: "dashboard" | "wrap") {
+    setUnlockFrom(from);
+    setPayError("");
+    setPayOpened(false);
+    if (billingEnabled) setUnlockOpen(true);
+    else setQuotaOpen(true);
+  }
+  function openEditor() {
+    setGifts(Array(7).fill(null)); setRecipient(""); setHintIndex(null); setError(""); setStep("edit");
+  }
+  function leaveEditor() {
+    if (hasEdits && !window.confirm(w("離開後，未送出的內容不會保存。要離開嗎？", "Your unsent content will not be saved. Leave?"))) return;
+    setGifts(Array(7).fill(null)); setRecipient(""); setHintIndex(null); setError(""); setStep("dashboard");
+  }
+  function checkSubmissionStatus() {
+    if (!window.confirm(w("返回工作坊後，未送出的內容不會保存；這次送出可能仍在處理。要離開嗎？", "Unsent content will not be saved, and this attempt may still be processing. Go to your workshop?"))) return;
+    attempt.current = null; setAttemptActive(false);
+    setGifts(Array(7).fill(null)); setRecipient(""); setHintIndex(null); setError(""); setStep("dashboard");
+  }
+  function updateGifts(next: (Gift | null)[]) { setGifts(next); }
+  useEffect(() => {
+    if (!signedIn) return;
+    let active = true;
+    fetch("/api/profile").then(async response => {
+      if (!response.ok) throw new Error("無法讀取名字。");
+      const data = await response.json();
+      let pending: string | null = null;
+      try { pending = sessionStorage.getItem("digixmas-pending-name"); } catch { /* Enter the name after sign-in instead. */ }
+      if (pending?.trim()) {
+        const saved = await fetch("/api/profile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: pending.trim() }) });
+        if (!saved.ok) throw new Error("無法儲存名字。");
+        data.name = (await saved.json()).name;
+      }
+      try { sessionStorage.removeItem("digixmas-pending-name"); } catch { /* Storage may be unavailable. */ }
+      return data;
+    })
+      .then(data => { if (active) { setProfileName(data.name); setProfileLoaded(true); } })
+      .catch(error => { if (active) setProfileError(error.message); });
+    return () => { active = false; };
+  }, [signedIn]);
+  async function saveProfile() {
+    const name = nameInput.trim();
+    if (!name) { setProfileError(w("請填寫你的名字。", "Please enter your name.")); return; }
+    try {
+      const response = await fetch("/api/profile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+      if (!response.ok) throw new Error(w("無法儲存名字，請再試一次。", "Could not save your name. Please try again."));
+      const result = await response.json();
+      setProfileName(result.name); setProfileError("");
+    } catch (error) { setProfileError(error instanceof Error ? error.message : "無法儲存名字。"); }
+  }
+  useEffect(() => {
+    if (step !== "dashboard") return;
+    // Returning to the workshop re-reads the counter, so a promo claimed on the
+    // landing page (or a calendar just sent) is reflected without a reload.
+    refreshQuota();
+    let active = true;
+    fetch(`/api/dashboard?timezone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`)
+      .then(async response => { if (!response.ok) throw new Error(response.status === 401 ? "請先返回首頁登入。" : "無法讀取工作坊。"); return response.json(); })
+      .then(data => { if (active) { setDashboard(data); setDashboardError(""); } })
+      .catch(error => { if (active) { setDashboard(null); setDashboardError(error.message); } });
+    return () => { active = false; };
+  }, [step, refreshQuota]);
   const ready = gifts.every(Boolean);
   const startEdit = (i: number, kind: Kind = "letter") => { setNewKind(kind); setEditing(i); setError(""); };
-  const addGift = (kind: Kind) => { const i = gifts.findIndex(g => !g); if (i < 0) { setError(w("七份禮物已填滿；點選圓形可修改。", "All seven gifts are filled. Select one to edit.")); return; } startEdit(i, kind); };
-  const swap = (a:number,b:number) => {if(a===b||b<0||b>=7)return;setGifts(items=>{const next=[...items];[next[a],next[b]]=[next[b],next[a]];return next;});};
-  const move = (i: number, delta: number) => { const j=i+delta; if(j<0||j>=7)return; setGifts(items => { const next=[...items]; [next[i],next[j]]=[next[j],next[i]]; return next; }); };
-  const publishDemo = async () => { if(!recipient.trim()) { setError(w("請填寫收件人名字。","Please enter the recipient’s name.")); return; } setBusy(true); setError(""); try { const response=await fetch("/api/demo-calendar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({recipient,gifts:gifts.map(g=>{if(!g)return null; const { photoSource: _source, ...saved }=g; void _source; return saved;})})}); const result=await response.json(); if(!response.ok) throw new Error(result.error); setUrl(`${location.origin}/demo-gift/${result.id}`); setStep("share"); } catch(e){setError(e instanceof Error?e.message:"無法建立測試連結");} finally{setBusy(false);} };
-  return <main className="studio" data-lang={lang}><div className="studio-inner"><p className="demo-label">{w("開發測試 · 僅使用假資料", "Development preview · Use sample data only")}</p>
-    {step === "home" && <div className="prototype-screen home-screen"><header className="proto-header"><h1>Title</h1><p>Subtitle</p></header><div className="proto-content"><button className="home-hero" onClick={()=>setStep("dashboard")} aria-label={w("開始製作", "Start creating")}><span>▧<br/>{w("圖片占位", "Image placeholder")}</span></button><div className="home-small">{[1,2,3].map(i=><div key={i}><div className="small-placeholder"/><span>text</span></div>)}</div><div className="account-area">{account}<p className="note">{w("測試資料尚未綁定帳號。", "Sample data is not linked to your account.")}</p></div></div></div>}
-    {step === "dashboard" && <div className="prototype-screen"><header className="proto-header"><h1>Title</h1><p>Subtitle</p></header><div className="proto-content"><button className="work-add" onClick={()=>setStep("edit")} aria-label={w("新增日曆", "New calendar")}>＋</button><p className="note">{gifts.some(Boolean)?w("繼續編輯目前日曆", "Continue editing"):w("點擊 ＋ 開始製作", "Select + to start")}</p><p className="note">{w("尚未接入帳號或正式儲存。", "Account storage is not connected.")}</p></div></div>}
-    {step === "edit" && <div className="prototype-screen edit-screen"><header className="proto-header"><h1>Choose &amp; Edit</h1><p>Subtitle</p></header><div className="proto-content edit-content"><div className="trash-row"><div className="trash-drop" data-drop-target="trash">🗑 <small>{w("拖曳禮物刪除", "Drag here to delete")}</small></div></div><div className="slot-wrap"><div className="slots">{gifts.map((g,i)=><div key={i} className="slot-item"><button className="slot" onClick={()=>startEdit(i)} aria-label={lang === "zh" ? `第 ${i+1} 份禮物 ${g ? names[g.type] : "未選擇"}` : `Gift ${i+1} ${g ? names[g.type] : "empty"}`}>{g?"●":"＋"}<small>{g?names[g.type]:""}</small></button>{g&&<DragHandle label={w(`拖曳第 ${i+1} 份禮物至垃圾桶`, `Drag gift ${i+1} to delete`)} onDrop={target=>{if(target==="trash")setGifts(items=>items.map((item,j)=>i===j?null:item))}}/>}</div>)}</div></div><div className="gift-actions"><button onClick={()=>addGift("photo")}>＋ add a photo</button><button onClick={()=>addGift("letter")}>＋ add a letter</button><button onClick={()=>addGift("bear")}>＋ add a gift</button></div><p className="slot-count">{gifts.filter(Boolean).length} / 7</p><p className="note">{w("本機示範：照片和錄音未永久保存；禮物圖案為占位。", "Local demo: photos and recordings are not saved permanently; gift artwork is a placeholder.")}</p>{error&&<p role="alert">{error}</p>}</div><div className="proto-bottom"><button onClick={()=>{if(!ready){setError(w("請完成七份禮物。","Please complete all seven gifts."));return;}setError("");setStep("order");}}>{w("下一步安排順序", "Next: arrange gifts")}</button></div></div>}
-    {step === "order" && <div className="prototype-screen"><header className="proto-header"><h1>Arrange</h1><p>{w("安排禮物順序", "Arrange your gifts")}</p></header><div className="proto-content"><button className="back-link" onClick={()=>setStep("edit")}>{w("← 返回", "← Back")}</button><h3 className="month-title">December 2026</h3><p className="calendar-hint">{w("點一下預覽禮物，拖曳把手交換順序", "Select a gift to preview; drag its handle to swap")}</p><div className="calendar-grid">{(lang==="zh"?["日","一","二","三","四","五","六"]:["S","M","T","W","T","F","S"]).map((day,i)=><div className="weekday" key={i}>{day}</div>)}<div/><div/>{Array.from({length:31},(_,i)=>{const date=i+1, index=date-19, g=gifts[index];return <div className={`datecell ${g?"enabled":""}`} key={date} data-drop-target={g?`order-${index}`:undefined}><span>{date}</span>{g&&<><button className="calendar-gift" onClick={()=>setInspecting(index)}>{names[g.type]}</button><DragHandle label={w(`拖曳 12 月 ${date} 日禮物交換位置`, `Drag December ${date} gift to swap`)} onDrop={target=>{if(target.startsWith("order-"))swap(index,Number(target.slice(6)))}}/></>}</div>})}</div><div className="shuffle-row"><button className="pill" onClick={()=>setGifts(shuffle)}>Shuffle</button></div><details className="manual-order"><summary>{w("用按鈕調整順序", "Adjust order with buttons")}</summary><ol className="order-list">{gifts.map((g,i)=><li key={i}><span>12/{19+i} · {g&&names[g.type]}</span><div><button className="small" disabled={i===0} onClick={()=>move(i,-1)} aria-label={w(`將 12 月 ${19+i} 日禮物往前移`,`Move December ${19+i} earlier`)}>↑</button><button className="small" disabled={i===6} onClick={()=>move(i,1)} aria-label={w(`將 12 月 ${19+i} 日禮物往後移`,`Move December ${19+i} later`)}>↓</button></div></li>)}</ol></details></div><div className="proto-bottom"><button onClick={()=>setStep("preview")}>{w("預覽日曆與聖誕樹", "Preview calendar and tree")}</button></div></div>}
-    {step === "preview" && <div className="prototype-screen"><div className="preview-banner">{w("這只是預覽", "This is only a preview")} / This is only a preview</div><header className="proto-header"><h1>Preview</h1><p>{w("預覽日曆與聖誕樹", "Preview calendar and tree")}</p></header><div className="proto-content"><button className="back-link" onClick={()=>setStep("order")}>{w("← 返回排序", "← Back to arrangement")}</button><label htmlFor="recipient">{w("收件人名字（必填）", "Recipient name (required)")}</label><input id="recipient" value={recipient} maxLength={80} onChange={e=>setRecipient(e.target.value)} /><div className="preview-switch"><button className="pill" aria-pressed={view==="calendar"} onClick={()=>setView("calendar")}>{w("日曆", "Calendar")}</button><button className="pill" aria-pressed={view==="tree"} onClick={()=>setView("tree")}>{w("聖誕樹", "Tree")}</button></div>{view === "tree" ? <div className="tree-placeholder">{w("聖誕樹占位圖", "Tree placeholder")}</div> : <div className="grid-preview">{gifts.map((g,i)=><button key={i} onClick={()=>setInspecting(i)}>12/{19+i}<br/>{g&&names[g.type]}</button>)}</div>}<p className="notice">{w("這是本機測試，真實分享與日期鎖定尚未接入。", "Local testing only. Real sharing and date locking are not connected.")}</p>{error&&<p role="alert">{error}</p>}</div><div className="proto-bottom"><button disabled={busy} onClick={publishDemo}>{busy?w("建立中…","Creating…"):w("建立測試連結","Create test link")}</button></div></div>}
-    {step === "share" && <div className="prototype-screen"><header className="proto-header"><h1>{w("你的驚喜準備好了", "Your surprise is ready")}</h1><p>{w("分享給你的朋友", "Share with your friend")}</p></header><div className="proto-content"><p>{w("測試連結", "Test link")}</p><label className="sr-only" htmlFor="share-url">{w("測試連結", "Test link")}</label><input id="share-url" readOnly value={url} onFocus={e=>e.target.select()} /><a href={url}>{w("開啟收件人測試頁", "Open recipient test page")}</a><button onClick={()=>navigator.clipboard.writeText(url).then(()=>setError(w("已複製測試連結","Test link copied"))).catch(()=>setError(w("請選取上方連結複製。","Select the link above to copy.")))}>{w("複製測試連結", "Copy test link")}</button>{error&&<p role="status">{error}</p>}<button className="secondary" onClick={()=>setStep("dashboard")}>{w("返回工作台", "Back to workshop")}</button><p className="note">{w("這是本機測試連結，伺服器重啟後資料會消失。", "This local test link is lost when the server restarts.")}</p><div className="feedback-area"><h3>{w("留言板（示範）", "Feedback (demo)")}</h3><p className="note">{w("留言只保留在此頁，未傳送給開發者。", "Feedback stays on this page and is not sent.")}</p><label htmlFor="feedback">{w("測試留言", "Sample feedback")}</label><textarea id="feedback" value={comment} onChange={e=>setComment(e.target.value)}/><button className="secondary" onClick={()=>{if(comment.trim()){setComments([...comments,comment]);setComment("");}}}>{w("加入測試留言", "Add sample feedback")}</button>{comments.map((c,i)=><p key={i}>{c}</p>)}</div></div></div>}
-    {editing !== null && <GiftEditor key={editing} index={editing} initial={gifts[editing] ?? emptyGift(newKind)} onCancel={()=>setEditing(null)} onSave={gift=>{setGifts(items=>items.map((g,i)=>i===editing?gift:g));setEditing(null)}} onDelete={()=>{setGifts(items=>items.map((g,i)=>i===editing?null:g));setEditing(null)}}/>}
-    {inspecting !== null && gifts[inspecting] && <div className="overlay"><section className="dialog" role="dialog" aria-modal="true" aria-label="禮物預覽"><h2>12/{19+inspecting} · {names[gifts[inspecting]!.type]}</h2><GiftArt gift={gifts[inspecting]!}/><p className="note">{w("這只是預覽", "Preview only")}</p><button className="secondary" onClick={()=>setInspecting(null)}>{w("關閉", "Close")}</button></section></div>}
+  const addGift = (kind: Kind) => { const i = hintIndex !== null && !gifts[hintIndex] ? hintIndex : gifts.findIndex(g => !g); if (i < 0) { setError(w("七份禮物已填滿；點選圓形可修改。", "All seven gifts are filled. Select one to edit.")); return; } setHintIndex(null); startEdit(i, kind); };
+  const swap = (a:number,b:number) => {if(a===b||b<0||b>=7)return;const next=[...gifts];[next[a],next[b]]=[next[b],next[a]];updateGifts(next);};
+  const move = (i: number, delta: number) => { const j=i+delta; if(j<0||j>=7)return; const next=[...gifts]; [next[i],next[j]]=[next[j],next[i]]; updateGifts(next); };
+  const checkoutLock = useRef(false);
+  async function startUnlock() {
+    if (checkoutLock.current) return;
+    checkoutLock.current = true;
+    try {
+      await openCheckout();
+    } finally {
+      checkoutLock.current = false;
+    }
+  }
+  async function openCheckout() {
+    setPayPending(true); setPayError(""); setPayOpened(false);
+    // 幣別跟按鈕上顯示的價格走：中文介面按鈕寫 NT$88 就送 twd，英文介面
+    // 寫 US$2.99 就送 usd。沒這一步，Polar 會依訪客 IP 定價，北京 IP 的
+    // 中文使用者會在結帳頁看到 US$2.99，跟按鈕對不上，也永遠測不到 NT$88。
+    const result = await startPolarCheckout(lang === "zh" ? "twd" : "usd");
+    // 結帳頁開在新分頁：做好的七份禮物只存在這個分頁的狀態裡，整頁跳走
+    // 就會不見。付完回來再按一次確認打包即可，不用重做。
+    if (result.ok) { window.open(result.url, "_blank", "noopener"); setPayOpened(true); setPayPending(false); return; }
+    setPayError(result.reason === "unavailable"
+      ? w("目前無法付款，請稍後再試。", "Payments are unavailable right now. Please try again later.")
+      : result.reason === "login"
+        ? w("登入已過期。請使用原帳號重新登入，再回來解鎖。", "Your session has expired. Sign in with the same account and come back to unlock.")
+        : w("目前無法開始付款，請稍後再試。", "We couldn’t start the payment. Please try again later."));
+    setPayPending(false);
+  }
+  /**
+   * 付完從結帳分頁回來後，重新讀一次額度：webhook 可能還在路上，沒看到
+   * 付款就只是讓對話框顯示「再等一下重試」，不會把人卡住。回傳 true 時
+   * 帳號已經能做日曆了：從工作坊來的就直接進編輯器，從包裝流程來的就
+   * 回到預覽頁、再按一次確認打包即可（那份禮物還在手上）。
+   */
+  async function checkPaidAndContinue(): Promise<boolean> {
+    refreshQuota();
+    let canMake = false;
+    try {
+      const response = await fetch("/api/account/quota", { cache: "no-store" });
+      if (response.ok) {
+        const data = await response.json();
+        canMake = data?.exempt === true || (Number.isSafeInteger(data?.remaining) && data.remaining > 0);
+      }
+    } catch { /* A failed re-read is a retry, not a verdict. */ }
+    if (!canMake) return false;
+    setUnlockOpen(false); setPayOpened(false);
+    if (unlockFrom === "dashboard") openEditor();
+    return true;
+  }
+  async function sendGifts() {
+    if (sendLock.current) return;
+    if (!attempt.current) {
+      if (!recipient.trim() || !ready) { setWrapError("incomplete"); return; }
+      try { attempt.current = newAttempt(gifts, recipient, lang); setAttemptActive(true); }
+      catch (error) { console.error("Could not start gift submission:", error); setWrapError("other"); return; }
+    }
+    // Keep the confirmation dialog open while the request is in flight so any
+    // failure message has somewhere to appear. Closing it up front (the old
+    // behaviour) hid the alert and left the user staring at a blank preview.
+    sendLock.current = true; setSending(true); setWrapError(null);
+    let link: string;
+    try { link = await submitAttempt(attempt.current); }
+    catch (error) {
+      console.error("Gift submission failed:", error);
+      const kind = error instanceof SubmissionError ? error.kind : "other";
+      // A quota refusal (or a missing row) means nothing was registered, so the
+      // attempt is dropped: "Back to edit" can return straight to the editor
+      // instead of trying to close a submission the server never had.
+      if (error instanceof SubmissionError && error.attemptDropped) { attempt.current = null; setAttemptActive(false); }
+      setWrapError(kind);
+      // Only an exhausted allowance swaps to its own dedicated dialog; every
+      // other failure keeps this dialog open with the matching retry/back text.
+      if (kind === "quota") { setWrapOpen(false); showPaywall("wrap"); }
+      sendLock.current = false; setSending(false); return;
+    }
+    setUrl(link);
+    attempt.current = null; setAttemptActive(false);
+    try {
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setWrapped(true);
+        await new Promise(resolve => window.setTimeout(resolve, 900));
+      }
+    } catch (error) { console.error("Gift wrap animation failed:", error); }
+    finally {
+      setWrapped(false); setWrapOpen(false); setStep("share");
+      sendLock.current = false; setSending(false);
+      // The send just consumed one credit; refresh so the workshop shows the
+      // new "made / left" numbers the moment the user returns to it.
+      refreshQuota();
+    }
+  }
+  async function returnToEditing() {
+    if (!attempt.current || sendLock.current) return;
+    if (!window.confirm(w("要結束這次送出並返回修改嗎？", "Close this attempt and return to editing?"))) return;
+    sendLock.current = true; setSending(true); setError("");
+    try {
+      const result = await closeAttempt(attempt.current);
+      if (result === "succeeded") { setUrl(await submitAttempt(attempt.current)); setStep("share"); }
+      else setStep("order");
+      attempt.current = null; setAttemptActive(false);
+      setQuotaOpen(false); setWrapError(null);
+    } catch (error) { console.error("Could not close gift submission:", error); setError(error instanceof SubmissionError && error.kind === "login" ? w("登入已過期。請使用原帳號重新登入，並到工作坊查看送出狀態。", "Your session has expired. Sign in with the same account and check your workshop.") : w("送出狀態尚未確認，請稍後再試。", "The result is not confirmed. Please try again.")); }
+    finally { sendLock.current = false; setSending(false); }
+  }
+  function openInvite(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      const link = new URL(inviteInput.trim(), window.location.origin);
+      if (link.origin !== window.location.origin) throw new Error("invalid");
+      // A promo link belongs to the unlock flow, not the gift flow: send the
+      // visitor to the promo landing page so they claim there (and come back to
+      // a refreshed workshop). Plain gift links keep working exactly as before.
+      if (/^\/promo\/[^/]+\/?$/.test(link.pathname)) { window.location.href = link.pathname + link.search; return; }
+      if (!/^\/(?:gift|received)\/[^/]+\/?$/.test(link.pathname)) throw new Error("invalid");
+      window.location.assign(link.pathname + link.search);
+    } catch {
+      setInviteError(w("請輸入本站的禮物或優惠連結。", "Enter a gift or promo link from this site."));
+    }
+  }
+
+  return <main className="studio v14-sender" data-lang={lang} lang={lang === "zh" ? "zh-Hant" : "en"}><div className="studio-inner">{step !== "dashboard" && step !== "order" && step !== "preview" && step !== "share" && environment !== "production" && <p className="demo-label">{environment === "preview" ? w("隔離測試站 · 請僅使用假資料", "Isolated preview · Use sample data only") : w("本機測試 · 請僅使用假資料", "Local test · Use sample data only")}</p>}
+    {step === "dashboard" && (
+      <WorkshopDashboard name={profileName} dashboard={dashboard} dashboardError={dashboardError}
+        canCreate={!signedIn || Boolean(profileName)}
+        accountEmail={accountEmail}
+        quota={quota}
+        onUnlock={() => showPaywall("dashboard")}
+        signOutControl={signOutControl}
+        profileSetup={<>
+          {signedIn && profileLoaded && !profileName && <div>
+            <label htmlFor="profile-name">{w("你的名字", "Your name")}</label>
+            <input id="profile-name" maxLength={80} value={nameInput} onChange={event => setNameInput(event.target.value)} />
+            <button type="button" onClick={() => void saveProfile()}>{w("儲存名字", "Save name")}</button>
+          </div>}
+          {profileError && <p role="alert">{profileError}</p>}
+        </>}
+        notices={null} onCreate={openEditor}
+        onShare={key => {
+          setUrl(new URL(`/gift/${encodeURIComponent(key)}`, window.location.origin).toString());
+          setStep("share");
+        }}
+        inviteInput={inviteInput} inviteError={inviteError} onClaim={openInvite}
+        onInviteChange={value => { setInviteInput(value); setInviteError(""); }}
+      />
+    )}
+    {step === "edit" && <GiftWorkshop gifts={gifts} selected={hintIndex} error={error}
+      onBack={leaveEditor} onSelect={i => gifts[i] ? startEdit(i) : setHintIndex(i)}
+      onDelete={i => updateGifts(gifts.map((gift, index) => i === index ? null : gift))}
+      onPhoto={() => addGift("photo")} onLetter={() => addGift("letter")}
+      onTrinket={() => setTrinketOpen(true)} onNext={() => { if (ready) { setError(""); setStep("order"); } }}
+    />}
+    {step === "order" && <ArrangeGifts gifts={gifts} names={names}
+      onBack={() => setStep("edit")} onNext={() => setStep("preview")}
+      onSwap={swap} onMove={move} onShuffle={() => updateGifts(shuffle(gifts))}
+    />}
+    {step === "preview" && <SenderPreview gifts={gifts} names={names} view={view} onView={setView}
+      recipient={recipient} onRecipient={setRecipient} error={error}
+      pending={sending && !wrapOpen} retry={attemptActive && !wrapOpen && !sending}
+      onBack={() => setStep("order")}
+      onWrap={() => { setError(""); setWrapError(null); setPayError(""); setWrapOpen(true); }}
+      onCloseAttempt={() => void returnToEditing()} onCheckStatus={checkSubmissionStatus}
+    />}
+    {step === "share" && <ShareCalendar url={url} onBack={() => setStep("dashboard")} />}
+    {step === "preview" && wrapOpen && <WrapConfirmation
+      onCancel={() => { if (!sending) { setWrapOpen(false); setWrapError(null); } }}
+      onBack={() => { if (sending) return; setWrapOpen(false); setWrapError(null); void returnToEditing(); }}
+      onConfirm={() => void sendGifts()} sending={sending} wrapped={wrapped}
+      onUnlock={billingEnabled && wrapError === "quota" ? () => void startUnlock() : undefined} unlockPending={payPending} unlockError={payError}
+      error={wrapError === "incomplete" ? w("請完成七份禮物並填寫收件人名字。", "Complete all seven gifts and enter the recipient’s name.")
+        : wrapError === "login" ? w("登入已過期。請使用原帳號重新登入，並到工作坊查看送出狀態。", "Your session has expired. Sign in with the same account and check your workshop.")
+        : wrapError === "media" ? w("照片或錄音還在處理中，請稍後再試。", "Your photo or recording is still processing. Please try again shortly.")
+        : wrapError === "recording" ? w("這段錄音無法使用（可能錄太長了），請回去重新錄一次。", "This recording can’t be used — it may be too long. Please record it again.")
+        : wrapError === "rejected" ? w("這份照片或錄音無法使用，請回去重新選擇。", "This photo or recording couldn’t be accepted. Please choose another one.")
+        : wrapError === "closed" ? w("這次送出已結束，請返回修改後重新送出。", "This attempt has been closed. Please return to editing and send again.")
+        : wrapError === "missing-media" ? w("找不到照片或錄音，請結束這次送出後重新選擇。", "We couldn’t find your photo or recording. Close this attempt and select it again.")
+        : wrapError === "connection" ? w("連線暫時不穩，送出結果尚未確認。請稍後重試，或到工作坊查看狀態。", "The connection is unavailable and the result is not yet confirmed. Please retry or check your workshop.")
+        : wrapError === "unconfirmed" ? w("送出結果尚未確認。請稍後重試，或到工作坊查看狀態。", "The result is not yet confirmed. Please retry or check your workshop.")
+        : wrapError === "quota" ? billingEnabled
+          ? w("免費額度已用完。付一次即可無限建立日曆；付款會在新分頁開啟，這份禮物不會不見，付完回來再按一次確認打包。", "You’ve used your free calendar. Pay once for unlimited calendars — payment opens in a new tab, so this gift stays here. Come back and confirm the wrap after paying.")
+          : w("免費額度已用完。這份日曆還在你手上；用優惠連結解鎖後，再回來確認打包。", "You’ve used your free calendar. This calendar is still yours — unlock with a promo link, then come back and confirm the wrap.")
+        : wrapError === "other" ? w("暫時無法完成送出。請稍後重試，或到工作坊查看狀態。", "We couldn’t complete the request. Please retry or check your workshop.") : ""}
+    />}
+    {quotaOpen && <QuotaExceededDialog
+      onClose={() => { setQuotaOpen(false); setWrapError(null); }}
+      recovery={unlockFrom === "wrap" ? {
+        onReturnToEditing: () => {
+          setQuotaOpen(false);
+          setWrapError(null);
+          if (attempt.current) void returnToEditing();
+          else setStep("order");
+        },
+        onUnlock: () => { setQuotaOpen(false); setUnlockOpen(true); },
+      } : undefined} />}
+    {unlockOpen && <UnlockDialog billingEnabled={billingEnabled} onClose={() => { setUnlockOpen(false); setPayOpened(false); refreshQuota(); }}
+      onClaimPromo={token => {
+        const path = `/promo/${encodeURIComponent(token)}`;
+        // Keep the draft and any registered submission in the original tab.
+        if (unlockFrom === "wrap") window.open(path, "_blank", "noopener");
+        else window.location.assign(path);
+      }}
+      onPaidUnlock={() => void startUnlock()} paidPending={payPending} paidError={payError}
+      paidOpened={payOpened} onCheckPaid={checkPaidAndContinue} />}
+    {trinketOpen && <GiftDialog title={w("選個小東西", "Pick a trinket")} variant="trinket-menu"
+      onClose={() => setTrinketOpen(false)}>
+      <p className="v15-editor-line">{w("每個都可以互動，\n點開試試看吧！", "Each has a little trick.\nTap to discover it!")}</p>
+      <div className="v15-trinket-options">
+        {(["bear","snow","ginger"] as const).map(kind => (
+          <button type="button" key={kind} onClick={() => { setTrinketOpen(false); addGift(kind); }}>
+            <img src={`/v14/final-art/${kind === "bear" ? "teddybear.webp" : kind === "snow" ? "snow-globe.webp" : "cookie-gingerbread-04.webp"}`} alt="" />
+            {names[kind]}
+          </button>
+        ))}
+      </div>
+    </GiftDialog>}
+    {editing !== null && <GiftEditor testMode={environment !== "production"} key={editing} index={editing} initial={gifts[editing] ?? emptyGift(newKind)} onCancel={()=>setEditing(null)} onSave={gift=>{updateGifts(gifts.map((g,i)=>i===editing?gift:g));setEditing(null)}} onDelete={()=>{updateGifts(gifts.map((g,i)=>i===editing?null:g));setEditing(null)}}/>}
   </div></main>;
 }

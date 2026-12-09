@@ -1,0 +1,42 @@
+.r06-shell.studio { min-height: 0; padding: 0; }
+.r06-shell:lang(zh) dialog.v15-dialog { font-family: "Workshop Huninn", sans-serif; }
+.r06-shell:lang(zh) dialog.v15-dialog h2 { font: 400 28px/1.15 "Receiver Marker", sans-serif; }
+.r06-actions { display: grid; width: max-content; max-width: 100%; margin-inline: auto; justify-items: center; gap: 8px; }
+.studio .v15-receiver-reveal .r06-actions button { width: 100%; min-width: 174px; min-height: 44px; margin: 0; font-size: 14px; white-space: nowrap; }
+.studio .v15-receiver-reveal button.r06-secondary { border: 1px solid #a12f2b; background: transparent; color: #a12f2b; }
+.studio .v15-receiver-reveal button.r06-back { background: transparent; color: #63391f; }
+.r06-art, .r06-share-art { width: min(100%, 225px); margin: 12px auto 16px; }
+.r06-share-art { display: block; max-height: 45dvh; object-fit: contain; }
+.r06-art img { display: block; max-height: 40dvh; width: 100%; object-fit: contain; }
+.studio .r06-art button.r06-interactive { position: relative; padding: 0; margin: 0; border-radius: 0; background: transparent; }
+.r06-art .letter-paper { margin: 0; }
+
+.r06-art[data-gift=snow] .falling-snow {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  clip-path: ellipse(29% 26% at 50% 39%);
+  pointer-events: none;
+}
+.studio .v15-tree-gift [data-gift=snow] .falling-snow {
+  clip-path: ellipse(33.27% 26% at 50.38% 39.69%);
+}
+.r06-art[data-gift=snow] .falling-snow i {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: white;
+  animation: r06-flake 1.8s ease-out both;
+}
+@keyframes r06-flake {
+  0% { opacity: 0; transform: translate(0, -15px); }
+  20% { opacity: .95; }
+  100% { opacity: 0; transform: translate(10px, 100px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .r06-art[data-gift=snow] .falling-snow { display: none; }
+}
+
+.studio .v15-receiver-reveal h2:has(+ .r06-subtitle) { margin-bottom: 0; }
+.studio .v15-receiver-reveal .r06-subtitle { margin: 4px 0 0; }

@@ -1,0 +1,44 @@
+@font-face {
+  font-family: "Sender Manrope";
+  src: url("/fonts/Manrope.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Sender Huninn";
+  src: url("/fonts/Huninn.woff2") format("woff2");
+  font-display: swap;
+}
+
+.submit {
+  display: block;
+  min-width: 44px;
+  height: 44px;
+  margin-inline: auto;
+  padding: 10px 24px;
+  appearance: none;
+  border: 1.2px solid #a12f2b;
+  border-radius: 999px;
+  background: #f8f6f1;
+  color: #a12f2b;
+  font: 400 16px/1.45 "Sender Manrope", "Sender Huninn", system-ui, sans-serif;
+  box-shadow: 3px 4px 6px rgb(99 57 31 / 25%);
+  transition: transform 100ms ease, box-shadow 100ms ease;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.form .submit { width: 100%; margin-top: 15px; }
+.submit:focus { outline: none; }
+:global(html:not([data-input-modality="pointer"])) .submit:focus-visible {
+  outline: 2px solid #63391f;
+  outline-offset: 3px;
+}
+.submit:active:enabled {
+  transform: translate(1px, 2px);
+  box-shadow: 1px 2px 3px rgb(99 57 31 / 18%);
+}
+.submit:disabled { opacity: .45; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) {
+  .submit { transition: none; }
+}

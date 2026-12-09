@@ -1,0 +1,176 @@
+html:has(.gift-workshop), body:has(.gift-workshop) { overflow: hidden; background: #f6eed3; }
+.studio:has(.gift-workshop) { padding: 0; }
+.studio-inner:has(.gift-workshop) { width: 100%; max-width: none; padding: 0; }
+.gift-workshop {
+  --v15-ink: #63391f;
+  --v15-ivory: #f8f6f1;
+  --v15-edge: clamp(10px, 4.58vw, 18px);
+  position: relative;
+  isolation: isolate;
+  container-type: size;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--v15-ivory);
+  color: var(--v15-ink);
+  font: 16px/1.4 "Workshop Manrope", "Workshop Huninn", sans-serif;
+}
+.gift-workshop::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: url("/v14/final-art/wallpaper.webp") center top / 100% auto repeat-y;
+  opacity: .04;
+  pointer-events: none;
+}
+.v15-frame, .v15-decor { position: absolute; inset: 0; pointer-events: none; }
+.v15-frame { z-index: 1; }
+.v15-frame i { position: absolute; }
+.v15-frame i:nth-child(-n+2) {
+  inset-block: 0;
+  width: var(--v15-edge);
+  background: url("/v14/final-art/frame-edge.webp") center top / 100% auto repeat-y;
+}
+.v15-frame i:nth-child(1) { left: 0; }
+.v15-frame i:nth-child(2) { right: 0; transform: scaleX(-1); }
+.v15-frame i:nth-child(n+3) {
+  inset-inline: 0;
+  height: var(--v15-edge);
+  background: url("/v14/final-art/frame-cross.webp") left center / auto 100% repeat-x;
+}
+.v15-frame i:nth-child(3) { top: 0; }
+.v15-frame i:nth-child(4) { bottom: 0; transform: scaleY(-1); }
+.v15-decor { --v15-unit: min(1px, calc(100cqw / 393), calc(100cqh / 852)); z-index: 2; overflow: hidden; }
+.v15-decor img { position: absolute; height: auto; }
+.v15-scroll {
+  position: absolute;
+  z-index: 3;
+  inset: 0 0 max(var(--v15-edge), env(safe-area-inset-bottom, 0px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: max(76px, calc(env(safe-area-inset-top, 0px) + 56px)) 28px 30px;
+}
+.v15-workshop-title { text-align: center; }
+.studio .v15-workshop-title h1 { margin: 0; font-size: 32px; line-height: 1.12; }
+.studio[data-lang=en] .v15-workshop-title h1 {
+  font-family: var(--font-english-title), "Workshop Manrope", sans-serif;
+  font-weight: 400;
+}
+.studio .v15-workshop-title p {
+  margin: 4px auto 0;
+  max-width: 310px;
+  white-space: pre-line;
+  font-size: 15px;
+  line-height: 1.32;
+}
+.studio .gift-workshop .v15-back {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top, 0px));
+  left: max(12px, env(safe-area-inset-left, 0px));
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  min-height: 44px;
+  padding: 0 5px;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: var(--v15-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+.v15-back svg { width: 18px; height: 18px; }
+.v15-board {
+  --slot: min(68px, calc((100cqw - 56px - 3 * var(--slot-gap)) / 4), 10dvh);
+  --slot-gap: clamp(8px, 2cqw, 10px);
+  --v15-work-gap: min(18px, 2.5dvh);
+  width: calc(4 * var(--slot) + 3 * var(--slot-gap));
+  margin: calc(3 * var(--v15-work-gap)) auto 0;
+}
+.v15-slots { display: grid; gap: max(calc(.16 * var(--slot)), min(22px, 2.6dvh)); }
+.v15-slot-row { display: flex; justify-content: center; gap: var(--slot-gap); }
+.studio .gift-workshop button.v15-slot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--slot);
+  height: var(--slot);
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+.v15-slot > img { width: 100%; height: 100%; object-fit: contain; }
+.studio .gift-workshop button.v15-slot.drag-active { z-index: 10; }
+.v15-drag-art { position: absolute; inset: 0; pointer-events: none; }
+.v15-thumbnail { position: absolute; inset: 6%; display: grid; place-items: center; pointer-events: none; }
+.v15-thumbnail > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+/* The 520 × 650 artwork is centered in the square used to measure the hull. */
+.v15-thumbnail .v15-polaroid { position: absolute; inset: 0 10%; width: auto; height: auto; margin: 0; }
+.v15-thumbnail :is(.v15-photo-frame, .v15-photo-window) { position: absolute; }
+.v15-thumbnail .v15-photo-frame { inset: 0; width: 100%; height: 100%; }
+.v15-tools { margin-top: clamp(23px, 5.5dvh, 47px); }
+.v15-trash {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: fit-content;
+  min-height: 44px;
+  padding: 7px 14px;
+  margin: 0 auto 14px;
+  border: 1px dashed #986044;
+  border-radius: 18px;
+  font-size: 13px;
+}
+.v15-trash span { font-size: 23px; line-height: 1; }
+.v15-add { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.studio .v15-add button {
+  margin: 0;
+  min-height: 54px;
+  padding: 4px 2px;
+  border: 1px solid #986044;
+  border-radius: 12px;
+  background: var(--v15-ivory);
+  color: var(--v15-ink);
+  font-size: 15px;
+}
+.v15-tools p { text-align: center; font-size: 13px; }
+.v15-next { margin-top: clamp(32px, 9dvh, 75px); }
+.studio button.v15-primary {
+  position: relative;
+  display: grid;
+  width: 100%;
+  min-height: 54px;
+  place-items: center;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 24px;
+  background: #63391f;
+  color: #f8f6f1;
+  box-shadow: 0 3px 5px rgb(99 57 31 / 24%);
+  font-size: 16px;
+}
+.studio button.v15-primary:disabled { opacity: .45; box-shadow: none; }
+.v15-primary svg {
+  position: absolute;
+  inset: 4px;
+  width: calc(100% - 8px);
+  height: calc(100% - 8px);
+  overflow: visible;
+  pointer-events: none;
+}
+body:has(.gift-workshop) .studio-controls { right: max(12px, env(safe-area-inset-right, 0px)); }
+body:has(.gift-workshop) .studio-controls .standard-control-icon { display: none; }
+body:has(.gift-workshop) .studio-controls .workshop-control-icon { display: block; }
+body:has(.gift-workshop):not(:has(:is(.s05-arrange, .s06-preview, .sender-share))) .studio-controls .control:not(.language-toggle) { width: 48px; height: 48px; background: #63391f; color: #f8f6f1; box-shadow: 3px 4px 6px #63391f40; }
+body:has(.gift-workshop) .studio-controls svg { width: 20px; height: 20px; margin: auto; fill: currentColor; }
+
+.studio[data-lang="zh"] :is(.v15-workshop-title h1, .v15-dialog h2) { font-family: "Workshop Marker", sans-serif; }
