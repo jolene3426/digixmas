@@ -3,7 +3,7 @@ import { del, head } from '@vercel/blob';
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
 import { isDbConfigured, sql } from '@/lib/db';
 import { MAX_AUDIO_BYTES, MAX_MEDIA_BYTES, markMediaReady, mediaPath, registerMedia } from '@/lib/submission-media';
-import { privateBlobToken, verifyPrivateStore } from '@/lib/private-media-store';
+import { normalizePrivateStoreId, privateBlobToken, verifyPrivateStore } from '@/lib/private-media-store';
 import { inspectPrivateMedia } from '@/lib/verify-private-media';
 import { mediaTokenExpiry, retireLateUpload } from '@/lib/media-retention';
 import type { SubmissionDatabase } from '@/lib/submission-store';
@@ -12,8 +12,8 @@ const reply = (body: unknown, status = 200) => Response.json(body, { status, hea
 
 export async function POST(request: Request) {
   const token = privateBlobToken();
-  const storeId = process.env.DIGIXMAS_PRIVATE_BLOB_STORE_ID;
-  if (!isDbConfigured() || !token || !storeId || !/^[a-z0-9]+$/.test(storeId)) return reply({ error: 'media-unavailable' }, 503);
+  const storeId = normalizePrivateStoreId(process.env.DIGIXMAS_PRIVATE_BLOB_STORE_ID);
+  if (!isDbConfigured() || !token || !storeId) return reply({ error: 'media-unavailable' }, 503);
   const body = await request.json().catch(() => null) as HandleUploadBody | null;
   if (!body || (body.type !== 'blob.generate-client-token' && body.type !== 'blob.upload-completed')) return reply({ error: 'invalid-body' }, 400);
   const db = sql() as unknown as SubmissionDatabase;

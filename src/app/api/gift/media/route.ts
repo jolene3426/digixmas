@@ -3,7 +3,7 @@ import { BlobNotFoundError, head } from '@vercel/blob';
 import { isDbConfigured, sql } from '@/lib/db';
 import { markMediaReady, mediaPath, readMedia } from '@/lib/submission-media';
 import { inspectPrivateMedia } from '@/lib/verify-private-media';
-import { privateBlobToken } from '@/lib/private-media-store';
+import { normalizePrivateStoreId, privateBlobToken } from '@/lib/private-media-store';
 import type { SubmissionDatabase } from '@/lib/submission-store';
 
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -19,8 +19,8 @@ export async function GET(request: Request) {
   if (!entry) return reply({ error: 'not-found' }, 404);
   if (entry.status === 'pending') {
     const token = privateBlobToken();
-    const storeId = process.env.DIGIXMAS_PRIVATE_BLOB_STORE_ID;
-    if (!token || !storeId || !/^[a-z0-9]+$/.test(storeId)) return reply({ error: 'media-unavailable' }, 503);
+    const storeId = normalizePrivateStoreId(process.env.DIGIXMAS_PRIVATE_BLOB_STORE_ID);
+    if (!token || !storeId) return reply({ error: 'media-unavailable' }, 503);
     try {
       const path = mediaPath(code, id);
       const metadata = await head(path, { token });
