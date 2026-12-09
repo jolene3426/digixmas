@@ -16,6 +16,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "DigiXmas",
   description: "一份為你準備的聖誕倒數禮物日曆",
+  icons: { icon: { url: "/gift-tab.png", type: "image/png" } },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
