@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - handoff/engineer-20261201
+      - v14/pr-promo-claim-ui
 
 permissions:
   contents: read

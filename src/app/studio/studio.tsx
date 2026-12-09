@@ -310,9 +310,24 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
           : w("免費額度已用完。這份日曆還在你手上；用優惠連結解鎖後，再回來確認打包。", "You’ve used your free calendar. This calendar is still yours — unlock with a promo link, then come back and confirm the wrap.")
         : wrapError === "other" ? w("暫時無法完成送出。請稍後重試，或到工作坊查看狀態。", "We couldn’t complete the request. Please retry or check your workshop.") : ""}
     />}
-    {quotaOpen && <QuotaExceededDialog onClose={() => { setQuotaOpen(false); setWrapError(null); }} />}
+    {quotaOpen && <QuotaExceededDialog
+      onClose={() => { setQuotaOpen(false); setWrapError(null); }}
+      recovery={unlockFrom === "wrap" ? {
+        onReturnToEditing: () => {
+          setQuotaOpen(false);
+          setWrapError(null);
+          if (attempt.current) void returnToEditing();
+          else setStep("order");
+        },
+        onUnlock: () => { setQuotaOpen(false); setUnlockOpen(true); },
+      } : undefined} />}
     {unlockOpen && <UnlockDialog billingEnabled={billingEnabled} onClose={() => { setUnlockOpen(false); setPayOpened(false); refreshQuota(); }}
-      onClaimPromo={token => { window.location.assign(`/promo/${encodeURIComponent(token)}`); }}
+      onClaimPromo={token => {
+        const path = `/promo/${encodeURIComponent(token)}`;
+        // Keep the draft and any registered submission in the original tab.
+        if (unlockFrom === "wrap") window.open(path, "_blank", "noopener");
+        else window.location.assign(path);
+      }}
       onPaidUnlock={() => void startUnlock()} paidPending={payPending} paidError={payError}
       paidOpened={payOpened} onCheckPaid={checkPaidAndContinue} />}
     {trinketOpen && <GiftDialog title={w("選個小東西", "Pick a trinket")} variant="trinket-menu"
