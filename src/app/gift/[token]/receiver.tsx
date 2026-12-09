@@ -1,5 +1,6 @@
 "use client";
 
+import BackAction from "../../studio/back-action";
 import { useEffect, useRef, useState } from "react";
 import { signIn, signOut } from "next-auth/react";
 import { toCanvas } from "html-to-image";
@@ -7,6 +8,7 @@ import type { ReceiverView } from "@/storage/types";
 import type { DisplayEnvironment } from "@/lib/display-environment";
 import type { Gift } from "../../studio/gifts";
 import { Controls, useWords } from "../../studio/controls";
+import { WorkshopBackdrop } from "../../studio/gift-workshop";
 import EarlyArrival from "./early-arrival";
 import { daysUntilFirstGift } from "@/lib/early-arrival";
 import ClaimLanding from "./claim-landing";
@@ -25,7 +27,7 @@ const messages: Record<string, string> = {
   "連結服務暫時無法確認帳號狀態，請稍後再試。": "We cannot confirm the account status right now. Please try again later.",
   "無法開啟這份禮物。": "Could not open this gift.", "無法讀取帳號資料，請稍後再試。": "Could not load account details. Please try again later.",
   "請填寫你的名字，繼續開啟禮物。": "Enter your name to continue.", "請使用原本的 Google 帳號登入。": "Sign in with the original Google account.",
-  "寄件者開啟連結不會佔用收件者名額，請返回工作台查看日曆。": "Opening the link as the sender does not claim it. Return to the workshop to view the calendar.",
+  "寄件者開啟連結不會佔用收件者名額，請返回工作坊查看日曆。": "Opening the link as the sender does not claim it. Return to the workshop to view the calendar.",
   "無法儲存提醒設定，請再試一次。": "Could not save reminder settings. Please try again.", "請填寫你的名字。": "Please enter your name.",
   "無法儲存名字，請再試一次。": "Could not save your name. Please try again.", "正在領取禮物…": "Claiming the gift…", "請先使用 Google 登入。": "Please sign in with Google first.",
   "請先填寫你的名字，再領取禮物。": "Enter your name before claiming the gift.", "這份禮物已綁定其他帳號，請使用原本的 Google 帳號登入。": "This gift is linked to another account. Sign in with the original Google account.",
@@ -108,7 +110,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
         if (!response.ok) throw new Error("無法開啟這份禮物。");
         const result: UnifiedRecipient = await response.json();
         if (active) {
-          if (result.action === "preview") { setSenderPreview(true); setMessage("寄件者開啟連結不會佔用收件者名額，請返回工作台查看日曆。"); }
+          if (result.action === "preview") { setSenderPreview(true); setMessage("寄件者開啟連結不會佔用收件者名額，請返回工作坊查看日曆。"); }
           else { setCalendar(recipientCalendar(id, result, zone())); setSenderName(result.senderName ?? ""); setCalendarUrl(result.calendarUrl ?? null); setPreviewTestDate(result.previewTestDate ?? null); setEmailConsent(result.settings?.email_consent ?? false); setMessage(""); }
         }
       } catch (error) { if (active) setMessage(error instanceof Error && messages[error.message] ? error.message : "無法開啟這份禮物。"); }
@@ -290,6 +292,25 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
       message={claimCalendarId && message ? text(message) : undefined} onClaim={() => void claimGift()} />;
   }
 
+  if (senderPreview) {
+    return <main className="studio sender-own-link" lang={lang === "zh" ? "zh-Hant" : "en"}>
+      <section className="gift-workshop">
+        <WorkshopBackdrop decorations={false} />
+        <div className="v15-scroll sender-own-content">
+          <header>
+            <h1 lang="en">{w("Oops!", "Oh no!")}</h1>
+            <p>{w("這好像就是你做的禮物，", "Looks like you're the sender.")}<br />
+              {w("快把它發給你想要送的人吧！", "Send this link to your lucky recipient!")}</p>
+          </header>
+          <button type="button" className="secondary" onClick={() => void signOut({ redirectTo: window.location.href })}>
+            {w("切換帳號", "Switch account")}
+          </button>
+          <BackAction href="/studio" label={w("回到我的工作坊", "Back to workshop")} />
+        </div>
+      </section>
+    </main>;
+  }
+
   const earlyDays = calendar ? daysUntilFirstGift(calendar.timezone, previewTestDate ? new Date(previewTestDate) : new Date()) : 0;
   if (calendar && !slot && !tree && earlyDays > 0) {
     return <EarlyArrival days={earlyDays} emailConsent={emailConsent === true} giftLink={calendarUrl}
@@ -316,12 +337,11 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
     {(login || claimCalendarId) && !calendar && <><h2>{w("醬醬！你收到一份聖誕驚喜！", "Ta-da! You received a Christmas surprise!")}</h2><p>{w("這是一個倒數日曆喲，快點擊領取。", "It's a countdown calendar. Claim your gift to begin.")}</p></>}
     {message && <p role="status">{text(message)}</p>}
     {calendar && previewTestDate && <p role="status">{w("測試模式：這份禮物的日期已模擬為", "Test mode: this gift is using")} {new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(previewTestDate))} {w("（台灣時間）。", "(Taiwan time).")}</p>}
-    {accountEmail && (claimCalendarId || senderPreview || calendar) && <p>{w("目前登入帳號：", "Signed in as: ")}{accountEmail}</p>}
+    {accountEmail && (claimCalendarId || calendar) && <p>{w("目前登入帳號：", "Signed in as: ")}{accountEmail}</p>}
     {login && <div><label htmlFor="login-name">{w("你的名字（必填）", "Your name (required)")}</label><input id="login-name" required maxLength={80} value={nameInput} onChange={event => setNameInput(event.target.value)}/><button disabled={!nameInput.trim()} onClick={() => { try { sessionStorage.setItem("digixmas-pending-name", nameInput.trim()); } catch { setMessage("無法儲存名字，請再試一次。"); return; } void signIn("google", { redirectTo: window.location.href }, { prompt: "select_account" }); }}>{w("登入 Google 以領取", "Sign in with Google to claim")}</button></div>}
     {claimCalendarId && accountEmail && <button className="secondary" onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換 Google 帳號", "Switch Google account")}</button>}
     {needsName && <div><label htmlFor="receiver-name">{w("你的名字", "Your name")}</label><input id="receiver-name" maxLength={80} value={nameInput} onChange={event=>setNameInput(event.target.value)}/><button onClick={() => void saveName()}>{w("儲存名字並繼續", "Save name and continue")}</button></div>}
     {switchAccount && <button onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換 Google 帳號", "Switch Google account")}</button>}
-    {senderPreview && <><button onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換到收件者帳號領取", "Switch to recipient account")}</button><a href="/studio">{w("返回工作台", "Back to workshop")}</a></>}
 
   </div></div></div></main>;
 }

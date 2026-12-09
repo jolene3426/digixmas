@@ -28,8 +28,8 @@ test('four calendar exports use the server-configured gift URL or no URL', () =>
   assert.doesNotMatch(new URL(googleReminderUrl('Asia/Taipei',null)).searchParams.get('details'),/https?:\/\//);
   assert.doesNotMatch(new URL(dailyGoogleReminderUrl(opened,'Asia/Taipei',null)).searchParams.get('details'),/https?:\/\//);
   assert.match(appleReminderIcs('1234-abcd',now,'https://example.test/a,b;c'),/DESCRIPTION:.*a\\,b\\;c\r\n/);
-  assert.match(appleReminderIcs('1234-abcd',now,link),/SUMMARY:到 Digi Xmas領取今天的聖誕驚喜\r\n/);
-  assert.match(dailyAppleReminderIcs('1234-abcd',opened,'Asia/Taipei',now,link),/ACTION:DISPLAY\r\nDESCRIPTION:到 Digi Xmas領取今天的聖誕驚喜\r\n/);
+  assert.match(appleReminderIcs('1234-abcd',now,link),/SUMMARY:到 DigiXmas領取今天的聖誕驚喜\r\n/);
+  assert.match(dailyAppleReminderIcs('1234-abcd',opened,'Asia/Taipei',now,link),/ACTION:DISPLAY\r\nDESCRIPTION:到 DigiXmas領取今天的聖誕驚喜\r\n/);
 });
 
 test('calendar exports include event time but no gift or share token', () => {

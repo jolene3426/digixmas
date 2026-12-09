@@ -62,7 +62,8 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [nameInput, setNameInput] = useState("");
   const [profileError, setProfileError] = useState("");
-  const [quota, refreshQuota] = useQuota(signedIn);
+  const [quota, refreshQuota] = useQuota(signedIn ? accountEmail ?? null : null);
+
   const hasEdits = gifts.some(Boolean) || editing !== null || recipient.trim().length > 0;
   const editingFlow = step === "edit" || step === "order" || step === "preview";
   useEffect(() => {
@@ -71,6 +72,13 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [editingFlow, hasEdits]);
+  function showPaywall(from: "dashboard" | "wrap") {
+    setUnlockFrom(from);
+    setPayError("");
+    setPayOpened(false);
+    if (billingEnabled) setUnlockOpen(true);
+    else setQuotaOpen(true);
+  }
   function openEditor() {
     setGifts(Array(7).fill(null)); setRecipient(""); setHintIndex(null); setError(""); setStep("edit");
   }
@@ -79,7 +87,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
     setGifts(Array(7).fill(null)); setRecipient(""); setHintIndex(null); setError(""); setStep("dashboard");
   }
   function checkSubmissionStatus() {
-    if (!window.confirm(w("返回工作台後，未送出的內容不會保存；這次送出可能仍在處理。要離開嗎？", "Unsent content will not be saved, and this attempt may still be processing. Go to your workshop?"))) return;
+    if (!window.confirm(w("返回工作坊後，未送出的內容不會保存；這次送出可能仍在處理。要離開嗎？", "Unsent content will not be saved, and this attempt may still be processing. Go to your workshop?"))) return;
     attempt.current = null; setAttemptActive(false);
     setGifts(Array(7).fill(null)); setRecipient(""); setHintIndex(null); setError(""); setStep("dashboard");
   }
@@ -121,7 +129,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
     refreshQuota();
     let active = true;
     fetch(`/api/dashboard?timezone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`)
-      .then(async response => { if (!response.ok) throw new Error(response.status === 401 ? "請先返回首頁登入。" : "無法讀取工作台。"); return response.json(); })
+      .then(async response => { if (!response.ok) throw new Error(response.status === 401 ? "請先返回首頁登入。" : "無法讀取工作坊。"); return response.json(); })
       .then(data => { if (active) { setDashboard(data); setDashboardError(""); } })
       .catch(error => { if (active) { setDashboard(null); setDashboardError(error.message); } });
     return () => { active = false; };
@@ -131,8 +139,17 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
   const addGift = (kind: Kind) => { const i = hintIndex !== null && !gifts[hintIndex] ? hintIndex : gifts.findIndex(g => !g); if (i < 0) { setError(w("七份禮物已填滿；點選圓形可修改。", "All seven gifts are filled. Select one to edit.")); return; } setHintIndex(null); startEdit(i, kind); };
   const swap = (a:number,b:number) => {if(a===b||b<0||b>=7)return;const next=[...gifts];[next[a],next[b]]=[next[b],next[a]];updateGifts(next);};
   const move = (i: number, delta: number) => { const j=i+delta; if(j<0||j>=7)return; const next=[...gifts]; [next[i],next[j]]=[next[j],next[i]]; updateGifts(next); };
+  const checkoutLock = useRef(false);
   async function startUnlock() {
-    if (payPending) return;
+    if (checkoutLock.current) return;
+    checkoutLock.current = true;
+    try {
+      await openCheckout();
+    } finally {
+      checkoutLock.current = false;
+    }
+  }
+  async function openCheckout() {
     setPayPending(true); setPayError(""); setPayOpened(false);
     // 幣別跟按鈕上顯示的價格走：中文介面按鈕寫 NT$88 就送 twd，英文介面
     // 寫 US$2.99 就送 usd。沒這一步，Polar 會依訪客 IP 定價，北京 IP 的
@@ -151,7 +168,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
   /**
    * 付完從結帳分頁回來後，重新讀一次額度：webhook 可能還在路上，沒看到
    * 付款就只是讓對話框顯示「再等一下重試」，不會把人卡住。回傳 true 時
-   * 帳號已經能做日曆了：從工作台來的就直接進編輯器，從包裝流程來的就
+   * 帳號已經能做日曆了：從工作坊來的就直接進編輯器，從包裝流程來的就
    * 回到預覽頁、再按一次確認打包即可（那份禮物還在手上）。
    */
   async function checkPaidAndContinue(): Promise<boolean> {
@@ -161,7 +178,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
       const response = await fetch("/api/account/quota", { cache: "no-store" });
       if (response.ok) {
         const data = await response.json();
-        canMake = Boolean(data?.exempt) || data?.limit === null || data?.remaining === null || Number(data?.remaining) > 0;
+        canMake = data?.exempt === true || (Number.isSafeInteger(data?.remaining) && data.remaining > 0);
       }
     } catch { /* A failed re-read is a retry, not a verdict. */ }
     if (!canMake) return false;
@@ -192,7 +209,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
       setWrapError(kind);
       // Only an exhausted allowance swaps to its own dedicated dialog; every
       // other failure keeps this dialog open with the matching retry/back text.
-      if (kind === "quota") { setWrapOpen(false); setQuotaOpen(true); }
+      if (kind === "quota") { setWrapOpen(false); showPaywall("wrap"); }
       sendLock.current = false; setSending(false); return;
     }
     setUrl(link);
@@ -221,7 +238,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
       else setStep("order");
       attempt.current = null; setAttemptActive(false);
       setQuotaOpen(false); setWrapError(null);
-    } catch (error) { console.error("Could not close gift submission:", error); setError(error instanceof SubmissionError && error.kind === "login" ? w("登入已過期。請使用原帳號重新登入，並到工作台查看送出狀態。", "Your session has expired. Sign in with the same account and check your workshop.") : w("送出狀態尚未確認，請稍後再試。", "The result is not confirmed. Please try again.")); }
+    } catch (error) { console.error("Could not close gift submission:", error); setError(error instanceof SubmissionError && error.kind === "login" ? w("登入已過期。請使用原帳號重新登入，並到工作坊查看送出狀態。", "Your session has expired. Sign in with the same account and check your workshop.") : w("送出狀態尚未確認，請稍後再試。", "The result is not confirmed. Please try again.")); }
     finally { sendLock.current = false; setSending(false); }
   }
   function openInvite(event: FormEvent<HTMLFormElement>) {
@@ -240,13 +257,13 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
     }
   }
 
-  return <main className="studio v14-sender" data-lang={lang}><div className="studio-inner">{step !== "dashboard" && step !== "order" && step !== "preview" && step !== "share" && environment !== "production" && <p className="demo-label">{environment === "preview" ? w("隔離測試站 · 請僅使用假資料", "Isolated preview · Use sample data only") : w("本機測試 · 請僅使用假資料", "Local test · Use sample data only")}</p>}
+  return <main className="studio v14-sender" data-lang={lang} lang={lang === "zh" ? "zh-Hant" : "en"}><div className="studio-inner">{step !== "dashboard" && step !== "order" && step !== "preview" && step !== "share" && environment !== "production" && <p className="demo-label">{environment === "preview" ? w("隔離測試站 · 請僅使用假資料", "Isolated preview · Use sample data only") : w("本機測試 · 請僅使用假資料", "Local test · Use sample data only")}</p>}
     {step === "dashboard" && (
       <WorkshopDashboard name={profileName} dashboard={dashboard} dashboardError={dashboardError}
         canCreate={!signedIn || Boolean(profileName)}
         accountEmail={accountEmail}
         quota={quota}
-        onUnlock={() => { setUnlockFrom("dashboard"); setUnlockOpen(true); }}
+        onUnlock={() => showPaywall("dashboard")}
         signOutControl={signOutControl}
         profileSetup={<>
           {signedIn && profileLoaded && !profileName && <div>
@@ -289,25 +306,37 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
       onConfirm={() => void sendGifts()} sending={sending} wrapped={wrapped}
       onUnlock={billingEnabled && wrapError === "quota" ? () => void startUnlock() : undefined} unlockPending={payPending} unlockError={payError}
       error={wrapError === "incomplete" ? w("請完成七份禮物並填寫收件人名字。", "Complete all seven gifts and enter the recipient’s name.")
-        : wrapError === "login" ? w("登入已過期。請使用原帳號重新登入，並到工作台查看送出狀態。", "Your session has expired. Sign in with the same account and check your workshop.")
+        : wrapError === "login" ? w("登入已過期。請使用原帳號重新登入，並到工作坊查看送出狀態。", "Your session has expired. Sign in with the same account and check your workshop.")
         : wrapError === "media" ? w("照片或錄音還在處理中，請稍後再試。", "Your photo or recording is still processing. Please try again shortly.")
         : wrapError === "recording" ? w("這段錄音無法使用（可能錄太長了），請回去重新錄一次。", "This recording can’t be used — it may be too long. Please record it again.")
         : wrapError === "rejected" ? w("這份照片或錄音無法使用，請回去重新選擇。", "This photo or recording couldn’t be accepted. Please choose another one.")
         : wrapError === "closed" ? w("這次送出已結束，請返回修改後重新送出。", "This attempt has been closed. Please return to editing and send again.")
         : wrapError === "missing-media" ? w("找不到照片或錄音，請結束這次送出後重新選擇。", "We couldn’t find your photo or recording. Close this attempt and select it again.")
-        : wrapError === "connection" ? w("連線暫時不穩，送出結果尚未確認。請稍後重試，或到工作台查看狀態。", "The connection is unavailable and the result is not yet confirmed. Please retry or check your workshop.")
-        : wrapError === "unconfirmed" ? w("送出結果尚未確認。請稍後重試，或到工作台查看狀態。", "The result is not yet confirmed. Please retry or check your workshop.")
+        : wrapError === "connection" ? w("連線暫時不穩，送出結果尚未確認。請稍後重試，或到工作坊查看狀態。", "The connection is unavailable and the result is not yet confirmed. Please retry or check your workshop.")
+        : wrapError === "unconfirmed" ? w("送出結果尚未確認。請稍後重試，或到工作坊查看狀態。", "The result is not yet confirmed. Please retry or check your workshop.")
         : wrapError === "quota" ? billingEnabled
           ? w("免費額度已用完。付一次即可無限建立日曆；付款會在新分頁開啟，這份禮物不會不見，付完回來再按一次確認打包。", "You’ve used your free calendar. Pay once for unlimited calendars — payment opens in a new tab, so this gift stays here. Come back and confirm the wrap after paying.")
           : w("免費額度已用完。這份日曆還在你手上；用優惠連結解鎖後，再回來確認打包。", "You’ve used your free calendar. This calendar is still yours — unlock with a promo link, then come back and confirm the wrap.")
-        : wrapError === "other" ? w("暫時無法完成送出。請稍後重試，或到工作台查看狀態。", "We couldn’t complete the request. Please retry or check your workshop.") : ""}
+        : wrapError === "other" ? w("暫時無法完成送出。請稍後重試，或到工作坊查看狀態。", "We couldn’t complete the request. Please retry or check your workshop.") : ""}
     />}
     {quotaOpen && <QuotaExceededDialog
       onClose={() => { setQuotaOpen(false); setWrapError(null); }}
-      onReturnToEditing={() => { setQuotaOpen(false); void returnToEditing(); }}
-      onUnlock={() => { setUnlockFrom("wrap"); setQuotaOpen(false); setWrapError(null); setUnlockOpen(true); }} />}
+      recovery={unlockFrom === "wrap" ? {
+        onReturnToEditing: () => {
+          setQuotaOpen(false);
+          setWrapError(null);
+          if (attempt.current) void returnToEditing();
+          else setStep("order");
+        },
+        onUnlock: () => { setQuotaOpen(false); setUnlockOpen(true); },
+      } : undefined} />}
     {unlockOpen && <UnlockDialog billingEnabled={billingEnabled} onClose={() => { setUnlockOpen(false); setPayOpened(false); refreshQuota(); }}
-      onClaimPromo={token => { window.location.assign(`/promo/${encodeURIComponent(token)}`); }}
+      onClaimPromo={token => {
+        const path = `/promo/${encodeURIComponent(token)}`;
+        // Keep the draft and any registered submission in the original tab.
+        if (unlockFrom === "wrap") window.open(path, "_blank", "noopener");
+        else window.location.assign(path);
+      }}
       onPaidUnlock={() => void startUnlock()} paidPending={payPending} paidError={payError}
       paidOpened={payOpened} onCheckPaid={checkPaidAndContinue} />}
     {trinketOpen && <GiftDialog title={w("選個小東西", "Pick a trinket")} variant="trinket-menu"
@@ -316,7 +345,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
       <div className="v15-trinket-options">
         {(["bear","snow","ginger"] as const).map(kind => (
           <button type="button" key={kind} onClick={() => { setTrinketOpen(false); addGift(kind); }}>
-            <img src={`/v14/workshop/${kind === "bear" ? "teddybear.png" : kind === "snow" ? "snow-globe.png" : "cookie-gingerbread-04.png"}`} alt="" />
+            <img src={`/v14/final-art/${kind === "bear" ? "teddybear.webp" : kind === "snow" ? "snow-globe.webp" : "cookie-gingerbread-04.webp"}`} alt="" />
             {names[kind]}
           </button>
         ))}

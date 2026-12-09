@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useWords } from "./controls";
+import { senderMuted } from "./editor-audio";
 import { failRecording } from "./voice-recorder-error.mjs";
 
 export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio?: string; onChange: (audio: string) => void; onBusyChange: (busy: boolean) => void }) {
@@ -9,6 +10,8 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
   const [requesting, setRequesting] = useState(false);
   const [preparation, setPreparation] = useState(0);
   const [error, setError] = useState("");
+  const [mutedHint, setMutedHint] = useState(false);
+  const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [seconds, setSeconds] = useState(5);
   const [playbackProgress, setPlaybackProgress] = useState(0);
   const player = useRef<HTMLAudioElement | null>(null);
@@ -24,6 +27,7 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
       player.current?.pause();
       if (playbackFrame.current !== null) cancelAnimationFrame(playbackFrame.current);
       if (timer.current) clearTimeout(timer.current);
+      if (hintTimer.current) clearTimeout(hintTimer.current);
       if (recorder.current?.state === "recording") recorder.current.stop();
       stream.current?.getTracks().forEach(track => track.stop());
     };
@@ -36,7 +40,16 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
     return () => clearInterval(countdown);
   }, [recording]);
 
-  const play = (source: string) => {
+  const play = (source: string, explicit = false) => {
+    if (hintTimer.current) clearTimeout(hintTimer.current);
+    setMutedHint(false);
+    if (senderMuted()) {
+      if (explicit) {
+        setMutedHint(true);
+        hintTimer.current = setTimeout(() => setMutedHint(false), 2500);
+      }
+      return;
+    }
     player.current?.pause();
     if (playbackFrame.current !== null) cancelAnimationFrame(playbackFrame.current);
     setPlaybackProgress(0);
@@ -50,7 +63,7 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
     };
     audioPlayer.onended = () => { if (mounted.current && player.current === audioPlayer) setPlaybackProgress(0); };
     audioPlayer.play().then(() => { playbackFrame.current = requestAnimationFrame(update); }).catch(() => {
-      if (mounted.current) setError(w("請點播放鍵聆聽錄音。", "Tap play to listen to your recording."));
+      if (mounted.current) setError(w("無法播放錄音，請再試一次。", "Could not play the recording. Try again."));
     });
   };
   const stop = () => {
@@ -58,6 +71,8 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
     if (recorder.current?.state === "recording") recorder.current.stop();
   };
   async function start() {
+    if (hintTimer.current) clearTimeout(hintTimer.current);
+    setMutedHint(false);
     player.current?.pause();
     if (playbackFrame.current !== null) cancelAnimationFrame(playbackFrame.current);
     setPlaybackProgress(0);
@@ -128,6 +143,9 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
     }
   }
   return <div className="v15-recorder">
+    <p className="v15-editor-line" aria-live="polite">{mutedHint
+      ? w("記得打開右上角的聲音喔", "Turn on sound in the top right")
+      : w("讓小熊開口說話！", "Let the bear speak!")}</p>
     <div className="voice-controls">
       {preparation > 0 ? <output aria-live="polite">{preparation}</output> : recording ? (
         <div className="v15-recording">
@@ -142,11 +160,11 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
             audio ? w("重新錄音", "Record again") : <><span aria-hidden="true">●</span> REC (5s)</>}
         </button>
         {audio && <button type="button" className="v15-play" aria-label={w("播放錄音", "Play recording")}
-          onClick={() => play(audio)}>▶<svg className="v15-play-progress" viewBox="0 0 48 48" aria-hidden="true">
+          onClick={() => play(audio, true)}><svg className="v15-play-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2v12l10-6Z" /></svg><svg className="v15-play-progress" viewBox="0 0 48 48" aria-hidden="true">
             <circle cx="24" cy="24" r="21" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - playbackProgress} />
           </svg></button>}
       </div>}
     </div>
-    {error && <p role="alert">{error}</p>}
+    {error && !mutedHint && <p role="alert">{error}</p>}
   </div>;
 }

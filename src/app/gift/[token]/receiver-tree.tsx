@@ -150,7 +150,7 @@ export default function ReceiverTree({ calendar, date, selected, onHang, onBack,
             else {const a=document.createElement("a");a.href=jpeg;a.download=file.name;document.body.append(a);a.click();a.remove();}
           } catch(error) {if(!(error instanceof Error && error.name==="AbortError"))setNotice(w("無法分享圖片，請再試一次。","Could not share the image. Please try again."));}
         }}>{w("分享圖片","Share image")}</StitchedButton>
-        <button className="r07-share-site" type="button" onClick={async()=>{try{await navigator.clipboard.writeText("https://digi-xmas.com");setNotice(w("已複製網址！","Link copied!"));}catch{setNotice(w("無法複製網址，請再試一次。","Could not copy the link. Please try again."));}}}>{notice === w("已複製網址！","Link copied!") ? notice : w("複製 Digi Xmas 網址","Copy Digi Xmas link")}</button>
+        <button className="r07-share-site" type="button" onClick={async()=>{try{await navigator.clipboard.writeText("https://digi-xmas.com");setNotice(w("已複製網址！","Link copied!"));}catch{setNotice(w("無法複製網址，請再試一次。","Could not copy the link. Please try again."));}}}>{notice === w("已複製網址！","Link copied!") ? notice : w("複製 DigiXmas 網址","Copy DigiXmas link")}</button>
         {notice && notice !== w("已複製網址！","Link copied!") && <p role="status">{notice}</p>}
       </div>
     </GiftDialog>}

@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Digi Xmas",
+  title: "DigiXmas",
   description: "一份為你準備的聖誕倒數禮物日曆",
 };
 

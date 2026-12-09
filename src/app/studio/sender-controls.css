@@ -70,3 +70,5 @@ html:not([data-input-modality="pointer"]) :is(button.control.language-toggle[dat
 button.control.language-toggle[data-language-destination]:active {
   box-shadow: 1px 2px 3px rgb(99 57 31 / 18%);
 }
+
+html[data-input-modality="pointer"] :is(.studio, .studio-controls) button:focus { outline: none; }

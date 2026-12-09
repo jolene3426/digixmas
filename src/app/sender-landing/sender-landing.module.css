@@ -35,8 +35,17 @@
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
-  background: #f8f6f1 url("/v14/sender-landing/wallpaper-combined.webp") center top / cover;
+  background: #f8f6f1;
   text-align: center;
+}
+
+.stage::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: url("/v14/final-art/wallpaper.webp") center top / 100% auto repeat-y;
+  opacity: .04;
+  pointer-events: none;
 }
 
 .sceneViewport {
@@ -69,7 +78,7 @@
 .frame i:nth-child(-n+2) {
   inset-block: 0;
   width: var(--thickness);
-  background: url("/v14/sender-landing/frame.png") right top / calc(var(--thickness) * 1.22) auto repeat-y;
+  background: url("/v14/final-art/frame-edge.webp") right top / calc(var(--thickness) * 1.22) auto repeat-y;
 }
 
 .frame i:nth-child(1) { left: 0; }
@@ -78,7 +87,7 @@
 .frame i:nth-child(n+3) {
   inset-inline: 0;
   height: var(--thickness);
-  background: url("/v14/sender-landing/frame-horizontal.png") left bottom / auto calc(var(--thickness) * 1.22) repeat-x;
+  background: url("/v14/final-art/frame-cross.webp") left bottom / auto calc(var(--thickness) * 1.22) repeat-x;
 }
 
 .frame i:nth-child(3) { top: 0; }
@@ -154,23 +163,21 @@
   transform: translateX(-50%);
 }
 
-.title {
-  top: calc(66 * var(--vertical-unit));
-  width: calc(261 * var(--unit));
+.title, .subtitle {
+  --title-top: calc(66 * var(--vertical-unit));
+  --title-width: calc(261 * var(--unit));
 }
-
+.title { top: var(--title-top); width: var(--title-width); }
 @container (max-width: 480px) {
-  .title {
-    /* On short phones, keep both the controls and the subtitle clear. */
+  .title, .subtitle {
     --title-top: max(calc(66 * var(--vertical-unit)), calc(64px - var(--sender-safe-top)), 48px);
-    top: var(--title-top);
-    width: min(calc(261 * var(--unit)), calc((151 * var(--vertical-unit) - var(--title-top) - 4 * var(--unit)) * 626 / 191));
+    --title-width: min(calc(261 * var(--unit)), calc((151 * var(--vertical-unit) - var(--title-top) - 4px) * 626 / 191));
   }
 }
 .title img, .house img, .steps img { width: 100%; height: auto; }
 
 .subtitle {
-  top: calc(151 * var(--vertical-unit));
+  top: calc(var(--title-top) + var(--title-width) * 191 / 626 + 4px);
   width: calc(310 * var(--unit));
   font-size: max(11px, calc(14 * var(--unit)));
   line-height: 1.45;
@@ -198,7 +205,7 @@
 .hint, .door, .marks { position: absolute; }
 
 .hint {
-  top: calc((407 - var(--house-reference-top)) * var(--unit));
+  top: calc((407 - var(--house-reference-top)) * var(--vertical-unit));
   left: calc((26 - 196.5) * var(--unit) + var(--house-width) / 2);
   width: calc(82 * var(--unit));
   margin: 0;
@@ -219,8 +226,9 @@
 .door {
   top: var(--door-top);
   left: var(--door-left);
-  width: var(--door-width);
-  height: var(--door-height);
+  width: max(44px, var(--door-width));
+  height: max(44px, var(--door-height));
+  margin-left: calc((var(--door-width) - max(44px, var(--door-width))) / 2);
   z-index: 2;
   margin: 0;
   padding: 0;
@@ -266,6 +274,7 @@
 .steps { list-style: none; }
 
 .steps li {
+  top: calc(654 * var(--vertical-unit));
   width: calc(106 * var(--unit));
   transform: translateX(-50%);
   font-size: max(11px, calc(13 * var(--unit)));
@@ -273,27 +282,15 @@
   white-space: pre-line;
 }
 
-.steps li:nth-child(1) {
-  top: calc(671 * var(--vertical-unit));
-  left: calc(50% + (81 - 196.5) * var(--unit));
-  --step-ratio: .805;
-}
-
-.steps li:nth-child(2) {
-  top: calc(690 * var(--vertical-unit));
-  left: 50%;
-  --step-ratio: .70;
-}
-
-.steps li:nth-child(3) {
-  top: calc(646.09 * var(--vertical-unit));
-  left: calc(50% + (311 - 196.5) * var(--unit));
-  --step-ratio: 1.04;
-}
+.steps li:nth-child(1) { left: calc(50% + (81 - 196.5) * var(--unit)); }
+.steps li:nth-child(2) { left: 50%; }
+.steps li:nth-child(3) { left: calc(50% + (311 - 196.5) * var(--unit)); }
 
 .steps img {
-  height: calc(106 * var(--unit) * var(--step-ratio));
+  display: block;
+  height: calc(91 * var(--unit));
   object-fit: contain;
+  object-position: center bottom;
 }
 
 .steps span { display: block; margin-top: calc(8 * var(--unit)); }

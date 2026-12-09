@@ -2,9 +2,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(8px, 2dvh, 16px);
+  gap: 8px;
   padding: max(clamp(64px, 10.5dvh, 86px), calc(env(safe-area-inset-top, 0px) + 52px))
-    clamp(24px, 7cqw, 32px) 4px;
+    clamp(24px, 7cqw, 32px) 12px;
   text-align: center;
   font-family: "Workshop Manrope", sans-serif;
 }
@@ -16,27 +16,30 @@
 }
 .studio[data-lang=zh] .s06-scroll h1 { font-family: "Workshop Marker", sans-serif; }
 .studio .s06-scroll header p {
-  display: grid;
-  place-items: center;
-  min-height: 42px;
+  min-block-size: 2.8em;
   margin: 4px 0 0;
   font-size: 15px;
   line-height: 1.4;
 }
 .s06-stage {
   display: grid;
-  place-items: center;
+  place-items: end center;
   container-type: size;
-  flex: 1 0 130px;
-  min-height: 130px;
-  max-height: 420px;
+  flex: 0 0 clamp(130px, min(44dvh, calc(66vw * 1089 / 850)), 420px);
   width: 100%;
 }
 .s06-house, .s06-tree {
   position: relative;
   height: min(100cqh, 47.63dvh, calc(min(100cqw, 66vw) * 1089 / 850));
 }
-.s06-house { aspect-ratio: 396 / 560; }
+.s06-house { aspect-ratio: 1358 / 1943; }
+.s06-house .s06-base {
+  inset: -7.6171% auto auto 50%;
+  width: calc(100% * 1800 / 1358);
+  max-width: none;
+  height: auto;
+  transform: translateX(-50%);
+}
 .s06-tree { aspect-ratio: 850 / 1089; }
 .s06-base { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .studio .s06-house button.s06-drawer {
@@ -135,6 +138,11 @@
   font: inherit;
 }
 .studio .s06-form button.v15-primary {
+  justify-self: center;
+  width: fit-content;
+  max-width: 100%;
+  white-space: nowrap;
+  min-width: 44px;
   min-height: 48px;
   margin-top: clamp(10px, 2dvh, 18px);
   padding: 12px 24px;

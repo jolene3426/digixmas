@@ -1,6 +1,6 @@
 const desired = Date.UTC(2026, 11, 19, 18, 30);
 const eventTime = (date: Date) => date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
-const APPLE_TITLE = '到 Digi Xmas領取今天的聖誕驚喜';
+const APPLE_TITLE = '到 DigiXmas領取今天的聖誕驚喜';
 const icsText = (value: string) => value.replace(/\\/g, '\\\\').replace(/\r\n|\r|\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
 const details = (text: string, giftLink?: string | null) => giftLink ? `${text}\n${giftLink}` : text;
 
@@ -21,14 +21,14 @@ export function googleReminderUrl(timeZone: string, giftLink?: string | null): s
   const start = reminderStart(timeZone);
   const end = new Date(start.getTime() + 15 * 60 * 1000);
   const url = new URL('https://calendar.google.com/calendar/render');
-  url.search = new URLSearchParams({ action: 'TEMPLATE', text: 'DigiXmas：第一份禮物', dates: `${eventTime(start)}/${eventTime(end)}`, stz: timeZone, etz: timeZone, details: details('今天可以回 DigiXmas 工作台打開第一份禮物。', giftLink) }).toString();
+  url.search = new URLSearchParams({ action: 'TEMPLATE', text: 'DigiXmas：第一份禮物', dates: `${eventTime(start)}/${eventTime(end)}`, stz: timeZone, etz: timeZone, details: details('今天可以回 DigiXmas 工作坊打開第一份禮物。', giftLink) }).toString();
   return url.toString();
 }
 
 /** Floating time follows the calendar application's local timezone. */
 export function appleReminderIcs(uid: string, now: Date, giftLink?: string | null): string {
   if (!/^[a-f0-9-]+$/i.test(uid) || !Number.isFinite(now.getTime())) throw new RangeError('Invalid calendar event');
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//DigiXmas//Reminder//ZH', 'BEGIN:VEVENT', `UID:${uid}@digixmas`, `DTSTAMP:${eventTime(now)}`, 'DTSTART:20261219T183000', 'DTEND:20261219T184500', `SUMMARY:${icsText(APPLE_TITLE)}`, `DESCRIPTION:${icsText(details('今天可以回 Digi Xmas 領取禮物。', giftLink))}`, ...(giftLink ? [`URL:${giftLink}`] : []), 'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(APPLE_TITLE)}`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//DigiXmas//Reminder//ZH', 'BEGIN:VEVENT', `UID:${uid}@digixmas`, `DTSTAMP:${eventTime(now)}`, 'DTSTART:20261219T183000', 'DTEND:20261219T184500', `SUMMARY:${icsText(APPLE_TITLE)}`, `DESCRIPTION:${icsText(details('今天可以回 DigiXmas 領取禮物。', giftLink))}`, ...(giftLink ? [`URL:${giftLink}`] : []), 'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(APPLE_TITLE)}`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
 }
 
 /** Remaining 2026 gift days after the first opening, in the recipient's zone. */
@@ -52,7 +52,7 @@ export function dailyGoogleReminderUrl(openedAt: Date, timeZone: string, giftLin
     action: 'TEMPLATE', text: 'DigiXmas：打開今天的禮物',
     dates: `${eventTime(start)}/${eventTime(end)}`, stz: timeZone, etz: timeZone,
     recur: `RRULE:FREQ=DAILY;COUNT=${days.length}`,
-    details: details('今天可以回 DigiXmas 工作台打開禮物。', giftLink),
+    details: details('今天可以回 DigiXmas 工作坊打開禮物。', giftLink),
   }).toString();
   return url.toString();
 }
@@ -69,7 +69,7 @@ export function dailyAppleReminderIcs(uid: string, openedAt: Date, timeZone: str
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//DigiXmas//Reminder//ZH', 'BEGIN:VEVENT',
     `UID:${uid}-daily@digixmas`, `DTSTAMP:${eventTime(now)}`,
     `DTSTART:${ymd(first)}T183000`, `DTEND:${ymd(first)}T184500`,
-    `SUMMARY:${icsText(APPLE_TITLE)}`, `DESCRIPTION:${icsText(details('今天可以回 Digi Xmas 領取禮物。', giftLink))}`, ...(giftLink ? [`URL:${giftLink}`] : []),
+    `SUMMARY:${icsText(APPLE_TITLE)}`, `DESCRIPTION:${icsText(details('今天可以回 DigiXmas 領取禮物。', giftLink))}`, ...(giftLink ? [`URL:${giftLink}`] : []),
     `RRULE:FREQ=DAILY;UNTIL=${ymd(last)}T184500`,
     'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(APPLE_TITLE)}`,
     'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', '',

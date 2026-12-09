@@ -104,7 +104,7 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   z-index: -1;
   inset: 0;
   content: "";
-  background: url("/v14/sender-landing/wallpaper.png") center top / 100% auto repeat-y;
+  background: url("/v14/final-art/wallpaper.webp") center top / 100% auto repeat-y;
   opacity: .04;
   pointer-events: none;
 }
@@ -115,14 +115,14 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
 .frame i:nth-child(-n+2) {
   inset-block: 0;
   width: var(--edge);
-  background: url("/v14/sender-landing/frame.png") center top / 100% auto repeat-y;
+  background: url("/v14/final-art/frame-edge.webp") center top / 100% auto repeat-y;
 }
 .frame i:nth-child(1) { left: 0; }
 .frame i:nth-child(2) { right: 0; transform: scaleX(-1); }
 .frame i:nth-child(n+3) {
   inset-inline: 0;
   height: var(--edge);
-  background: url("/v14/sender-landing/frame-horizontal.png") left center / auto 100% repeat-x;
+  background: url("/v14/final-art/frame-cross.webp") left center / auto 100% repeat-x;
 }
 .frame i:nth-child(3) { top: 0; }
 .frame i:nth-child(4) { bottom: 0; transform: scaleY(-1); }
@@ -198,6 +198,7 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   overscroll-behavior: contain;
   padding: 0 var(--right-gutter) 10px var(--left-gutter);
   scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
 }
 
 .workshop h2 {
@@ -216,9 +217,10 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0 12px;
+  gap: 4px 12px;
+  margin: 26px 0 10px;
 }
-.workshop .sectionHead > h2 { margin: 26px 0 10px; }
+.workshop .sectionHead > h2 { margin: 0; }
 
 
 
@@ -337,7 +339,7 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   white-space: pre-line;
 }
 
-.claimRow { position: relative; z-index: 5; display: flex; gap: 9px; }
+.claimRow { position: relative; z-index: 5; display: flex; gap: 9px; align-items: center; }
 .claim .claimRow input {
   flex: 1 1 0;
   width: 0;
@@ -350,7 +352,7 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   font-size: 13px;
 }
 
-.claim .claimRow button {
+.claim .claimRow button:not([class~="v15-primary"]) {
   position: relative;
   display: inline-flex;
   flex: 0 0 auto;
@@ -374,8 +376,8 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   box-shadow: 3px 4px 6px rgb(99 57 31 / 25%);
 }
 
-.claimRow button .stitch { inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); }
-.claim .claimRow button:active { transform: translate(1px, 2px); box-shadow: 1px 2px 3px rgb(99 57 31 / 18%); }
+.claimRow button:not([class~="v15-primary"]) .stitch { inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); }
+.claim .claimRow button:not([class~="v15-primary"]):active { transform: translate(1px, 2px); box-shadow: 1px 2px 3px rgb(99 57 31 / 18%); }
 .workshop :is(a, button, input):focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 
 
@@ -401,14 +403,6 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
 .workshop .newCard[data-locked="true"] { background: #efe4d2; }
 .workshop .newCard[data-locked="true"] .caption { inset: 64% 8px 6px; }
 
-.quotaNote {
-  margin: 6px 2px 0;
-  font-size: 11px;
-  line-height: 1.35;
-  color: #795b46;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
 
 /* --- Paid option inside the unlock dialog ------------------------------ */
 /* Inert on purpose: this PR must not charge or fake an unlock. The button is
@@ -522,3 +516,29 @@ body:has(.workshop) [class~="studio-controls"] svg { width: 20px; height: 20px; 
   font-size: 13px;
   white-space: nowrap;
 }
+
+.workshop button.madeCard,
+.workshop a.receivedCard {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 9px;
+  height: auto;
+  min-height: 124px;
+  padding: 12px 8px;
+}
+
+.workshop :is(.madeCard, .receivedCard) .cardIcon {
+  position: relative;
+  inset: auto;
+  transform: none;
+}
+
+.workshop :is(.madeCard, .receivedCard) .caption {
+  position: relative;
+  inset: auto;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+
+.workshop a.receivedCard { align-content: center; }

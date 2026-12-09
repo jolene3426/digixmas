@@ -8,7 +8,7 @@
 .studio .s05-arrange .v15-workshop-title h1 { font-size: max(23px, calc(32 * var(--s05-unit))); line-height: 1.12; }
 .studio[data-lang=zh] .s05-arrange .v15-workshop-title h1 { font-family: "Workshop Marker", sans-serif; font-weight: 400; }
 .studio .s05-arrange .v15-workshop-title p {
-  margin: calc(6 * var(--s05-unit)) auto 0;
+  margin: 4px auto 0;
   font-size: max(14px, calc(18 * var(--s05-unit)));
   line-height: 1.32;
 }
@@ -22,7 +22,7 @@
   text-align: center;
 }
 .studio .s05-board h2 {
-  margin: 0 0 calc(6 * var(--s05-unit));
+  margin: 0 0 4px;
   color: #986044;
   font-family: var(--font-english-title), sans-serif;
   font-size: max(19px, calc(27 * var(--s05-unit)));

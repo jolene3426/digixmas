@@ -59,7 +59,7 @@ body:has(.r01-claim) .studio-controls .control { border: 1px solid #63391f; }
 body:has(.gift-workshop.r01-claim):not(:has(:is(.s05-arrange, .s06-preview, .sender-share))) .studio-controls .control:not(.language-toggle) { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
 body:has(.r01-claim:lang(zh)) .studio-controls button:first-child,
 body:has(.r01-claim) .studio-controls button[aria-pressed=false] { background: #f8f6f1; color: #63391f; }
-body:has(.r01-claim) .studio-controls button:focus-visible { outline: 3px solid #ddb45b; outline-offset: 3px; }
+body:has(.r01-claim) .studio-controls button:focus-visible { outline: 2px solid #63391f; outline-offset: 3px; }
 
 /* The dialog uses the shared login panel. Only the action wrapper needs
    Studio's button rules, so neutralize Studio's page-height sizing here. */
@@ -105,3 +105,5 @@ body:has(.r01-claim) .studio-controls button:focus-visible { outline: 3px solid 
   font-size: 13px;
   text-decoration: underline;
 }
+
+.r02-confirmation h2:focus { outline: none; }
