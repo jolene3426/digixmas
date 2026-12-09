@@ -139,8 +139,17 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
   const addGift = (kind: Kind) => { const i = hintIndex !== null && !gifts[hintIndex] ? hintIndex : gifts.findIndex(g => !g); if (i < 0) { setError(w("七份禮物已填滿；點選圓形可修改。", "All seven gifts are filled. Select one to edit.")); return; } setHintIndex(null); startEdit(i, kind); };
   const swap = (a:number,b:number) => {if(a===b||b<0||b>=7)return;const next=[...gifts];[next[a],next[b]]=[next[b],next[a]];updateGifts(next);};
   const move = (i: number, delta: number) => { const j=i+delta; if(j<0||j>=7)return; const next=[...gifts]; [next[i],next[j]]=[next[j],next[i]]; updateGifts(next); };
+  const checkoutLock = useRef(false);
   async function startUnlock() {
-    if (payPending) return;
+    if (checkoutLock.current) return;
+    checkoutLock.current = true;
+    try {
+      await openCheckout();
+    } finally {
+      checkoutLock.current = false;
+    }
+  }
+  async function openCheckout() {
     setPayPending(true); setPayError(""); setPayOpened(false);
     // 幣別跟按鈕上顯示的價格走：中文介面按鈕寫 NT$88 就送 twd，英文介面
     // 寫 US$2.99 就送 usd。沒這一步，Polar 會依訪客 IP 定價，北京 IP 的
