@@ -139,8 +139,17 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
   const addGift = (kind: Kind) => { const i = hintIndex !== null && !gifts[hintIndex] ? hintIndex : gifts.findIndex(g => !g); if (i < 0) { setError(w("七份禮物已填滿；點選圓形可修改。", "All seven gifts are filled. Select one to edit.")); return; } setHintIndex(null); startEdit(i, kind); };
   const swap = (a:number,b:number) => {if(a===b||b<0||b>=7)return;const next=[...gifts];[next[a],next[b]]=[next[b],next[a]];updateGifts(next);};
   const move = (i: number, delta: number) => { const j=i+delta; if(j<0||j>=7)return; const next=[...gifts]; [next[i],next[j]]=[next[j],next[i]]; updateGifts(next); };
+  const checkoutLock = useRef(false);
   async function startUnlock() {
-    if (payPending) return;
+    if (checkoutLock.current) return;
+    checkoutLock.current = true;
+    try {
+      await openCheckout();
+    } finally {
+      checkoutLock.current = false;
+    }
+  }
+  async function openCheckout() {
     setPayPending(true); setPayError(""); setPayOpened(false);
     // 幣別跟按鈕上顯示的價格走：中文介面按鈕寫 NT$88 就送 twd，英文介面
     // 寫 US$2.99 就送 usd。沒這一步，Polar 會依訪客 IP 定價，北京 IP 的
@@ -310,9 +319,24 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
           : w("免費額度已用完。這份日曆還在你手上；用優惠連結解鎖後，再回來確認打包。", "You’ve used your free calendar. This calendar is still yours — unlock with a promo link, then come back and confirm the wrap.")
         : wrapError === "other" ? w("暫時無法完成送出。請稍後重試，或到工作坊查看狀態。", "We couldn’t complete the request. Please retry or check your workshop.") : ""}
     />}
-    {quotaOpen && <QuotaExceededDialog onClose={() => { setQuotaOpen(false); setWrapError(null); }} />}
+    {quotaOpen && <QuotaExceededDialog
+      onClose={() => { setQuotaOpen(false); setWrapError(null); }}
+      recovery={unlockFrom === "wrap" ? {
+        onReturnToEditing: () => {
+          setQuotaOpen(false);
+          setWrapError(null);
+          if (attempt.current) void returnToEditing();
+          else setStep("order");
+        },
+        onUnlock: () => { setQuotaOpen(false); setUnlockOpen(true); },
+      } : undefined} />}
     {unlockOpen && <UnlockDialog billingEnabled={billingEnabled} onClose={() => { setUnlockOpen(false); setPayOpened(false); refreshQuota(); }}
-      onClaimPromo={token => { window.location.assign(`/promo/${encodeURIComponent(token)}`); }}
+      onClaimPromo={token => {
+        const path = `/promo/${encodeURIComponent(token)}`;
+        // Keep the draft and any registered submission in the original tab.
+        if (unlockFrom === "wrap") window.open(path, "_blank", "noopener");
+        else window.location.assign(path);
+      }}
       onPaidUnlock={() => void startUnlock()} paidPending={payPending} paidError={payError}
       paidOpened={payOpened} onCheckPaid={checkPaidAndContinue} />}
     {trinketOpen && <GiftDialog title={w("選個小東西", "Pick a trinket")} variant="trinket-menu"

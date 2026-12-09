@@ -36,10 +36,22 @@ export function useQuota(account: string | null): [QuotaInfo | null, () => void]
   return [snapshot?.account === account && snapshot.revision === revision ? snapshot.quota : null, refresh];
 }
 
-export function QuotaExceededDialog({ onClose }: { onClose: () => void }) {
+export function QuotaExceededDialog({ onClose, recovery }: {
+  onClose: () => void;
+  recovery?: { onUnlock: () => void; onReturnToEditing: () => void };
+}) {
   const { w } = useWords();
   return <GiftDialog title={w("免費額度已用完", "Free slots used up")} variant="quota" onClose={onClose} dismissOutside>
     <p className="v15-editor-line">{w("免費額度已用完，付費方案即將推出", "You've used your free calendars.\nPaid plans are coming soon.")}</p>
-    <div className="wrap-action"><StitchedButton standalone onClick={onClose}>{w("知道了", "Got it")}</StitchedButton></div>
+    {recovery ? <>
+      <div className="wrap-action">
+        <StitchedButton standalone onClick={recovery.onUnlock}>{w("優惠連結解鎖", "Unlock with a link")}</StitchedButton>
+      </div>
+      <div className="wrap-action">
+        <button type="button" className={styles.secondaryButton} onClick={recovery.onReturnToEditing}>
+          {w("返回修改", "Back to editing")}
+        </button>
+      </div>
+    </> : <div className="wrap-action"><StitchedButton standalone onClick={onClose}>{w("知道了", "Got it")}</StitchedButton></div>}
   </GiftDialog>;
 }
