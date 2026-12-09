@@ -21,7 +21,9 @@ function ornamentTransform(gift: Gift, index: number) {
   const hull = giftArtworkHull(gift);
   if (!hull) return undefined;
   const { left, right, top, bottom } = visibleBounds(hull);
-  const visibleHeight = bottom - top;
+  // The preview renders the WebP, whose nonzero alpha rows are 236–1194
+  // of 1500. The legacy PNG hull still supplies the existing anchor.
+  const visibleHeight = gift.type === "bear" ? 959 / 1500 : bottom - top;
   // Match Receiver PR5's unrotated artwork height relative to the tree width.
   const visibleHeightInTreeWidths = .17 * 419 / 328;
   const scale = visibleHeightInTreeWidths / (0.121 * 1089 / 850) / visibleHeight;

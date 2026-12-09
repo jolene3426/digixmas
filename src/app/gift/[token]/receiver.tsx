@@ -1,7 +1,7 @@
 "use client";
 
 import BackAction from "../../studio/back-action";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { signIn, signOut } from "next-auth/react";
 import { toCanvas } from "html-to-image";
 import type { ReceiverView } from "@/storage/types";
@@ -64,6 +64,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   const [senderPreview, setSenderPreview] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
   const [tree, setTree] = useState(false);
+  const revealDrawer = useRef<HTMLButtonElement>(null);
   const giftRef = useRef<HTMLDivElement>(null);
   const pendingShare = useRef<File | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
@@ -300,12 +301,20 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
     }
   }
 
+  useLayoutEffect(() => {
+    if (selected !== null || tree) return;
+    const drawer = revealDrawer.current;
+    revealDrawer.current = null;
+    if (drawer?.isConnected) drawer.focus({ preventScroll: true });
+  }, [selected, tree]);
+
   // Every day switch starts from a clean notice; only a locked day sets a new one.
-  function selectDay(item: ReceiverView["slots"][number], animateDrawer = false) {
+  function selectDay(item: ReceiverView["slots"][number], drawer: HTMLButtonElement) {
     setMessage("");
     if (!item.content) { setMessage("還沒到開禮物的日期。"); return; }
+    revealDrawer.current = drawer;
     if (item.progress.openedAt) { setMediaUrl(""); setSelected(item.id); return; }
-    void progress(item.id, "opened", animateDrawer);
+    void progress(item.id, "opened", true);
   }
 
   const slot = calendar?.slots.find(item => item.id === selected);
@@ -356,7 +365,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   const today = calendar ? receiverDate(calendar.timezone, previewTestDate ? new Date(previewTestDate) : new Date()) : "";
   if (calendar && !tree && today >= "2026-12-19") {
     return <><ReceiverCalendar slots={calendar.slots} date={today} busy={busy} opening={opening}
-      notice={message ? text(message) : ""} onOpen={item => selectDay(item, true)} onTree={goToTree} />
+      notice={message ? text(message) : ""} onOpen={selectDay} onTree={goToTree} />
       {slot && gift && <GiftReveal angle={revealAngle} key={slot.id} gift={gift} art={giftRef}
         onClose={slot.progress.hangingAt ? () => { pendingShare.current = null; setSelected(null); } : undefined}
         onHang={() => { if (slot.progress.hangingAt) setTree(true); else goToTree(); }}
