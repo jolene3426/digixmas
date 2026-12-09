@@ -1,7 +1,7 @@
 "use client";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
-import { muteSenderAudio, recordingActive, senderMuted } from "./editor-audio";
+import { connectBackgroundMusic, muteSenderAudio, senderMuted } from "./editor-audio";
 import "./sender-controls.css";
 
 type Lang = "zh" | "en";
@@ -43,35 +43,18 @@ export function Controls({ children, workshopIcons = false }: { children: ReactN
   const { lang, toggleLanguage } = useLanguagePreference(); const [playing,setPlaying]=useState(false); const [audioError,setAudioError]=useState("");
   const context=useRef<AudioContext|null>(null); const timer=useRef<ReturnType<typeof setInterval>|null>(null);
   useEffect(()=>()=>{if(timer.current)clearInterval(timer.current);void context.current?.close()},[]);
-  const music = useRef<HTMLAudioElement | null>(null);
-  const soundUnlocked = useRef(false);
+  const music = useRef<ReturnType<typeof connectBackgroundMusic> | null>(null);
   useEffect(() => {
     if (!workshopIcons) return;
     const track = new Audio("/audio/bgm-main.mp3");
     track.loop = true;
-    track.volume = .15;
-    music.current = track;
-
-    function sync() {
-      if (senderMuted() || recordingActive()) track.pause();
-      else if (soundUnlocked.current) void track.play().catch(() => {});
-    }
-    function unlock() {
-      soundUnlocked.current = true;
-      sync();
-    }
+    const connection = connectBackgroundMusic(track);
+    music.current = connection;
     const initial = window.setTimeout(() => setPlaying(!senderMuted()), 0);
-    window.addEventListener("pointerup", unlock, { once: true });
-    window.addEventListener("keydown", unlock, { once: true });
-    window.addEventListener("digixmas-recording", sync);
     return () => {
       window.clearTimeout(initial);
-      window.removeEventListener("pointerup", unlock);
-      window.removeEventListener("keydown", unlock);
-      window.removeEventListener("digixmas-recording", sync);
-      track.pause();
+      connection.disconnect();
       music.current = null;
-      soundUnlocked.current = false;
     };
   }, [workshopIcons]);
 
@@ -79,9 +62,7 @@ export function Controls({ children, workshopIcons = false }: { children: ReactN
     if (workshopIcons) {
       const mute = !senderMuted();
       muteSenderAudio(mute);
-      soundUnlocked.current = true;
-      if (mute) music.current?.pause();
-      else if (!recordingActive()) void music.current?.play().catch(() => {});
+      music.current?.sync();
       setPlaying(!mute);
       return;
     }

@@ -8,6 +8,7 @@ import GiftDialog from "./gift-dialog";
 import StitchedButton from "./stitched-button";
 import { photoApertures } from "./photo-apertures";
 import { pauseForRecording, playEditorEffect } from "./editor-audio";
+import { useCappedText } from "./use-capped-text";
 
 export type Kind = "letter" | "photo" | "bear" | "snow" | "ginger";
 export type Gift = { type: Kind; text: string; signature: string; photo?: string; caption?: string; frame?: number; paper?: number; dough?: string; recorded?: boolean; audio?: string };
@@ -17,7 +18,9 @@ export const emptyGift = (type: Kind): Gift => ({ type, text: "", signature: "" 
 const assetPath = "/v14/final-art";
 const choices = [0, 1, 2, 3];
 const count = (text: string) => Array.from(text).length;
-const limit = (text: string, size: number) => Array.from(text).slice(0, size).join("");
+const captionLimit = 20;
+const letterLimit = 250;
+const signatureLimit = 10;
 function trinketPath(kind: Kind, dough?: string, stage = 4, popup = false) {
   return `${kind === "bear" && popup ? "/v14/workshop" : assetPath}/${kind === "bear" ? (popup ? "teddybear-popup.png" : "teddybear.webp") :
     kind === "snow" ? "snow-globe.webp" : `cookie-${dough === "巧克力豆" ? "chocolate" : "gingerbread"}-0${stage}.webp`}`;
@@ -107,8 +110,9 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
   const imageRequest = useRef(0);
   const frame = draft.frame ?? 0;
   const paper = draft.paper ?? 0;
-  const captionLimit = /\p{Script=Han}/u.test(draft.caption ?? "") ? 20 : 45;
-  const captionTooLong = count(draft.caption ?? "") > captionLimit;
+  const captionInput = useCappedText(draft.caption ?? "", captionLimit, caption => setDraft(current => ({...current, caption})));
+  const letterInput = useCappedText(draft.text, letterLimit, text => setDraft(current => ({...current, text})));
+  const signatureInput = useCappedText(draft.signature, signatureLimit, signature => setDraft(current => ({...current, signature})));
 
   useEffect(() => () => { imageRequest.current++; pauseForRecording(false); }, []);
 
@@ -189,20 +193,18 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
       <p className="v15-limit">{w("單張最多 10 MB", "Max file size 10MB")}</p>
       {testMode && <span className="sr-only">{w("僅使用測試照片", "Use sample photos in this environment.")}</span>}
       <input className="v15-caption-input" aria-label={w("照片留言（選填）", "Photo caption (optional)")}
-        placeholder={w("留個言吧～", "Write a little note")} value={draft.caption ?? ""}
-        onChange={e => setDraft({...draft,caption:limit(e.target.value,45)})} />
+        placeholder={w("留個言吧～", "Write a little note")} {...captionInput} />
       <p className="v15-count">{count(draft.caption ?? "")}/{captionLimit}</p>
-      {captionTooLong && <p role="alert">{w("照片留言超過字數限制。", "Photo caption exceeds the character limit.")}</p>}
-      <StitchedButton disabled={!draft.photo || captionTooLong} onClick={() => onSave(draft)}>{done}</StitchedButton>
+      <StitchedButton disabled={!draft.photo} onClick={() => onSave(draft)}>{done}</StitchedButton>
     </> : draft.type === "letter" ? <>
       <Carousel type="letter" value={paper} onChange={i => setDraft({...draft,paper:i})}>
         <img src={`${assetPath}/letter-0${paper+1}.webp`} alt={w("信紙預覽", "Stationery preview")} />
       </Carousel>
       <label htmlFor="letter">{w("信件內容", "Letter content")}</label>
-      <textarea id="letter" value={draft.text} onChange={e => setDraft({...draft,text:limit(e.target.value,250)})} />
-      <p className="v15-count">{count(draft.text)}/250</p>
+      <textarea id="letter" {...letterInput} />
+      <p className="v15-count">{count(draft.text)}/{letterLimit}</p>
       <label htmlFor="signature">{w("給個簽名吧！", "Sign it")}</label>
-      <input id="signature" value={draft.signature} onChange={e => setDraft({...draft,signature:limit(e.target.value,10)})} />
+      <input id="signature" {...signatureInput} />
       <StitchedButton disabled={!draft.text.trim()} onClick={() => setStage("letter-preview")}>
         {w("預覽信件", "Preview letter")}
       </StitchedButton>
