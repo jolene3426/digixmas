@@ -25,11 +25,6 @@ body:has(:is(.s05-arrange, .s06-preview, .sender-share)) .studio-controls button
   background: #f8f6f1;
   box-shadow: 3px 4px 6px rgb(99 57 31 / 25%);
 }
-body:has(:is(.s05-arrange, .s06-preview, .sender-share)) .studio-controls button.control:not(.language-toggle):focus-visible {
-  outline: 3px solid #ddb45b;
-  outline-offset: 3px;
-}
-
 @font-face {
   font-family: "Toggle Manrope";
   src: url("/fonts/Manrope.woff2") format("woff2");
@@ -61,11 +56,17 @@ button.control.language-toggle[data-language-destination="zh"] {
   background: #63391f;
   color: #f8f6f1;
 }
-button.control.language-toggle[data-language-destination]:focus:not(:focus-visible) { outline: none; }
-button.control.language-toggle[data-language-destination]:focus-visible {
-  outline: 3px solid #ddb45b;
+/* Chromium can retain :focus-visible on a control already focused by keyboard.
+   Input modality also guards focus restored by native dialogs after a pointer press. */
+:is(button.control.language-toggle[data-language-destination], .studio-controls button.control:not(.language-toggle)):focus {
+  outline: none;
+}
+html:not([data-input-modality="pointer"]) :is(button.control.language-toggle[data-language-destination], .studio-controls button.control:not(.language-toggle)):focus-visible {
+  outline: 2px solid #63391f;
   outline-offset: 3px;
 }
+.studio-controls button.control { -webkit-tap-highlight-color: transparent; }
+
 button.control.language-toggle[data-language-destination]:active {
   box-shadow: 1px 2px 3px rgb(99 57 31 / 18%);
 }

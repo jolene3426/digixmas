@@ -22,7 +22,6 @@
   --ivory: #f8f6f1;
   --ink: #63391f;
   --red: #a12f2b;
-  --selection: #ddb45b;
   --button-shadow: 3px 4px 6px rgb(99 57 31 / 25%);
   --pressed-shadow: 1px 2px 3px rgb(99 57 31 / 18%);
   color: var(--ink);
@@ -129,9 +128,16 @@
 .controls button:active::before { box-shadow: var(--pressed-shadow); }
 .controls svg { width: 20px; height: 20px; fill: currentColor; }
 
-.controls button:focus-visible,
-.loginPanel button:focus-visible {
-  outline: 3px solid var(--selection);
+.controls button, .loginPanel button, .legalPanel button, .door { -webkit-tap-highlight-color: transparent; }
+
+.controls button:focus,
+.loginPanel button:focus,
+.legalPanel button:focus,
+.legalContent:focus,
+.door:focus { outline: none; }
+
+:global(html:not([data-input-modality="pointer"])) :is(.controls button, .loginPanel button:not([type="submit"]), .legalPanel button):focus-visible {
+  outline: 2px solid var(--ink);
   outline-offset: 3px;
 }
 
@@ -235,7 +241,7 @@
 }
 
 .door:disabled { pointer-events: none; }
-.door:focus-visible { outline: 3px solid var(--selection); outline-offset: -4px; }
+:global(html:not([data-input-modality="pointer"])) .door:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
 
 .house .marks {
   z-index: 3;
@@ -415,31 +421,6 @@ html:has(.shell), body:has(.shell) {
   outline-offset: 2px;
 }
 
-.loginPanel form > button[type="submit"] {
-  display: block;
-  width: 100%;
-  min-width: 44px;
-  height: 44px;
-  margin: 15px auto 0;
-  padding: 10px 24px;
-  appearance: none;
-  border: 1.2px solid var(--red);
-  border-radius: 999px;
-  background: var(--ivory);
-  color: var(--red);
-  font: inherit;
-  box-shadow: var(--button-shadow);
-  transition: transform 100ms ease, box-shadow 100ms ease;
-  cursor: pointer;
-}
-
-.loginPanel form > button[type="submit"]:active:enabled {
-  transform: translate(1px, 2px);
-  box-shadow: var(--pressed-shadow);
-}
-
-.loginPanel form > button[type="submit"]:disabled { opacity: .45; cursor: not-allowed; }
-
 .loginPanel [class~="legal-links"] {
   margin: 24px 0 10px;
   text-align: center;
@@ -474,7 +455,7 @@ html:has(.shell), body:has(.shell) {
   padding: 0 8px 2px 0;
 }
 
-.legalContent:focus-visible { outline: 2px solid var(--selection); outline-offset: -2px; }
+:global(html:not([data-input-modality="pointer"])) .legalContent:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .legalContent h2 { margin: 0 0 12px; font-size: 22px; font-weight: 700; }
 .legalContent h3 { margin-top: 12px; font-weight: 700; }
 .legalContent p { margin-top: 8px; }

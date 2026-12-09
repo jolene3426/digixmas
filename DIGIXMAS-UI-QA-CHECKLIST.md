@@ -51,3 +51,8 @@ Use alongside `DIGIXMAS-DESIGN-SYSTEM.md` (canonical). This checklist does not i
 |---|---|---|---|---|
 | S06 / reference / EN / title | Canonical EN display typography uses Comic CAT | The screenshot shows a body-style title | Use the canonical Comic CAT title while preserving the screenshot's placement and hierarchy | Implemented; rendered comparison pending |
 | S06 / reference / both / CTA | Reuse the progression button system and preserve approved screen composition | S06 export aligns the CTA with its recipient field, while S05 aligns its CTA with the wider date board | Reuse StitchedButton and S06's field-aligned width. Leave S05 intact | Source reviewed; visual check pending |
+
+## Required shared UI browser regression
+
+- [ ] Run `npm run build` and `npm run test:ui` before requesting creative review. Install the pinned Chromium with `npx playwright-core install chromium`, or set `UI_CHROMIUM_EXECUTABLE` to a local Chrome executable. Use `UI_SCREENSHOTS` to retain the rendered EN/TC evidence. The suite starts its own loopback server with no production credentials and reminders disabled.
+- [ ] Report the computed and screenshot results for shared Google typography, language/sound controls, pointer/touch presses, keyboard focus, modal autofocus/restoration and repeat navigation. Extend assertions when shared interaction rules change. The browser check runs in PR CI and supplements the v3.0 manual and real-device matrix.

@@ -10,7 +10,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Mandatory design reference
 
-Before every UI task, read the root `DIGIXMAS-DESIGN-SYSTEM.md`. It is the canonical global creative specification. Follow its authority hierarchy, approved responsive foundation and shared components. Screen HTML, screenshots and exported settings are visual references; do not copy fixed preview dimensions, review-only controls or simulated behavior into production. Preserve dynamic sizing, edge anchors, typography, touch targets, artwork layering and existing functionality. Equivalent page templates must share action placement and dimensions.
+Before every UI task, read the root `DIGIXMAS-DESIGN-SYSTEM.md`. It is the single canonical global creative specification (v3.0, approved for local adoption on 2026-12-07). Follow its authority hierarchy, approved responsive foundation and shared components. Screen HTML, screenshots and exported settings are visual references; do not copy fixed preview dimensions, review-only controls or simulated behavior into production. Preserve dynamic sizing, edge anchors, typography, touch targets, artwork layering and existing functionality. Equivalent page templates must share action placement and dimensions.
 
 Before editing, compare the relevant existing components and screen reference with the master. Report discrepancies; honor the master for global styling, and seek explicit approval for ambiguous conflicts or exceptions. Never silently redesign inherited components. Keep changes in authorized scope.
 
@@ -18,4 +18,4 @@ Before requesting review, execute the master QA gate, including the mandatory ov
 
 Preserve existing approved CTA colors; the proposed light/dark brown hierarchy is parked. Derive progression and editor Done button widths from approved equivalent templates; standalone and utility actions are content-sized with stable interaction states. No new universal width or color token is authorized.
 
-Use the root `DIGIXMAS-UI-QA-CHECKLIST.md` for every UI PR.
+Use the root `DIGIXMAS-UI-QA-CHECKLIST.md` for every UI PR. The shared browser regression gate in that checklist is mandatory before creative review. Run it for every UI change and report its result with the visual evidence. Keep or extend the automated coverage when shared typography, input modality, controls or dialogs change.

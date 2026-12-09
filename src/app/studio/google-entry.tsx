@@ -4,6 +4,7 @@ import { useId, useRef, useState, type ComponentType, type FormEvent, type Mouse
 import { signIn } from "next-auth/react";
 import { useWords } from "./controls";
 import { legalDocuments } from "./legal-documents";
+import styles from "./google-entry.module.css";
 
 export type LegalDialogProps = {
   title: string;
@@ -14,24 +15,40 @@ export type LegalDialogProps = {
 
 export default function GoogleEntry({
   requireName = false,
+  variant = "form",
   LegalDialog,
   redirectTo = "/studio",
   onStarting,
 }: {
   requireName?: boolean;
+  variant?: "form" | "standalone";
   redirectTo?: string;
   onStarting?: () => void;
   LegalDialog?: ComponentType<LegalDialogProps>;
 }) {
   const nameId = useId();
+  const [signingIn, setSigningIn] = useState(false);
+  const [signInError, setSignInError] = useState(false);
   const [name, setName] = useState("");
   const [legal, setLegal] = useState<"terms" | "privacy" | null>(null);
   const { w, lang } = useWords();
   const legalTrigger = useRef<HTMLButtonElement>(null);
 
-  function start(event: FormEvent<HTMLFormElement>) {
+  async function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (requireName && !name.trim()) return;
+    if (signingIn || (requireName && !name.trim())) return;
+    if (variant === "standalone") {
+      setSigningIn(true);
+      setSignInError(false);
+      try {
+        await signIn("google", { redirectTo });
+      } catch {
+        setSignInError(true);
+      } finally {
+        setSigningIn(false);
+      }
+      return;
+    }
     try {
       if (name.trim()) sessionStorage.setItem("digixmas-pending-name", name.trim());
       else sessionStorage.removeItem("digixmas-pending-name");
@@ -74,16 +91,23 @@ export default function GoogleEntry({
     );
   }
 
+  if (variant === "standalone") {
+    return <form onSubmit={start}>
+      <button className={styles.submit} type="submit" disabled={signingIn}>Sign in with Google</button>
+      {signInError && <p role="status">{w("無法登入，請再試一次。", "Could not sign in. Please try again.")}</p>}
+    </form>;
+  }
+
   return (
     <div>
       {!requireName && <p>{w("讓我們認識你", "Let’s get to know you")}</p>}
-      <form onSubmit={start}>
+      <form className={styles.form} onSubmit={start}>
         <label htmlFor={nameId}>
           {requireName ? w("名字*", "Name*") : w("你的名字（首次使用可先填寫）", "Your name (optional before sign-in)")}
         </label>
         <input id={nameId} maxLength={80} autoComplete="given-name" required={requireName}
           value={name} onChange={event => setName(event.target.value)} />
-        <button className="secondary" type="submit" disabled={requireName && !name.trim()}>
+        <button className={styles.submit} type="submit" disabled={requireName && !name.trim()}>
           {requireName ? w("使用 Google 登入", "Continue with Google") : w("使用 Google 登入", "Sign in with Google")}
         </button>
       </form>

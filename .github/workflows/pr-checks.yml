@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       NEXT_TELEMETRY_DISABLED: '1'
@@ -36,3 +36,7 @@ jobs:
         # --experimental-test-module-mocks is passed; omitting it let the real
         # next-auth load and fail on `next/server` resolution.
         run: npm test
+      - name: Install Chromium for shared UI verification
+        run: npx playwright-core install --with-deps chromium
+      - name: Verify shared UI typography and focus
+        run: npm run test:ui
