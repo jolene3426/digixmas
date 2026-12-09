@@ -64,7 +64,7 @@ export function validateFinalize(input: unknown): FinalizeValidation {
       return value;
     };
     const note = kind === "letter" ? text("note", 250, true) : "";
-    const signature = kind === "letter" ? text("signature", 100) : "";
+    const signature = kind === "letter" ? text("signature", 10) : "";
     const caption = kind === "photo" ? text("caption", 100) : "";
     const theme = text("theme", 100);
     const image = kind === "photo" ? text("image", 128, true) : "";

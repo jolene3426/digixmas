@@ -205,6 +205,7 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
       <p className="v15-count">{count(draft.text)}/{letterLimit}</p>
       <label htmlFor="signature">{w("給個簽名吧！", "Sign it")}</label>
       <input id="signature" {...signatureInput} />
+      <p className="v15-count">{count(draft.signature)}/{signatureLimit}</p>
       <StitchedButton disabled={!draft.text.trim()} onClick={() => setStage("letter-preview")}>
         {w("預覽信件", "Preview letter")}
       </StitchedButton>

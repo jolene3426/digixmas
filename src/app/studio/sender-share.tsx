@@ -133,7 +133,7 @@ export function ShareCalendar({ url, onBack }: { url: string; onBack: () => void
       </div>
       {hasCopied && <section className="share-coffee" aria-labelledby="coffee-prompt">
         <p id="coffee-prompt">{w("喜歡這次製作的小驚喜嗎？", "Enjoyed making your surprise?")}</p>
-        <button type="button" className="secondary share-coffee-button" disabled>{w("請我們喝杯咖啡！", "Buy us a coffee!")}</button>
+        <a className="secondary share-coffee-button" href="https://ko-fi.com/digixmas" target="_blank" rel="noreferrer">{w("請我們喝杯咖啡！", "Buy us a coffee!")}</a>
       </section>}
       <section className="share-feedback" aria-labelledby="share-note-title">
         <h2 id="share-note-title">{w("留言給開發者", "Leave us a note")}</h2>
