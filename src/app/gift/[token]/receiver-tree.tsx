@@ -10,7 +10,7 @@ import artworkHulls from "../../studio/workshop-artwork.json";
 import StitchedButton from "../../studio/stitched-button";
 import GiftReveal from "./gift-reveal";
 import { createTreeKeepsake } from "./tree-keepsake";
-import { ornamentHeight, receiverSubtitle, treeAsset, treeLights, treePositions, treeState } from "./tree-state";
+import { ornamentRotation, ornamentHeight, receiverTreeCopy, treeAsset, treeLights, treePositions, treeState } from "./tree-state";
 import "../../studio/gift-workshop.css";
 import "./receiver-tree.css";
 
@@ -45,7 +45,7 @@ function ornaments(gifts: (Gift | null)[], onOpen?: (index: number) => void, nam
     const gift=gifts[index];
     if(!gift)return null;
     const bounds=artBounds(gift);
-    const style={ left:`${x}%`, top:`${y}%`, width:`${100*ornamentHeight*bounds.width/bounds.height}%`, "--tilt":`${index%2?9:-9}deg` } as CSSProperties;
+    const style={ left:`${x}%`, top:`${y}%`, width:`${100*ornamentHeight*bounds.width/bounds.height}%`, "--tilt":`${ornamentRotation(index)}deg` } as CSSProperties;
     return onOpen
       ? <button key={index} type="button" className={`r07-ornament${fresh===index?" fresh":""}`} style={style} onClick={()=>onOpen(index)} aria-label={names?.[gift.type]}><Ornament gift={gift}/></button>
       : <span key={index} className="r07-ornament" style={style}><Ornament gift={gift}/></span>;
@@ -78,8 +78,8 @@ export default function ReceiverTree({ calendar, date, selected, onHang, onBack,
   const pending=selectedSlot&&!selectedSlot.progress.hangingAt?giftFrom(selectedSlot,media[selectedSlot.id]):null;
   const status=treeState(date,slots);
   const night=!pending&&status.count>0;
-  const title=pending?w("把禮物掛到樹上！","Hang your gift!"):status.complete?w("聖誕快樂！","Merry Christmas!"):status.more?w("太好了！","Sweet!"):w("太好了！","Sweeet!");
-  const subtitle=receiverSubtitle(date,!!pending,w);
+  const shareBlocked=slots.some(slot=>slot.progress.openedAt&&!slot.progress.hangingAt);
+  const { title, subtitle } = receiverTreeCopy(date, !!pending, status, w);
   const mediaIds=slots.filter(slot=>(slot.progress.hangingAt || slot.id===selected) && (slot.content?.image || slot.content?.audio)).map(slot=>slot.id).join(",");
   useEffect(()=>{
     if(!mediaIds)return;
@@ -109,10 +109,10 @@ export default function ReceiverTree({ calendar, date, selected, onHang, onBack,
     if(drop && rect && event.clientX>=rect.left&&event.clientX<=rect.right&&event.clientY>=rect.top&&event.clientY<=rect.bottom)hang();
   }
   async function share(){
-    if(!room.current||!target.current||shareLoading)return;
+    if(!room.current||!target.current||shareLoading||shareBlocked)return;
     setNotice("");setShareLoading(true);setJpeg("");setSharing(true);
     try {
-      setJpeg(await createTreeKeepsake(room.current,target.current,date,lang,gifts));
+      setJpeg(await createTreeKeepsake(target.current,lang,gifts,{title,subtitle},status.complete));
     } catch {setNotice(w("無法建立聖誕樹圖片，請再試一次。","Could not create the tree image. Please try again."));}
     finally {setShareLoading(false);}
   }
@@ -121,23 +121,23 @@ export default function ReceiverTree({ calendar, date, selected, onHang, onBack,
     {status.snow&&!pending&&<div className="r07-snow" aria-hidden="true">{Array.from({length:48},(_,i)=>{
       const duration=18+(i*7)%17;return <i key={i} style={{"--x":`${(i*37+7)%100}%`,"--size":`${2+(i*7%13)/4}px`,"--duration":`${duration}s`,"--delay":`${-duration*((i*29)%48)/48}s`,"--drift":`${-18+i*13%37}px`,"--opacity":.24+(i*11%40)/100} as CSSProperties}/>;
     })}</div>}
-    <button className="r07-back r07-top" type="button" onClick={onBack}>{w("‹ 返回","‹ Back")}</button>
+    <a className="r07-back r07-top" href="/studio">{w("‹ 回到我的工作坊","‹ Back to my workshop")}</a>
     <div className="r07-content">
-      <header><h1>{title}</h1><p>{subtitle}</p>{error&&<p role="alert">{error}</p>}</header>
+      <header><h1>{title}</h1>{subtitle&&<p>{subtitle}</p>}{error&&<p role="alert">{error}</p>}</header>
       <div className="r07-stage">
         <div className="r07-tree" ref={target} aria-label={w("聖誕樹","Christmas tree")}>
           <TreeArt gifts={gifts} onOpen={setActive} fresh={fresh}/>
         </div>
       </div>
       <div className="r07-actions">
-        {pending ? <button type="button" className="r07-pending" disabled={busy} aria-label={w("拖動禮物到樹上，或按 Enter 掛上","Drag gift onto tree, or press Enter to hang")}
+        {pending ? <><button type="button" className="r07-pending" disabled={busy} aria-label={w("拖動禮物到樹上，或按 Enter 掛上","Drag gift onto tree, or press Enter to hang")}
           onPointerDown={event=>{if(event.button!==0)return;drag.current={id:event.pointerId,x:event.clientX,y:event.clientY};event.currentTarget.dataset.grabbed="true";event.currentTarget.setPointerCapture(event.pointerId);}}
           onPointerMove={move} onPointerUp={event=>release(event,true)} onPointerCancel={event=>release(event,false)} onLostPointerCapture={event=>release(event,false)}
-          onClick={event=>{if(event.detail===0)hang();}}><Ornament gift={pending}/></button>
-          : <><StitchedButton onClick={()=>void share()} disabled={shareLoading}>{w("分享我的聖誕樹","Share my tree")}</StitchedButton><a className="r07-back" href="/studio">{w("‹ 回到我的工作坊","‹ Back to my workshop")}</a></>}
+          onClick={event=>{if(event.detail===0)hang();}}><Ornament gift={pending}/></button><button className="r07-back" type="button" onClick={onBack}>{w("‹ 返回","‹ Back")}</button></>
+          : <><StitchedButton onClick={()=>void share()} disabled={shareLoading||shareBlocked}>{w("分享我的聖誕樹","Share my tree")}</StitchedButton><button className="r07-back" type="button" onClick={onBack}>{w("‹ 返回","‹ Back")}</button></>}
       </div>
     </div>
-    {activeGift&&<GiftReveal gift={activeGift} art={giftArt} onClose={()=>setActive(null)} onHang={()=>{}} onShare={()=>{}} onArtworkChange={()=>{}} shareBusy={false} notice="" treeGift />}
+    {active !== null && activeGift && <GiftReveal angle={ornamentRotation(active)} gift={activeGift} art={giftArt} onClose={()=>setActive(null)} onHang={()=>{}} onShare={()=>{}} onArtworkChange={()=>{}} shareBusy={false} notice="" treeGift />}
     {sharing&&<GiftDialog title={w("分享我的聖誕樹","Share my tree")} variant="r07-share" onClose={()=>setSharing(false)} dismissOutside>
       <div className="r07-tree r07-share-tree"><TreeArt gifts={gifts}/></div>
       <div className="r07-actions">

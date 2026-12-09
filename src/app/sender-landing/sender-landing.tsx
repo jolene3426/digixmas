@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { Language, LanguageToggle, useLanguagePreference } from "../studio/controls";
+import { connectBackgroundMusic } from "../studio/editor-audio";
 import SenderLogin from "./sender-login";
 import { copy } from "./copy";
 import styles from "./sender-landing.module.css";
@@ -21,7 +22,7 @@ export default function SenderLanding() {
   const [showMarks, setShowMarks] = useState(false);
   const [muted, setMuted] = useState(false);
   const mutedNow = useRef(false);
-  const gestureSeen = useRef(false);
+  const musicConnection = useRef<ReturnType<typeof connectBackgroundMusic> | null>(null);
   const knocking = useRef(false);
   const timers = useRef(new Set<number>());
   const stage = useRef<HTMLDivElement>(null);
@@ -37,15 +38,16 @@ export default function SenderLanding() {
     const sound = knock.current;
     let savedMute = false;
     try { savedMute = localStorage.getItem(muteKey) === "true"; } catch {}
-    if (!gestureSeen.current) {
-      mutedNow.current = savedMute;
-      const syncMute = window.setTimeout(() => setMuted(mutedNow.current), 0);
-      pending.add(syncMute);
-    }
+    mutedNow.current = savedMute;
+    const syncMute = window.setTimeout(() => setMuted(mutedNow.current), 0);
+    pending.add(syncMute);
+    const connection = music ? connectBackgroundMusic(music, () => mutedNow.current) : null;
+    musicConnection.current = connection;
     return () => {
       pending.forEach(timer => window.clearTimeout(timer));
       pending.clear();
-      music?.pause();
+      connection?.disconnect();
+      musicConnection.current = null;
       sound?.pause();
       if (sound) sound.onended = null;
     };
@@ -99,26 +101,13 @@ export default function SenderLanding() {
     return timer;
   }
 
-  function startMusic() {
-    if (!bgm.current || mutedNow.current) return;
-    bgm.current.volume = 0.15;
-    void bgm.current.play().catch(() => {});
-  }
-
-  function unlockAudio() {
-    if (gestureSeen.current) return;
-    gestureSeen.current = true;
-    startMusic();
-  }
-
   function toggleMute() {
     const next = !mutedNow.current;
     mutedNow.current = next;
     setMuted(next);
     try { localStorage.setItem(muteKey, String(next)); } catch {}
     if (knock.current) knock.current.muted = next;
-    if (next) bgm.current?.pause();
-    else startMusic();
+    musicConnection.current?.sync();
   }
 
   function knockOnDoor() {
@@ -169,8 +158,7 @@ export default function SenderLanding() {
 
   return (
     <Language.Provider value={lang}>
-      <main className={styles.shell} lang={lang === "zh" ? "zh-Hant" : "en"}
-        onClickCapture={unlockAudio} onKeyDownCapture={unlockAudio}>
+      <main className={styles.shell} lang={lang === "zh" ? "zh-Hant" : "en"}>
         <div className={styles.stage} ref={stage}>
           <div className={styles.frame} aria-hidden="true">
             <i /><i /><i /><i />

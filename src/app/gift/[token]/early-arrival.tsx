@@ -54,9 +54,9 @@ export default function EarlyArrival({ days, emailConsent, onEmail, notice, gift
             const confirmationEmail = await onEmail(!emailConsent);
             if (confirmationEmail === "sent" || confirmationEmail === "unknown") setConfirmationOpen(true);
           } finally { setSaving(false); }
-        }}><span aria-hidden="true">{emailConsent && "✓"}</span>{w("發郵件提醒我", "Email reminder")}</button>
+        }}><span aria-hidden="true">{emailConsent && <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3 8 3.2 3.2L13 4.8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</span>{w("發郵件提醒我", "Email reminder")}</button>
         <button type="button" aria-pressed={exported} onClick={exportCalendar}>
-          <span aria-hidden="true">{exported && "✓"}</span>{w("在行事曆上提醒我", "Add to calendar")}
+          <span aria-hidden="true">{exported && <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3 8 3.2 3.2L13 4.8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</span>{w("在行事曆上提醒我", "Add to calendar")}
         </button>
       </div>
       {(notice || exportError) && <p role="alert">{notice || w("無法建立行事曆檔案。", "Could not create the calendar file.")}</p>}

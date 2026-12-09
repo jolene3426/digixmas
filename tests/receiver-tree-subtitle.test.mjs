@@ -1,32 +1,37 @@
-// 收禮人頁面副標題規則。測的是真的函式，不是掃檔案字串。
-// 12/19–12/24 掛完樹要提醒「明天記得也要回來哦」；12/25 當天不能再說明天。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { receiverSubtitle } from "../src/app/gift/[token]/tree-state.ts";
+import { receiverTreeCopy, treeState } from "../src/app/gift/[token]/tree-state.ts";
 
-// 假的 i18n 取詞器：直接回傳中文，方便斷言。
-const zh = (cn, _en) => cn;
-const en = (_cn, english) => english;
+const zh = (chinese, _english) => chinese;
+const en = (_chinese, english) => english;
+const slots = hung => Array.from({length: 7}, (_, index) => ({
+  date: `2026-12-${19 + index}`, progress: { openedAt: null, hangingAt: index < hung ? "hung" : null }
+}));
 
-test("12/25 當天顯示聖誕快樂，不是『明天記得也要回來哦』", () => {
-  assert.equal(receiverSubtitle("2026-12-25", false, zh), "聖誕快樂！");
-  assert.equal(receiverSubtitle("2026-12-25", false, en), "Merry Christmas!");
+test("future gifts use the approved copy once every available gift is hung", () => {
+  const date = "2026-12-20", state = treeState(date, slots(2));
+  assert.deepEqual(receiverTreeCopy(date, false, state, en), {title: "Sweeet!", subtitle: "5 more gifts until Christmas Day"});
+  assert.deepEqual(receiverTreeCopy(date, false, state, zh), {title: "太棒啦！", subtitle: "記得明天也要回來"});
 });
 
-test("12/19–12/24 掛完樹後維持『明天記得也要回來哦』", () => {
-  for (const date of ["2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"]) {
-    assert.equal(receiverSubtitle(date, false, zh), "明天記得也要回來哦", `${date} 應顯示明天提醒`);
-    assert.equal(receiverSubtitle(date, false, en), "Remember to come back tomorrow!", `${date} 英文應顯示明天提醒`);
+test("pending placement takes priority, then the completed tree", () => {
+  for (const date of ["2026-12-25", "2026-12-26"]) {
+    const state = treeState(date, slots(7));
+    assert.deepEqual(receiverTreeCopy(date, true, state, en), {title: "Hang your gift!", subtitle: "Drag your gift onto the tree"});
+    assert.deepEqual(receiverTreeCopy(date, true, state, zh), {title: "掛上你的禮物！", subtitle: "把禮物拖到聖誕樹上"});
+    assert.deepEqual(receiverTreeCopy(date, false, state, en), {title: "Merry Christmas!", subtitle: "Cheers to making\nmore memories together"});
+    assert.deepEqual(receiverTreeCopy(date, false, state, zh), {title: "聖誕快樂！", subtitle: "一起創造更多美好的回憶吧"});
+    assert.equal(state.snow, true);
+    const partial = treeState(date, slots(6));
+    assert.equal(partial.snow, false);
+    assert.deepEqual(receiverTreeCopy(date, false, partial, en), {title: "Sweet!", subtitle: "Looks like there's more to unwrap"});
+    assert.deepEqual(receiverTreeCopy(date, false, partial, zh), {title: "太棒了！", subtitle: "還有其他禮物等著你拆開呢"});
   }
 });
 
-test("拖曳禮物中顯示拖曳提示，優先於日期規則（含 12/25）", () => {
-  assert.equal(receiverSubtitle("2026-12-24", true, zh), "把禮物拖到聖誕樹上就會自動掛好囉！");
-  assert.equal(receiverSubtitle("2026-12-25", true, zh), "把禮物拖到聖誕樹上就會自動掛好囉！");
-  assert.equal(receiverSubtitle("2026-12-25", true, en), "Drag your gift onto the tree");
-});
 
-test("12/25 之前（12/18）與之後（12/26）不會誤觸聖誕快樂分支", () => {
-  assert.equal(receiverSubtitle("2026-12-18", false, zh), "明天記得也要回來哦");
-  assert.equal(receiverSubtitle("2026-12-26", false, zh), "明天記得也要回來哦");
+test("an eligible gift takes precedence over future gifts", () => {
+  const date = "2026-12-20";
+  const state = treeState(date, slots(1));
+  assert.equal(receiverTreeCopy(date, false, state, en).subtitle, "Looks like there's more to unwrap");
 });

@@ -15,13 +15,29 @@ export function treeState(date: string, slots: readonly {date: string; progress:
     remaining: slots.length - count,
     more: slots.some(slot => slot.date <= date && !slot.progress.hangingAt),
     complete: slots.length === 7 && count === 7,
-    snow: date === "2026-12-25" && slots.length === 7 && count === 7,
+    snow: date >= "2026-12-25" && slots.length === 7 && count === 7,
   };
 }
 
-// 收禮人頁面副標題：拖曳中顯示拖曳提示；12/25 顯示聖誕快樂；其他日子提醒明天再回來。
-export function receiverSubtitle(date: string, pending: boolean, w: (zh: string, en: string) => string) {
-  if (pending) return w("把禮物拖到聖誕樹上就會自動掛好囉！", "Drag your gift onto the tree");
-  if (date === "2026-12-25") return w("聖誕快樂！", "Merry Christmas!");
-  return w("明天記得也要回來哦", "Remember to come back tomorrow!");
+export function receiverTreeCopy(date: string, pending: boolean, status: ReturnType<typeof treeState>, w: (zh: string, en: string) => string) {
+  if (pending) return {
+    title: w("掛上你的禮物！", "Hang your gift!"),
+    subtitle: w("把禮物拖到聖誕樹上", "Drag your gift onto the tree"),
+  };
+  if (!status.complete && !status.more && status.remaining > 0 && date < "2026-12-25") return {
+    title: w("太棒啦！", "Sweeet!"),
+    subtitle: w("記得明天也要回來", `${status.remaining} more gifts until Christmas Day`),
+  };
+  if (status.complete) return {
+    title: w("聖誕快樂！", "Merry Christmas!"),
+    subtitle: w("一起創造更多美好的回憶吧", "Cheers to making\nmore memories together"),
+  };
+  return {
+    title: w("太棒了！", "Sweet!"),
+    subtitle: w("還有其他禮物等著你拆開呢", "Looks like there's more to unwrap"),
+  };
+}
+
+export function ornamentRotation(position: number) {
+  return position % 2 ? 9 : -9;
 }

@@ -21,13 +21,13 @@
     clamp(20px, 6.87vw, 27px) max(20px, calc(var(--v15-edge) + 4px), env(safe-area-inset-bottom, 0px));
   text-align: center;
 }
-.r01-content header { flex: 0 0 auto; width: 100%; }
+.r01-content header { flex: 0 0 121.6px; width: 100%; display: flex; flex-direction: column; justify-content: center; }
 .r01-title {
   min-width: 0;
-  height: 64.4px;
+  height: 96.6px;
   overflow: hidden;
   display: grid;
-  align-items: center;
+  align-items: end;
 }
 .studio .r01-title h1 {
   margin: 0;
@@ -36,7 +36,6 @@
   overflow-wrap: anywhere;
 }
 .r01-title h1 span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.r01-claim:lang(zh) .r01-title { height: 96.6px; }
 .r01-claim:lang(zh) .r01-title h1 { font-family: Receiver Marker, sans-serif; }
 .studio.r01-content header p {
   min-height: 21px;

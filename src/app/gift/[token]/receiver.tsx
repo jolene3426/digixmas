@@ -1,7 +1,7 @@
 "use client";
 
 import BackAction from "../../studio/back-action";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { signIn, signOut } from "next-auth/react";
 import { toCanvas } from "html-to-image";
 import type { ReceiverView } from "@/storage/types";
@@ -15,6 +15,8 @@ import ClaimLanding from "./claim-landing";
 import ReceiverCalendar from "./receiver-calendar";
 import { receiverDate } from "./calendar-state";
 import ReceiverTree from "./receiver-tree";
+import { createKeepsakeBackground, drawKeepsakeUrl } from "./tree-keepsake";
+import { ornamentRotation } from "./tree-state";
 import GiftReveal from "./gift-reveal";
 import "./interactive-gift.css";
 import { recipientCalendar, type UnifiedRecipient } from "./unified-recipient";
@@ -35,6 +37,19 @@ const messages: Record<string, string> = {
   "無法領取這份禮物。": "Could not claim this gift.", "無法儲存進度，請再試一次。": "Could not save your progress. Please try again.", "無法讀取最新進度，請再試一次。": "Could not load the latest progress. Please try again.",
   "無法儲存進度。": "Could not save your progress.", "無法產生分享圖片，請稍後再試。": "Could not create the share image. Please try again later.", "圖片已準備好，請再按一次分享。": "Your image is ready. Tap Share again.", "無法開啟分享選單，請再試一次。": "Could not open the share menu. Please try again.", "媒體暫時無法讀取，請稍後再試。": "Media is temporarily unavailable. Please try again later.", "還沒到開禮物的日期。": "It is not time to open this gift yet."
 };
+async function readRecipientProgress(id: string, timezone: string): Promise<UnifiedRecipient> {
+  const response = await fetch("/api/gift/recipient", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ giftCode: id, timezone }) });
+  if (!response.ok) throw new Error("無法讀取最新進度，請再試一次。");
+  return response.json();
+}
+
+async function requestHanging(id: string, day: number, timezone: string) {
+  const response = await fetch("/api/gift/open", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ giftCode: id, day, action: "hang", timezone }) });
+  if (!response.ok) throw new Error("無法儲存進度，請再試一次。");
+}
+
 type Props = { sender?: string | null; token?: string; calendarId?: string; environment: DisplayEnvironment };
 export default function GiftReceiver(props: Props) {
   return <Controls workshopIcons><GiftReceiverContent {...props}/></Controls>;
@@ -49,10 +64,12 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   const [senderPreview, setSenderPreview] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
   const [tree, setTree] = useState(false);
+  const revealDrawer = useRef<HTMLButtonElement>(null);
   const giftRef = useRef<HTMLDivElement>(null);
   const pendingShare = useRef<File | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
   const [busy, setBusy] = useState(false);
+  const progressInFlight = useRef(false);
   const [opening, setOpening] = useState<number | null>(null);
   const [needsName, setNeedsName] = useState(false);
   const [nameInput, setNameInput] = useState("");
@@ -66,6 +83,14 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   const claimInFlight = useRef(false);
   const [mediaUrl, setMediaUrl] = useState("");
   const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setProfileAttempt(attempt => attempt + 1);
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -108,10 +133,24 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
         if (response.status === 401) { if (active) { setLogin(true); setMessage("請使用原本的 Google 帳號登入。"); } return; }
         if (response.status === 403) { if (active) setSwitchAccount(true); throw new Error("Oh no！這份禮物已經綁定其他帳號，請使用原本的 Google 帳號登入。"); }
         if (!response.ok) throw new Error("無法開啟這份禮物。");
-        const result: UnifiedRecipient = await response.json();
+        let result: UnifiedRecipient = await response.json();
+        let recoveryError = "";
+        if (active && result.action !== "preview") {
+          const pending = result.days.filter(day => day.openedAt && !day.hangingAt);
+          if (pending.length) {
+            // Only an authenticated page entry or history restoration resumes hanging.
+            await Promise.allSettled(pending.map(day => requestHanging(id, day.day, zone())));
+            try {
+              result = await readRecipientProgress(id, zone());
+              if (pending.some(day => !result.days.find(item => item.day === day.day)?.hangingAt)) {
+                recoveryError = "無法儲存進度，請再試一次。";
+              }
+            } catch { recoveryError = "無法讀取最新進度，請再試一次。"; }
+          }
+        }
         if (active) {
           if (result.action === "preview") { setSenderPreview(true); setMessage("寄件者開啟連結不會佔用收件者名額，請返回工作坊查看日曆。"); }
-          else { setCalendar(recipientCalendar(id, result, zone())); setSenderName(result.senderName ?? ""); setCalendarUrl(result.calendarUrl ?? null); setPreviewTestDate(result.previewTestDate ?? null); setEmailConsent(result.settings?.email_consent ?? false); setMessage(""); }
+          else { setCalendar(recipientCalendar(id, result, zone())); setSenderName(result.senderName ?? ""); setCalendarUrl(result.calendarUrl ?? null); setPreviewTestDate(result.previewTestDate ?? null); setEmailConsent(result.settings?.email_consent ?? false); setMessage(recoveryError); }
         }
       } catch (error) { if (active) setMessage(error instanceof Error && messages[error.message] ? error.message : "無法開啟這份禮物。"); }
     }
@@ -169,7 +208,8 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   }
 
   async function progress(id: number, action: "opened" | "hanging", animateDrawer = false) {
-    if (!calendar || busy) return;
+    if (!calendar || busy || progressInFlight.current) return;
+    progressInFlight.current = true;
     if (action === "opened") setMediaUrl("");
     if (animateDrawer) setOpening(id);
     const reveal = animateDrawer ? new Promise<void>(resolve => window.setTimeout(resolve, 800)) : null;
@@ -177,29 +217,22 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
     try {
       const response = await fetch("/api/gift/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: calendar.id, day: id, action: action === "hanging" ? "hang" : "open", timezone: zone(), ...(action === "opened" && token && new URLSearchParams(window.location.search).get("from") === "email" ? { fromEmail: true } : {}) }) });
       const result = await response.json();
-      if (!response.ok || !result.ok) throw new Error("無法儲存進度，請再試一次。");
+      if (!response.ok || (action === "opened" && !result.ok)) throw new Error("無法儲存進度，請再試一次。");
       const refreshed = await fetch("/api/gift/recipient", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: calendar.id, timezone: zone() }) });
       if (!refreshed.ok) throw new Error("無法讀取最新進度，請再試一次。");
       const updated = recipientCalendar(calendar.id, await refreshed.json(), zone());
+      if (action === "hanging" && !updated.slots.some(slot => slot.id === id && slot.progress.hangingAt)) {
+        throw new Error("無法儲存進度，請再試一次。");
+      }
       await reveal;
       setCalendar(updated);
       if (action === "opened") setSelected(id);
       setMessage("");
     } catch (error) { setMessage(error instanceof Error && messages[error.message] ? error.message : "無法儲存進度。"); }
-    finally { setOpening(null); setBusy(false); }
+    finally { progressInFlight.current = false; setOpening(null); setBusy(false); }
   }
 
-  function goToTree() {
-    const source = giftRef.current;
-    if (!source || window.matchMedia("(prefers-reduced-motion: reduce)").matches || !source.animate) { setTree(true); return; }
-    const rect = source.getBoundingClientRect();
-    const clone = source.cloneNode(true) as HTMLElement;
-    Object.assign(clone.style, { position: "fixed", left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`, zIndex: "1000", pointerEvents: "none", margin: "0" });
-    (source.closest("dialog") ?? document.body).append(clone); source.style.visibility = "hidden";
-    const animation = clone.animate([{ transform: "translate(0,0) scale(1)" }, { transform: `translate(${window.innerWidth / 2 - (rect.left + rect.width / 2)}px,${window.innerHeight * 5 / 6 - (rect.top + rect.height / 2)}px) scale(.22)` }], { duration: 450, easing: "ease-in-out" });
-    animation.onfinish = () => { clone.remove(); source.style.visibility = ""; setTree(true); };
-    animation.oncancel = () => { clone.remove(); source.style.visibility = ""; };
-  }
+  function goToTree() { setTree(true); }
 
   async function prepareShareImage() {
     const source = giftRef.current;
@@ -219,21 +252,24 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
         }
       }
       await document.fonts.ready;
-      const artwork = await toCanvas(source, { pixelRatio: 2, cacheBust: false, style: { margin: "0" }, filter: node => !(node instanceof HTMLAudioElement) });
-      const canvas = document.createElement("canvas");
-      canvas.width = 1080; canvas.height = 1920;
-      const context = canvas.getContext("2d");
-      if (!context || !artwork.width || !artwork.height) throw new Error("canvas unavailable");
-      context.fillStyle = "#f8f6ef"; context.fillRect(0, 0, canvas.width, canvas.height);
-        const scale = Math.min(900 / artwork.width, 1450 / artwork.height);
-        const width = artwork.width * scale, height = artwork.height * scale;
-        context.drawImage(artwork, (canvas.width - width) / 2, 110 + (1450 - height) / 2, width, height);
-        context.fillStyle = "#63391f"; context.textAlign = "center";
-        context.font = "bold 40px sans-serif";
-        context.fillText("https://digi-xmas.com", canvas.width / 2, 1810);
-        const data = canvas.toDataURL("image/jpeg", 0.92);
-        const bytes = Uint8Array.from(atob(data.split(",")[1]), character => character.charCodeAt(0));
-        await shareGiftFile(new File([bytes], "digixmas-gift.jpg", { type: "image/jpeg" }));
+      const artwork = await toCanvas(source, { pixelRatio: 2, cacheBust: false, style: { margin: "0", rotate: "none" }, filter: node => !(node instanceof HTMLAudioElement) });
+      const { canvas, ctx } = await createKeepsakeBackground();
+      const unit = canvas.width / 1080;
+      const artHeight = canvas.height - 220 * unit;
+      const angle = revealAngle * Math.PI / 180;
+      const cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle));
+      const scale = Math.min(900 * unit / (artwork.width * cos + artwork.height * sin),
+        artHeight / (artwork.width * sin + artwork.height * cos));
+      ctx.save();
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate(angle);
+      ctx.scale(scale, scale);
+      ctx.drawImage(artwork, -artwork.width / 2, -artwork.height / 2);
+      ctx.restore();
+      drawKeepsakeUrl(ctx);
+      const data = canvas.toDataURL("image/jpeg", 0.94);
+      const bytes = Uint8Array.from(atob(data.split(",")[1]), character => character.charCodeAt(0));
+      await shareGiftFile(new File([bytes], "digixmas-gift.jpg", { type: "image/jpeg" }));
     } catch {
       setMessage("無法產生分享圖片，請稍後再試。");
     } finally { setShareBusy(false); }
@@ -265,15 +301,25 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
     }
   }
 
+  useLayoutEffect(() => {
+    if (selected !== null || tree) return;
+    const drawer = revealDrawer.current;
+    revealDrawer.current = null;
+    if (drawer?.isConnected) drawer.focus({ preventScroll: true });
+  }, [selected, tree]);
+
   // Every day switch starts from a clean notice; only a locked day sets a new one.
-  function selectDay(item: ReceiverView["slots"][number], animateDrawer = false) {
+  function selectDay(item: ReceiverView["slots"][number], drawer: HTMLButtonElement) {
     setMessage("");
     if (!item.content) { setMessage("還沒到開禮物的日期。"); return; }
+    revealDrawer.current = drawer;
     if (item.progress.openedAt) { setMediaUrl(""); setSelected(item.id); return; }
-    void progress(item.id, "opened", animateDrawer);
+    void progress(item.id, "opened", true);
   }
 
   const slot = calendar?.slots.find(item => item.id === selected);
+  const position = calendar?.slots.slice().sort((a, b) => a.date.localeCompare(b.date)).findIndex(item => item.id === selected);
+  const revealAngle = ornamentRotation(position ?? 0);
   const content = slot?.content;
   const needsMedia = !!(content?.image || content?.audio);
   useEffect(() => {
@@ -319,11 +365,11 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   const today = calendar ? receiverDate(calendar.timezone, previewTestDate ? new Date(previewTestDate) : new Date()) : "";
   if (calendar && !tree && today >= "2026-12-19") {
     return <><ReceiverCalendar slots={calendar.slots} date={today} busy={busy} opening={opening}
-      notice={message ? text(message) : ""} onOpen={item => selectDay(item, true)} onTree={goToTree} />
-      {slot && gift && <GiftReveal key={slot.id} gift={gift} art={giftRef}
-        onClose={() => { pendingShare.current = null; setSelected(null); }}
+      notice={message ? text(message) : ""} onOpen={selectDay} onTree={goToTree} />
+      {slot && gift && <GiftReveal angle={revealAngle} key={slot.id} gift={gift} art={giftRef}
+        onClose={slot.progress.hangingAt ? () => { pendingShare.current = null; setSelected(null); } : undefined}
         onHang={() => { if (slot.progress.hangingAt) setTree(true); else goToTree(); }}
-        onShare={() => void prepareShareImage()} onArtworkChange={() => { pendingShare.current = null; }} shareBusy={shareBusy} notice={message ? text(message) : ""} />}
+        onShare={() => void prepareShareImage()} onArtworkChange={() => { pendingShare.current = null; }} shareBusy={shareBusy || !slot.progress.hangingAt} notice={message ? text(message) : ""} />}
     </>;
   }
 

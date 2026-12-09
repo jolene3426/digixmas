@@ -10,6 +10,7 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
   const [requesting, setRequesting] = useState(false);
   const [preparation, setPreparation] = useState(0);
   const [error, setError] = useState("");
+  const [playbackError, setPlaybackError] = useState(false);
   const [mutedHint, setMutedHint] = useState(false);
   const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [seconds, setSeconds] = useState(5);
@@ -62,8 +63,16 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
       if (!audioPlayer.paused && !audioPlayer.ended) playbackFrame.current = requestAnimationFrame(update);
     };
     audioPlayer.onended = () => { if (mounted.current && player.current === audioPlayer) setPlaybackProgress(0); };
-    audioPlayer.play().then(() => { playbackFrame.current = requestAnimationFrame(update); }).catch(() => {
-      if (mounted.current) setError(w("無法播放錄音，請再試一次。", "Could not play the recording. Try again."));
+    const isCurrent = () => mounted.current && player.current === audioPlayer;
+    audioPlayer.onerror = () => { if (isCurrent()) setPlaybackError(true); };
+    void audioPlayer.play().then(() => {
+      if (!isCurrent()) return;
+      setPlaybackError(false);
+      playbackFrame.current = requestAnimationFrame(update);
+    }, (cause: unknown) => {
+      if (!isCurrent()) return;
+      if (!explicit && cause instanceof DOMException && cause.name === "NotAllowedError") return;
+      setPlaybackError(true);
     });
   };
   const stop = () => {
@@ -73,9 +82,12 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
   async function start() {
     if (hintTimer.current) clearTimeout(hintTimer.current);
     setMutedHint(false);
-    player.current?.pause();
+    const previousPlayer = player.current;
+    player.current = null;
+    previousPlayer?.pause();
     if (playbackFrame.current !== null) cancelAnimationFrame(playbackFrame.current);
     setPlaybackProgress(0);
+    setPlaybackError(false);
     setError("");
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       setError(w("這個瀏覽器不支援錄音，請改用 Safari 或 Chrome。", "Recording is unavailable. Try Safari or Chrome."));
@@ -142,6 +154,7 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
       if (mounted.current) setError(cause instanceof DOMException && cause.name === "NotAllowedError" ? w("麥克風權限遭拒絕，請在瀏覽器設定開啟後重試。", "Microphone access was denied. Enable it in browser settings and try again.") : w("無法啟動麥克風，請檢查裝置或改用其他瀏覽器。", "Could not start the microphone. Check your device or try another browser."));
     }
   }
+  const notice = error || (playbackError ? w("無法播放錄音，請再試一次。", "Could not play the recording. Try again.") : "");
   return <div className="v15-recorder">
     <p className="v15-editor-line" aria-live="polite">{mutedHint
       ? w("記得打開右上角的聲音喔", "Turn on sound in the top right")
@@ -165,6 +178,6 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
           </svg></button>}
       </div>}
     </div>
-    {error && !mutedHint && <p role="alert">{error}</p>}
+    {notice && !mutedHint && <p role="alert">{notice}</p>}
   </div>;
 }

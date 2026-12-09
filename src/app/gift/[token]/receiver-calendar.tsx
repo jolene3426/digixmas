@@ -12,7 +12,7 @@ type Slot = ReceiverView["slots"][number];
 
 export default function ReceiverCalendar({ slots, date, busy, opening, notice, onOpen, onTree }: {
   slots: Slot[]; date: string; busy: boolean; opening: number | null; notice: string;
-  onOpen: (slot: Slot) => void; onTree: () => void;
+  onOpen: (slot: Slot, drawer: HTMLButtonElement) => void; onTree: () => void;
 }) {
   const { lang, w } = useWords();
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -77,7 +77,7 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
     return () => window.cancelAnimationFrame(frame);
   }, [loaded, locked, opening, slots]);
 
-  function choose(slot: Slot) {
+  function choose(slot: Slot, drawer: HTMLButtonElement) {
     if (busy) return;
     window.clearTimeout(timer.current);
     if (!slot.content && !slot.progress.openedAt) {
@@ -85,7 +85,7 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
       timer.current = window.setTimeout(() => setLocked(null), 2500);
     } else {
       setLocked(null);
-      onOpen(slot);
+      onOpen(slot, drawer);
     }
   }
 
@@ -119,7 +119,7 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
             if (!slot) return null;
             const opened = !!slot.progress.openedAt || opening === slot.id;
             const label = opened ? w("已開啟", "opened") : slot.content ? w("可開啟", "available") : w("未解鎖", "locked");
-            return <button key={day} type="button" disabled={busy} onClick={() => choose(slot)}
+            return <button key={day} type="button" disabled={busy} onClick={event => choose(slot, event.currentTarget)}
               aria-label={w(`12月${day}日 ${label}`, `December ${day}, ${label}`)}
               style={{left: `${(x + width / 2 + (opened ? dx : 0) - 133) / 834 * 100}%`, top: `${(y + height / 2 + (opened ? dy : 0) - 89) / 1189 * 100}%`,
                 width: `${width / 834 * 100}%`, height: `${height / 1189 * 100}%`}}>
