@@ -5,14 +5,13 @@ on:
     branches:
       - main
       - handoff/engineer-20261201
-      - v14/pr-promo-claim-ui
 
 permissions:
   contents: read
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       NEXT_TELEMETRY_DISABLED: '1'
