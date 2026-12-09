@@ -73,6 +73,8 @@ export function connectBackgroundMusic(track: HTMLAudioElement, isMuted = sender
   function disconnect() {
     connected = false;
     pause();
+    window.removeEventListener("pointerdown", retry);
+    window.removeEventListener("touchstart", retry);
     window.removeEventListener("click", retry);
     window.removeEventListener("keydown", retry);
     window.removeEventListener("digixmas-recording", sync);
@@ -82,6 +84,8 @@ export function connectBackgroundMusic(track: HTMLAudioElement, isMuted = sender
   }
 
   disconnectBackgroundMusic = disconnect;
+  window.addEventListener("pointerdown", retry);
+  window.addEventListener("touchstart", retry);
   window.addEventListener("click", retry);
   window.addEventListener("keydown", retry);
   window.addEventListener("digixmas-recording", sync);
