@@ -46,7 +46,7 @@ export function Controls({ children, workshopIcons = false }: { children: ReactN
   const music = useRef<ReturnType<typeof connectBackgroundMusic> | null>(null);
   useEffect(() => {
     if (!workshopIcons) return;
-    const track = new Audio("/audio/bgm-main.mp3");
+    const track = new Audio("/audio/bgm-main.m4a");
     track.loop = true;
     const connection = connectBackgroundMusic(track);
     music.current = connection;

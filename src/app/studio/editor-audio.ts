@@ -27,7 +27,7 @@ export function recordingActive() { return recording; }
 
 export function playEditorEffect(file: string) {
   if (senderMuted() || recording) return;
-  const audio = new Audio(`/audio/${file}.mp3`);
+  const audio = new Audio(`/audio/${file}.m4a`);
   active.add(audio);
   const release = () => active.delete(audio);
   audio.addEventListener("ended", release, { once: true });

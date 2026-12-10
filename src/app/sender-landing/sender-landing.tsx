@@ -206,7 +206,7 @@ export default function SenderLanding() {
             </div>
           </div>
           {/* The tracks convey atmosphere and interaction feedback. The artwork conveys the same state. */}
-          <audio ref={bgm} src="/audio/bgm-main.mp3" loop preload="none" />
+          <audio ref={bgm} src="/audio/bgm-main.m4a" loop preload="none" />
           <audio ref={knock} src="/audio/sfx-door-knock-boost.flac" preload="auto" />
           <SenderLogin dialog={login} open={phase === "login"} onClose={closeLogin} />
         </div>
