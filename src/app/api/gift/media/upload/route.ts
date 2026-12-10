@@ -3,7 +3,7 @@ import { del, head } from '@vercel/blob';
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
 import { isDbConfigured, sql } from '@/lib/db';
 import { MAX_AUDIO_BYTES, MAX_MEDIA_BYTES, markMediaReady, mediaPath, registerMedia } from '@/lib/submission-media';
-import { normalizePrivateStoreId, privateBlobToken, verifyPrivateStore } from '@/lib/private-media-store';
+import { normalizePrivateStoreId, privateBlobToken, verifyPrivateStoreCached } from '@/lib/private-media-store';
 import { inspectPrivateMedia } from '@/lib/verify-private-media';
 import { mediaTokenExpiry, retireLateUpload } from '@/lib/media-retention';
 import type { SubmissionDatabase } from '@/lib/submission-store';
@@ -23,7 +23,7 @@ export async function POST(request: Request) {
       onBeforeGenerateToken: async (pathname, clientPayload) => {
         const email = (await auth())?.user?.email;
         if (!email) throw new Error('unauthenticated');
-        if (!await verifyPrivateStore(storeId, path => head(path, { token }))) throw new Error('private-store-unavailable');
+        if (!await verifyPrivateStoreCached(storeId, token, path => head(path, { token }))) throw new Error('private-store-unavailable');
         const data = JSON.parse(clientPayload ?? 'null');
         if (!data || typeof data.code !== 'string' || typeof data.id !== 'string' || typeof data.kind !== 'string' || typeof data.contentType !== 'string' || typeof data.sha256 !== 'string' || pathname !== mediaPath(data.code, data.id)) throw new Error('invalid-body');
         const entry = await registerMedia(db, email, data.code, data.id, data.kind, data.contentType, data.sha256);

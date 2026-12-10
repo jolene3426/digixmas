@@ -20,6 +20,21 @@ test('only recording-too-long is mapped to the re-record message', () => {
   assert.doesNotMatch(body, /upload-rejected[\s\S]{0,40}record/);
 });
 
+test('media uploads run in parallel and keep gift order and first-error choice', () => {
+  const body = source.slice(source.indexOf('if (!attempt.payload)'));
+  assert.match(body, /Promise\.allSettled\(attempt\.gifts\.map\(async \(gift, index\)/);
+  // Results are reassembled in gift order, and the first rejection in that
+  // order is the one thrown, matching the old serial behaviour.
+  assert.match(body, /for \(const result of settled\) \{\s+if \(result\.status === "rejected"\) throw result\.reason;\s+gifts\.push\(result\.value\);/);
+  assert.doesNotMatch(body, /for \(const \[index, gift\] of attempt\.gifts\.entries\(\)\)/);
+});
+
+test('upload token route reuses the cached private-store verification', () => {
+  const route = readFileSync(new URL('../src/app/api/gift/media/upload/route.ts', import.meta.url), 'utf8');
+  assert.match(route, /verifyPrivateStoreCached\(storeId, token, path => head\(path, \{ token \}\)\)/);
+  assert.doesNotMatch(route, /verifyPrivateStore\(storeId/);
+});
+
 test('a 422 probe reports the rejection instead of uploading again', () => {
   const body = source.slice(source.indexOf('if (!entry.uploaded)'));
   // The probe response must be inspected for 422 before the upload branch.

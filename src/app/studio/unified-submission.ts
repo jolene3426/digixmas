@@ -124,14 +124,24 @@ export async function submitAttempt(attempt: Attempt, uploadFile: typeof upload 
     throw error;
   }
   if (!attempt.payload) {
-    const gifts: Submission["gifts"] = [];
-    for (const [index, gift] of attempt.gifts.entries()) {
+    // Upload photos/recordings in parallel: each media item is independent
+    // (its own id, blob path and ready check), and serial uploads made the
+    // wrap wait the sum of every file. allSettled + rethrowing the first
+    // rejection in gift order keeps the previous deterministic error choice;
+    // successful entries stay marked uploaded, so a retry resumes instead of
+    // re-uploading, exactly as before.
+    const settled = await Promise.allSettled(attempt.gifts.map(async (gift, index): Promise<Submission["gifts"][number]> => {
       let content: Record<string, unknown> = { kind: gift.type };
       if (gift.type === "letter") content = { kind: "letter", note: gift.text, signature: gift.signature, paper: gift.paper ?? 0 };
       if (gift.type === "photo") content = { kind: "photo", image: await mediaFor(attempt, index, gift.photo, "photo", uploadFile), caption: gift.caption ?? "", frame: gift.frame ?? 0 };
       if (gift.type === "bear") content = { kind: "bear", audio: await mediaFor(attempt, index, gift.audio, "audio", uploadFile) };
       if (gift.type === "ginger") content = { kind: "ginger", dough: gift.dough === "巧克力豆" ? "巧克力豆" : "原味" };
-      gifts.push({ id: index + 1, date: `2026-12-${19 + index}`, content });
+      return { id: index + 1, date: `2026-12-${19 + index}`, content };
+    }));
+    const gifts: Submission["gifts"] = [];
+    for (const result of settled) {
+      if (result.status === "rejected") throw result.reason;
+      gifts.push(result.value);
     }
     attempt.payload = { idempotencyKey: attempt.code, timezone: attempt.timezone, recipientName: attempt.recipient, language: attempt.language, gifts };
   }
