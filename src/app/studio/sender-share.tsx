@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import { withPreviewLanguage } from "@/lib/preview-language";
 import { useWords } from "./controls";
 import GiftDialog from "./gift-dialog";
 import StitchedButton from "./stitched-button";
@@ -59,7 +60,8 @@ export function WrapConfirmation({ onCancel, onConfirm, onBack, sending, wrapped
 }
 
 export function ShareCalendar({ url, onBack }: { url: string; onBack: () => void }) {
-  const { w } = useWords();
+  const { lang, w } = useWords();
+  const shareUrl = withPreviewLanguage(url, lang);
   const link = useRef<HTMLInputElement>(null);
   const copying = useRef(false);
   const [copied, setCopied] = useState(false);
@@ -98,7 +100,7 @@ export function ShareCalendar({ url, onBack }: { url: string; onBack: () => void
     if (copying.current) return;
     copying.current = true;
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
       setHasCopied(true);
       setCopyError(false);
@@ -121,7 +123,7 @@ export function ShareCalendar({ url, onBack }: { url: string; onBack: () => void
       </header>
       <div className="share-link-group">
         <label htmlFor="share-url">{w("收件人連結", "Recipient link")}</label>
-        <input ref={link} id="share-url" readOnly value={url} onFocus={event => event.target.select()} />
+        <input ref={link} id="share-url" readOnly value={shareUrl} onFocus={event => event.target.select()} />
         <StitchedButton standalone onClick={() => void copy()}>
           <span className="share-copy-label">
             <span aria-hidden="true">{copyLabel}</span><span aria-hidden="true">{copiedLabel}</span>

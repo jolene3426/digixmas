@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useWords } from "../../studio/controls";
 import { playEditorEffect, senderMuted } from "../../studio/editor-audio";
 import GiftDialog from "../../studio/gift-dialog";
 import { GiftArt, type Gift } from "../../studio/gifts";
 import StitchedButton from "../../studio/stitched-button";
+import { usePreparedEditorEffects } from "../../studio/prepared-editor-effects";
 import artworkBounds from "./reopened-artwork-bounds.json";
 import "./gift-reveal.css";
 
@@ -43,11 +44,28 @@ const copy = {
   ginger: ["是薑餅人！", "Yum, gingerbread!", "戳戳麵糰吧", "Give the dough a poke"],
 } as const;
 
+const giftMotion = {
+  snow: { duration: 650, easing: "ease-in-out", first: .25, second: .75, a: "rotate(-5deg)", b: "rotate(5deg)" },
+  ginger: { duration: 460, easing: "ease-out", first: .35, second: .65, a: "scale(1.15, .76)", b: "scale(.94, 1.08)" },
+} as const;
+
+function animateGift(button: HTMLElement, kind: keyof typeof giftMotion) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const { duration, easing, first, second, a, b } = giftMotion[kind];
+  return button.animate?.([
+    { transform: "none", easing },
+    { transform: a, offset: first, easing },
+    { transform: b, offset: second, easing },
+    { transform: "none" },
+  ], { duration });
+}
+
 export default function GiftReveal({ gift, angle, art, onClose, onHang, onShare, onArtworkChange, shareBusy, notice, treeGift }: {
   gift: Gift; angle: number; art: RefObject<HTMLDivElement | null>; onClose?: () => void; onHang: () => void;
   onShare: () => void; onArtworkChange: () => void; shareBusy: boolean; notice: string; treeGift?: boolean;
 }) {
   const { lang, w } = useWords();
+  const effects = usePreparedEditorEffects(gift.type, treeGift);
   const [step, setStep] = useState(1);
   const [snow, setSnow] = useState(0);
   const [linkNotice, setLinkNotice] = useState("");
@@ -56,13 +74,9 @@ export default function GiftReveal({ gift, angle, art, onClose, onHang, onShare,
   const audio = useRef<HTMLAudioElement>(null);
   const playing = useRef<number>(0);
   const globe = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => {
-    const button = globe.current;
-    if (!snow || !button) return;
-    button.classList.remove("r07-shake");
-    void button.offsetWidth;
-    button.classList.add("r07-shake");
-  }, [snow]);
+  const motion = useRef<Animation | undefined>(undefined);
+  useEffect(() => () => motion.current?.cancel(), []);
+
   useEffect(() => {
     const track = audio.current;
     const timer = window.setInterval(() => { if (senderMuted()) track?.pause(); }, 100);
@@ -77,12 +91,14 @@ export default function GiftReveal({ gift, angle, art, onClose, onHang, onShare,
       if (!x && !y && !z || Math.hypot(x ?? 0, y ?? 0, z ?? 0) < 12 || event.timeStamp - lastShake < 650) return;
       lastShake = event.timeStamp;
       onArtworkChange();
+      motion.current?.cancel();
+      if (globe.current) motion.current = animateGift(globe.current, "snow");
       setSnow(value => value + 1);
-      playEditorEffect("sfx-snowglobe-shake");
+      playEditorEffect("sfx-snowglobe-shake", effects.current);
     };
     window.addEventListener("devicemotion", shake);
     return () => window.removeEventListener("devicemotion", shake);
-  }, [gift.type, onArtworkChange]);
+  }, [effects, gift.type, onArtworkChange]);
   const [zh, en, zhSub, enSub] = copy[gift.type];
   function interact(event: React.MouseEvent<HTMLButtonElement>) {
     onArtworkChange();
@@ -100,19 +116,22 @@ export default function GiftReveal({ gift, angle, art, onClose, onHang, onShare,
       void audio.current.play().catch(() => setLinkNotice(w("無法播放錄音。", "Could not play the recording.")));
     }
     if (gift.type === "snow") {
-      const motion = window.DeviceMotionEvent as typeof DeviceMotionEvent & { requestPermission?: () => Promise<string> };
-      if (motion?.requestPermission) void motion.requestPermission().catch(() => {});
-      setSnow(value => value + 1); playEditorEffect("sfx-snowglobe-shake");
+      const motionPermission = window.DeviceMotionEvent as typeof DeviceMotionEvent & { requestPermission?: () => Promise<string> };
+      if (motionPermission?.requestPermission) void motionPermission.requestPermission().catch(() => {});
+      motion.current?.cancel();
+      motion.current = animateGift(event.currentTarget, "snow");
+      setSnow(value => value + 1);
+      playEditorEffect("sfx-snowglobe-shake", effects.current);
     }
     if (gift.type === "ginger" && treeGift) {
-      const button=event.currentTarget;
-      button.classList.remove("r07-poke");void button.offsetWidth;button.classList.add("r07-poke");
-      playEditorEffect("sfx-clay-1");
+      motion.current?.cancel();
+      motion.current = animateGift(event.currentTarget, "ginger");
+      playEditorEffect("sfx-clay-1", effects.current);
     }
     if (gift.type === "ginger" && !treeGift && step < 4) {
       if (playing.current === step) return;
       playing.current = step;
-      playEditorEffect(step === 3 ? "sfx-oven-ding" : `sfx-clay-${step}`);
+      playEditorEffect(step === 3 ? "sfx-oven-ding" : `sfx-clay-${step}`, effects.current);
       setStep(step + 1);
     }
   }
