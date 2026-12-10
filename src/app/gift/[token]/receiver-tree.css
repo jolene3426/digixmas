@@ -33,6 +33,14 @@
 .r07-stage > .r07-tree { translate: 0 -9px; }
 .r07-tree-crop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .r07-tree-crop img { position: absolute; max-width: none; width: 120.967742%; height: 141.657922%; left: -10.483871%; top: -13.168940%; }
+.r07-tree::before {
+  content: ""; position: absolute; inset: 3% 1%; z-index: 3; pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(221,180,91,.2), rgba(221,180,91,0) 68%);
+  opacity: 0; transition: opacity .16s ease;
+}
+.r07-tree.drop-active::before { opacity: 1; }
+.r07-tree.drop-active .r07-tree-crop { filter: brightness(1.045) drop-shadow(0 0 14px rgba(221,180,91,.45)); }
 .r07-room .r07-ornament, .r07-room button.r07-ornament {
   position: absolute; transform: translate(-50%,-50%); padding: 0; min-height: 0; margin: 0;
   border: 0; border-radius: 0; background: transparent; pointer-events: auto;
@@ -56,6 +64,8 @@
 .r07-top { position: absolute; top: max(12px,env(safe-area-inset-top,0px)); left: 25px; z-index: 5; }
 .studio.r07-room button.r07-pending { position: relative; z-index: 6; width: 61px; min-height: 44px; padding: 0; margin: 0; border: 0; background: transparent; touch-action: none; }
 .r07-pending:not([data-grabbed]) .r07-visible { animation: r07-invite 1.8s ease-in-out infinite; }
+.r07-pending .r07-visible { transition: transform .16s ease; }
+.r07-pending[data-returning] { transition: transform .3s cubic-bezier(.2,.8,.25,1.15); }
 @keyframes r07-invite { 0%,100% { transform:rotate(-9deg) } 50% { transform:rotate(9deg) } }
 .studio.r07-room :is(a,button) { -webkit-tap-highlight-color: transparent; }
 .studio.r07-room :is(a,button):focus:not(:focus-visible) { outline: none; }
@@ -167,7 +177,7 @@
 .r07-poke { animation: r07-poke .46s ease-out; }
 @keyframes r07-poke { 35%{transform:scale(1.15,.76)} 65%{transform:scale(.94,1.08)} }
 @media(max-height:560px){.r07-content{grid-template-rows:82px minmax(0,1fr) 88px}.studio .r07-content h1{font-size:22px}}
-@media(prefers-reduced-motion:reduce){.r07-snow{display:none}.r07-room::after,.r07-room .v15-frame{transition:none}.r07-room.night .r07-light{animation:none;opacity:.55}.r07-pending:not([data-grabbed]) .r07-visible,.r07-poke{animation:none}}
+@media(prefers-reduced-motion:reduce){.r07-snow{display:none}.r07-room::after,.r07-room .v15-frame,.r07-tree::before,.r07-pending .r07-visible,.r07-pending[data-returning]{transition:none}.r07-room.night .r07-light{animation:none;opacity:.55}.r07-pending:not([data-grabbed]) .r07-visible,.r07-poke{animation:none}}
 .r07-ornament.fresh .r07-visible { animation: r07-settle 620ms ease-out both; }
 @keyframes r07-settle {
   0% { transform: translateY(12px) rotate(calc(var(--tilt) - 12deg)); opacity: .6; }
