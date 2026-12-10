@@ -85,6 +85,7 @@ async function waitForLanguage(page, lang) {
 
 async function verifyPromo(page, base, input) {
   const url = base + "/promo/ui-verification-placeholder";
+  await page.route("**/api/locale", route => route.fulfill({ json: { language: "zh" } }));
   await page.route("**/api/promo/status", route => route.fulfill({ json: { state: "valid", bonusCalendars: 2 } }));
   await page.goto(url);
   await waitForLanguage(page, "zh");
