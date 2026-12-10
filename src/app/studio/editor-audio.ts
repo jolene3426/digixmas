@@ -4,7 +4,7 @@ let recording = false;
 let previewing = false;
 let sharedTrack: HTMLAudioElement | undefined;
 let stopTimer: ReturnType<typeof setTimeout> | undefined;
-export const backgroundMusicUrl = "/audio/bgm-main-128-v1.mp3";
+export const backgroundMusicUrl = "/audio/bgm-main.m4a";
 
 export function backgroundMusicTrack() {
   if (!sharedTrack) {
@@ -45,13 +45,37 @@ export function pauseForRecording(busy: boolean) {
 
 export function recordingActive() { return recording; }
 
-export function playEditorEffect(file: string) {
+const effectStarts = new WeakMap<HTMLAudioElement, () => void>();
+const effectStartBudgetMs = 80;
+
+export function stopEditorEffect(audio: HTMLAudioElement) {
+  effectStarts.get(audio)?.();
+  audio.pause();
+}
+
+export function playEditorEffect(file: string, prepared: ReadonlyMap<string, HTMLAudioElement>) {
   if (senderMuted() || recording) return;
-  const audio = new Audio(`/audio/${file}.mp3`);
+  const audio = prepared.get(file);
+  if (!audio) return;
+  stopEditorEffect(audio);
+  for (const previous of active) stopEditorEffect(previous);
+  audio.currentTime = 0;
   active.add(audio);
-  const release = () => active.delete(audio);
-  audio.addEventListener("ended", release, { once: true });
-  audio.play().catch(release);
+
+  const deadline = window.setTimeout(() => stopEditorEffect(audio), effectStartBudgetMs);
+  const release = () => {
+    window.clearTimeout(deadline);
+    audio.removeEventListener("ended", release);
+    effectStarts.delete(audio);
+    active.delete(audio);
+  };
+
+  effectStarts.set(audio, release);
+  audio.addEventListener("ended", release);
+  void audio.play().then(
+    () => window.clearTimeout(deadline),
+    () => { if (effectStarts.get(audio) === release) release(); },
+  );
 }
 
 let disconnectBackgroundMusic: (() => void) | undefined;

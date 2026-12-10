@@ -18,21 +18,32 @@ export async function POST(request: Request) {
   const code = body?.code, days = body?.days;
   if (typeof code !== 'string' || !isGiftCode(code) || !Array.isArray(days) || days.length < 1 || days.length > 7 || days.some(day => !Number.isInteger(day) || day < 1 || day > 7) || new Set(days).size !== days.length) return reply({ error: 'invalid-body' }, 400);
   const paths = await authorizedMediaPaths(sql() as unknown as SubmissionDatabase, code, days, email, giftNow(code));
-  if (paths.size !== days.length) return reply({ error: 'not-found' }, 404);
+  // One unavailable day must not hide every other authorized photo. Keep the
+  // same per-day authorization checks, but report each day independently.
+  const failures = days.filter((day: number) => !paths.has(day)).map((day: number) => ({ day, error: 'not-found' }));
+  if (!paths.size) return reply({ error: 'not-found', items: [], failures }, 404);
   const token = privateBlobToken();
   const storeId = normalizePrivateStoreId(process.env.DIGIXMAS_PRIVATE_BLOB_STORE_ID);
-  if (!token || !storeId || !await verifyPrivateStoreCached(storeId, token, marker => head(marker, { token }))) return reply({ error: 'media-unavailable' }, 503);
-  try {
-    const validUntil = mediaTokenExpiry(Date.now(), 60_000);
-    if (validUntil === null || validUntil <= Date.now()) return reply({ error: 'not-found' }, 404);
-    const items = await Promise.all(days.map(async (day: number) => {
-      const pathname = paths.get(day)!;
-      const signed = await issueSignedToken({ pathname, operations: ['get'], validUntil, token });
-      const { presignedUrl } = await presignUrl(signed, { operation: 'get', pathname, validUntil, access: 'private' });
-      const url = new URL(presignedUrl);
-      if (url.protocol !== 'https:' || url.hostname !== `${storeId}.private.blob.vercel-storage.com`) throw new Error('invalid store');
-      return { day, url: presignedUrl, expiresAt: new Date(validUntil).toISOString() };
-    }));
-    return reply({ items });
-  } catch { return reply({ error: 'media-unavailable' }, 503); }
+  if (!token || !storeId || !await verifyPrivateStoreCached(storeId, token, marker => head(marker, { token }))) {
+    return reply({ error: 'media-unavailable', items: [], failures: [...failures, ...[...paths.keys()].map(day => ({ day, error: 'media-unavailable' }))] }, 503);
+  }
+  const validUntil = mediaTokenExpiry(Date.now(), 60_000);
+  if (validUntil === null || validUntil <= Date.now()) {
+    return reply({ error: 'not-found', items: [], failures: days.map((day: number) => ({ day, error: 'not-found' })) }, 404);
+  }
+  const settled = await Promise.allSettled([...paths].map(async ([day, pathname]) => {
+    const signed = await issueSignedToken({ pathname, operations: ['get'], validUntil, token });
+    const { presignedUrl } = await presignUrl(signed, { operation: 'get', pathname, validUntil, access: 'private' });
+    const url = new URL(presignedUrl);
+    if (url.protocol !== 'https:' || url.hostname !== `${storeId}.private.blob.vercel-storage.com`) throw new Error('invalid store');
+    return { day, url: presignedUrl, expiresAt: new Date(validUntil).toISOString() };
+  }));
+  const items = [];
+  for (const [index, result] of settled.entries()) {
+    if (result.status === 'fulfilled') items.push(result.value);
+    else failures.push({ day: [...paths.keys()][index], error: 'media-unavailable' });
+  }
+  items.sort((a, b) => days.indexOf(a.day) - days.indexOf(b.day));
+  failures.sort((a, b) => days.indexOf(a.day) - days.indexOf(b.day));
+  return reply({ items, failures }, items.length ? 200 : 503);
 }

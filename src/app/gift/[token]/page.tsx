@@ -3,8 +3,14 @@ import { isDbConfigured, sql } from "@/lib/db";
 import { unclaimedInviteSender } from "@/lib/invite-store";
 import type { SubmissionDatabase } from "@/lib/submission-store";
 import { displayEnvironment } from "@/lib/display-environment";
+import { sharingMetadata } from "@/lib/sharing-metadata";
 import GiftReceiver from "./receiver";
 import "../../studio/studio.css";
+
+export async function generateMetadata({ params, searchParams }: PageProps<"/gift/[token]">) {
+  const [{ token }, query] = await Promise.all([params, searchParams]);
+  return sharingMetadata(`/gift/${encodeURIComponent(token)}`, query.previewLang);
+}
 
 async function Content({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;

@@ -11,11 +11,13 @@ const privateLinkHeaders = [
 
 const nextConfig: NextConfig = {
   /* config options here */
+  // Messaging clients can use browser-like user agents and only read the head.
+  htmlLimitedBots: /.*/,
   cacheComponents: true,
   partialPrefetching: true,
   async headers() {
     return [
-      { source: "/audio/bgm-main-128-v1.mp3", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      { source: "/audio/bgm-main.m4a", headers: [{ key: "Cache-Control", value: "public, max-age=86400" }] },
       { source: "/fonts/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400" }] },
       { source: "/promo/:path*", headers: privateLinkHeaders },
       { source: "/api/promo/:path*", headers: privateLinkHeaders },

@@ -8,6 +8,7 @@ import GiftDialog from "./gift-dialog";
 import StitchedButton from "./stitched-button";
 import { photoApertures } from "./photo-apertures";
 import { pauseForRecording, playEditorEffect } from "./editor-audio";
+import { usePreparedEditorEffects } from "./prepared-editor-effects";
 import { useCappedText } from "./use-capped-text";
 
 export type Kind = "letter" | "photo" | "bear" | "snow" | "ginger";
@@ -100,6 +101,7 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
 }) {
   const { w } = useWords();
   const [draft, setDraft] = useState(initial);
+  const effects = usePreparedEditorEffects(draft.type);
   const [stage, setStage] = useState<"edit" | "letter-preview">("edit");
   const [error, setError] = useState("");
   const [voiceBusy, setVoiceBusy] = useState(false);
@@ -161,7 +163,7 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
   function poke() {
     const next = Math.min(4, doughStep + 1);
     setDoughStep(next);
-    playEditorEffect(next === 4 ? "sfx-oven-ding" : `sfx-clay-${Math.max(1, next - 1)}`);
+    playEditorEffect(next === 4 ? "sfx-oven-ding" : `sfx-clay-${Math.max(1, next - 1)}`, effects.current);
   }
 
   function makeSnow() {
@@ -169,7 +171,7 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
       x:100+Math.random()*325, y:85+Math.random()*295, r:2+Math.random()*3, drift:(Math.random()-.5)*55, duration:1600+Math.random()*1600,
     })));
     setSnowfall(n => n+1);
-    playEditorEffect("sfx-snowglobe-shake");
+    playEditorEffect("sfx-snowglobe-shake", effects.current);
   }
 
   const titles = {
@@ -224,7 +226,7 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
               ], {duration:500});
             }
           }} aria-label={w("點一下看下雪", "Tap to make it snow")}>
-          <img src={trinketPath("snow")} alt="" /><Snow show={snowfall} flakes={flakes} />
+          <img src="/v14/workshop/snow-globe-editor.webp" alt="" /><Snow show={snowfall} flakes={flakes} />
         </button>
         <p className="v15-editor-line">{w("按一下會下雪哦～", "Tap to make it snow!")}</p>
       </> : <>

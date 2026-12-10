@@ -40,6 +40,15 @@ html:has(.gift-workshop), body:has(.gift-workshop) { overflow: hidden; backgroun
 }
 .v15-frame i:nth-child(3) { top: 0; }
 .v15-frame i:nth-child(4) { bottom: 0; transform: scaleY(-1); }
+@media (max-width: 480px) {
+  .gift-workshop::before { background-image: url("/v14/sender-landing/wallpaper-mobile.webp"); }
+  .gift-workshop .v15-frame i:nth-child(-n+2) {
+    background-image: url("/v14/sender-landing/frame-edge-mobile.webp");
+  }
+  .gift-workshop .v15-frame i:nth-child(n+3) {
+    background-image: url("/v14/sender-landing/frame-cross-mobile.webp");
+  }
+}
 .v15-decor { --v15-unit: min(1px, calc(100cqw / 393), calc(100cqh / 852)); z-index: 2; overflow: hidden; }
 .v15-decor img { position: absolute; height: auto; }
 .v15-scroll {

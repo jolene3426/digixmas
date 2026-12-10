@@ -24,6 +24,7 @@
   gap: 5px; text-align: center; pointer-events: none;
 }
 .r07-content header { display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.r07-media-notice button { min-height: 44px; padding: 0 8px; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; pointer-events: auto; }
 .studio .r07-content h1 { margin: 0; font: 400 28px/1.15 var(--font-english-title), sans-serif; }
 .r07-room:lang(zh) .r07-content h1 { font-family: "Receiver Marker", sans-serif; }
 .studio .r07-content header p { margin: 0; white-space: pre-line; }
@@ -171,11 +172,6 @@
 }
 .studio .v15-tree-gift .r07-gift-prompt { font-family: "Calendar Manrope", sans-serif; margin: 12px 0 0; height: 1.4em; color: #63391f; font-size: 13px; font-weight: 400; line-height: 1.4; }
 .r06-shell:lang(zh) .v15-tree-gift .r07-gift-prompt { font-family: "Calendar Huninn", sans-serif; }
-.r07-shake { animation: r07-shake .65s ease-in-out; }
-@keyframes r07-shake { 25% { transform: rotate(-5deg) } 75% { transform: rotate(5deg) } }
-@media (prefers-reduced-motion: reduce) { .r07-shake { animation: none; } }
-.r07-poke { animation: r07-poke .46s ease-out; }
-@keyframes r07-poke { 35%{transform:scale(1.15,.76)} 65%{transform:scale(.94,1.08)} }
 @media(max-height:560px){.r07-content{grid-template-rows:82px minmax(0,1fr) 88px}.studio .r07-content h1{font-size:22px}}
 @media(prefers-reduced-motion:reduce){.r07-snow{display:none}.r07-room::after,.r07-room .v15-frame,.r07-tree::before,.r07-pending .r07-visible,.r07-pending[data-returning]{transition:none}.r07-room.night .r07-light{animation:none;opacity:.55}.r07-pending:not([data-grabbed]) .r07-visible,.r07-poke{animation:none}}
 .r07-ornament.fresh .r07-visible { animation: r07-settle 620ms ease-out both; }

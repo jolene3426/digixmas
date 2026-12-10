@@ -364,7 +364,11 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
     if (!calendar?.id || selected === null || !needsMedia) return;
     let active = true;
     mediaCache.getMany(calendar.id, [selected])
-      .then(result => { if (active) setMediaUrl(result[selected]); })
+      .then(result => {
+        if (!active) return;
+        if (result.media[selected]) setMediaUrl(result.media[selected]);
+        else setMessage("媒體暫時無法讀取，請稍後再試。");
+      })
       .catch(error => { if (active) setMessage(error instanceof Error && messages[error.message] ? error.message : "媒體暫時無法讀取，請稍後再試。"); });
     return () => { active = false; };
   }, [calendar?.id, selected, needsMedia, mediaCache]);

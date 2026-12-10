@@ -26,7 +26,8 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
 
   useEffect(() => {
     let active = true;
-    const sources = ["/v14/final-art/house-closed.webp", "/v14/final-art/house-drawers-open.webp"];
+    // The canvas draws both layers into the 1100 × 1375 artwork coordinate space.
+    const sources = ["/v14/receiver-calendar/house-closed.webp", "/v14/receiver-calendar/house-drawers-open.webp"];
     void Promise.all(sources.map(async src => {
       const image = new Image();
       image.src = src;

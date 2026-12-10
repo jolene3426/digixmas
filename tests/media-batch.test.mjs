@@ -34,8 +34,14 @@ test('batch signs only the bound recipient’s unlocked, retained private media'
   assert.equal(response.headers.get('cache-control'),'no-store');
   assert.equal((await route.POST(post({code,days:[1,1]}))).status,400);
   stubServer(t,{email:'sender@example.test',client});
-  assert.equal((await route.POST(post({code,days:[1]}))).status,404);
+  const unauthorized=await route.POST(post({code,days:[1]}));
+  assert.equal(unauthorized.status,404);
+  assert.deepEqual((await unauthorized.json()).failures,[{day:1,error:'not-found'}]);
   stubServer(t,{email:'recipient@example.test',client});
-  assert.equal((await route.POST(post({code,days:[1,3]}))).status,404);
-  assert.equal(signed,2);
+  const partial=await route.POST(post({code,days:[1,3]}));
+  assert.equal(partial.status,200, 'one missing photo must not fail the whole batch');
+  const partialResult=await partial.json();
+  assert.deepEqual(partialResult.items.map(item=>item.day),[1]);
+  assert.deepEqual(partialResult.failures,[{day:3,error:'not-found'}]);
+  assert.equal(signed,3, 'only the authorized photo is signed again');
 });

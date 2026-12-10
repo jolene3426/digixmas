@@ -15,6 +15,7 @@ test('one preloaded track survives route owner changes and pauses for voice prev
   globalThis.sessionStorage = { getItem: () => null, setItem() {} };
   try {
     const track = backgroundMusicTrack();
+    assert.equal(track.src, '/audio/bgm-main.m4a');
     assert.equal(track.preload, 'auto');
     const first = connectBackgroundMusic(track);
     assert.equal(track.paused, false);

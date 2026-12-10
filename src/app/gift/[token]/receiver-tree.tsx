@@ -1,5 +1,7 @@
 "use client";
 
+import { withPreviewLanguage } from "@/lib/preview-language";
+
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import type { ReceiverView } from "@/storage/types";
@@ -74,6 +76,8 @@ export default function ReceiverTree({ mediaCache, calendar, date, selected, onH
   const [fresh,setFresh]=useState<number|null>(null);
   const [active, setActive] = useState<number|null>(null);
   const [media,setMedia]=useState<Media>({});
+  const [mediaFailures,setMediaFailures]=useState<Record<number,string>>({});
+  const [mediaRetry,setMediaRetry]=useState(0);
   const [sharing,setSharing]=useState(false);
   const [jpeg,setJpeg]=useState("");
   const [notice,setNotice]=useState("");
@@ -91,17 +95,33 @@ export default function ReceiverTree({ mediaCache, calendar, date, selected, onH
     if(!mediaIds)return;
     let active=true;
     void mediaCache.getMany(calendar.id,mediaIds.split(",").map(Number))
-      .then(result=>{if(active)setMedia(previous=>({...previous,...result}));})
+      .then(result=>{
+        if(!active)return;
+        setMedia(previous=>({...previous,...result.media}));
+        setMediaFailures(previous=>{
+          const next={...previous};
+          for(const day of mediaIds.split(",").map(Number)) delete next[day];
+          return {...next,...result.failures};
+        });
+      })
       .catch(()=>{});
     return ()=>{active=false;};
-  },[calendar.id,mediaIds,mediaCache]);
+  },[calendar.id,mediaIds,mediaCache,mediaRetry]);
   const activeAudio=active === null ? undefined : slots[active];
   useEffect(()=>{
     if (!activeAudio?.content?.audio || !activeAudio.progress.hangingAt) return;
     let current=true;
-    void mediaCache.getMany(calendar.id,[activeAudio.id]).then(result=>{if(current)setMedia(previous=>({...previous,...result}));}).catch(()=>{});
+    void mediaCache.getMany(calendar.id,[activeAudio.id]).then(result=>{
+      if(!current)return;
+      setMedia(previous=>({...previous,...result.media}));
+      setMediaFailures(previous=>{
+        const next={...previous};
+        delete next[activeAudio.id];
+        return {...next,...result.failures};
+      });
+    }).catch(()=>{});
     return ()=>{current=false;};
-  },[activeAudio?.id,activeAudio?.content?.audio,activeAudio?.progress.hangingAt,calendar.id,mediaCache]);
+  },[activeAudio?.id,activeAudio?.content?.audio,activeAudio?.progress.hangingAt,calendar.id,mediaCache,mediaRetry]);
   const gifts=slots.map(slot=>slot.progress.hangingAt?giftFrom(slot,media[slot.id]):null);
   const activeGift=active===null?null:gifts[active];
   function hang() {
@@ -164,7 +184,7 @@ export default function ReceiverTree({ mediaCache, calendar, date, selected, onH
     })}</div>}
     <a className="r07-back r07-top" href="/studio">{w("‹ 回到我的工作坊","‹ Back to my workshop")}</a>
     <div className="r07-content">
-      <header><h1>{title}</h1>{subtitle&&<p>{subtitle}</p>}{error ? <p role="alert">{error}</p> : dropNotice && <p role="status">{dropNotice}</p>}</header>
+      <header><h1>{title}</h1>{error ? <p role="alert">{error}</p> : Object.keys(mediaFailures).length ? <p className="r07-media-notice" role="status">{w("有一份照片或錄音暫時無法讀取，其他禮物不受影響。","One photo or recording could not be loaded. The other gifts are unaffected.")} <button type="button" onClick={()=>setMediaRetry(value=>value+1)}>{w("重試","Retry")}</button></p> : dropNotice ? <p role="status">{dropNotice}</p> : subtitle&&<p>{subtitle}</p>}</header>
       <div className="r07-stage">
         <div className={`r07-tree${dropActive ? " drop-active" : ""}`} ref={target} aria-label={w("聖誕樹","Christmas tree")}>
           <TreeArt gifts={gifts} onOpen={busy ? undefined : setActive} fresh={fresh}/>
@@ -191,7 +211,7 @@ export default function ReceiverTree({ mediaCache, calendar, date, selected, onH
             else {const a=document.createElement("a");a.href=jpeg;a.download=file.name;document.body.append(a);a.click();a.remove();}
           } catch(error) {if(!(error instanceof Error && error.name==="AbortError"))setNotice(w("無法分享圖片，請再試一次。","Could not share the image. Please try again."));}
         }}>{w("分享圖片","Share image")}</StitchedButton>
-        <button className="r07-share-site" type="button" onClick={async()=>{try{await navigator.clipboard.writeText("https://digi-xmas.com");setNotice(w("已複製網址！","Link copied!"));}catch{setNotice(w("無法複製網址，請再試一次。","Could not copy the link. Please try again."));}}}>{notice === w("已複製網址！","Link copied!") ? notice : w("複製 DigiXmas 網址","Copy DigiXmas link")}</button>
+        <button className="r07-share-site" type="button" onClick={async()=>{try{await navigator.clipboard.writeText(withPreviewLanguage("https://digi-xmas.com", lang));setNotice(w("已複製網址！","Link copied!"));}catch{setNotice(w("無法複製網址，請再試一次。","Could not copy the link. Please try again."));}}}>{notice === w("已複製網址！","Link copied!") ? notice : w("複製 DigiXmas 網址","Copy DigiXmas link")}</button>
         {notice && notice !== w("已複製網址！","Link copied!") && <p role="status">{notice}</p>}
       </div>
     </GiftDialog>}

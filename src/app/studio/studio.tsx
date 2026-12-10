@@ -10,7 +10,7 @@ import WorkshopDashboard, { type DashboardData } from "./workshop-dashboard";
 import ArrangeGifts from "./arrange-gifts";
 import SenderPreview from "./sender-preview";
 import { ShareCalendar, WrapConfirmation } from "./sender-share";
-import { attemptMatchesGifts, closeAttempt, newAttempt, prepareAttempt, startPolarCheckout, submitAttempt, SubmissionError, type Attempt, type SubmissionErrorKind } from "./unified-submission";
+import { attemptCanDiscard, attemptMatchesGifts, closeAttempt, newAttempt, prepareAttempt, resolveAttemptForReplacement, startPolarCheckout, submitAttempt, SubmissionError, type Attempt, type SubmissionErrorKind } from "./unified-submission";
 import { GiftEditor, emptyGift, type Gift, type Kind } from "./gifts";
 import { QuotaExceededDialog, useQuota } from "./quota-display";
 import UnlockDialog from "./unlock-dialog";
@@ -57,6 +57,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
   const [sending, setSending] = useState(false);
   const [attemptActive, setAttemptActive] = useState(false);
   const attempt = useRef<Attempt | null>(null);
+  const discardResolution = useRef<Promise<string | null> | null>(null);
   const sendLock = useRef(false);
   const [profileName, setProfileName] = useState<string | null>(null);
   const [profileLoaded, setProfileLoaded] = useState(false);
@@ -83,39 +84,82 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
   function discardAttempt() {
     const discarded = attempt.current;
     if (!discarded) return;
-    attempt.current = null; setAttemptActive(false);
-    // Close in the background: closeAttempt invalidates immediately, waits
-    // for any in-flight register/upload to settle, then closes the row so an
-    // abandoned preview cannot be finalized or block a later attempt. A
-    // preparing row does not consume quota, and expiry remains the backstop
-    // if this best-effort close cannot reach the server.
-    void closeAttempt(discarded).catch(error => console.error("Could not discard gift submission:", error));
+    if (attemptCanDiscard(discarded)) {
+      attempt.current = null; setAttemptActive(false);
+      return;
+    }
+    // A registered/uncertain attempt cannot be forgotten just because the
+    // sender edited or reordered gifts. Resolve the original submission in
+    // the background and retain it if status/close is still uncertain; any
+    // later preview/confirm must resolve it before creating a new code.
+    setAttemptActive(true);
+    if (discardResolution.current) return;
+    const resolution = resolveAttemptForReplacement(discarded);
+    discardResolution.current = resolution;
+    void resolution.then(link => {
+      if (attempt.current !== discarded) return;
+      attempt.current = null; setAttemptActive(false);
+      if (link) { setUrl(link); setWrapOpen(false); setStep("share"); refreshQuota(); }
+    }).catch(error => {
+      console.error("Could not discard gift submission:", error);
+      if (attempt.current === discarded) setError(w("送出狀態尚未確認，請稍後再試。", "The result is not confirmed. Please try again."));
+    }).finally(() => {
+      if (discardResolution.current === resolution) discardResolution.current = null;
+    });
   }
-  function openEditor() {
-    discardAttempt();
+  async function resolveAttemptBeforeReplacement(): Promise<boolean> {
+    const current = attempt.current;
+    if (!current) return true;
+    if (attemptCanDiscard(current)) {
+      attempt.current = null; setAttemptActive(false);
+      return true;
+    }
+    try {
+      const link = await (discardResolution.current ?? resolveAttemptForReplacement(current));
+      if (attempt.current === current) { attempt.current = null; setAttemptActive(false); }
+      if (link) {
+        setUrl(link); setWrapOpen(false); setStep("share"); refreshQuota();
+        return false;
+      }
+      return true;
+    } catch (error) {
+      console.error("Could not resolve gift submission:", error);
+      setAttemptActive(true);
+      setDashboardError(w("送出狀態尚未確認，請稍後再試。", "The result is not confirmed. Please try again."));
+      setError(error instanceof SubmissionError && error.kind === "login"
+        ? w("登入已過期。請使用原帳號重新登入，並到工作坊查看送出狀態。", "Your session has expired. Sign in with the same account and check your workshop.")
+        : w("送出狀態尚未確認，請稍後再試。", "The result is not confirmed. Please try again."));
+      return false;
+    }
+  }
+  async function openEditor() {
+    if (!await resolveAttemptBeforeReplacement()) return;
     setGifts(Array(7).fill(null)); setRecipient(""); setHintIndex(null); setError(""); setStep("edit");
   }
-  function leaveEditor() {
+  async function leaveEditor() {
     if (hasEdits && !window.confirm(w("離開後，未送出的內容不會保存。要離開嗎？", "Your unsent content will not be saved. Leave?"))) return;
-    discardAttempt();
+    if (!await resolveAttemptBeforeReplacement()) return;
     setGifts(Array(7).fill(null)); setRecipient(""); setHintIndex(null); setError(""); setStep("dashboard");
   }
-  function checkSubmissionStatus() {
+  async function checkSubmissionStatus() {
     if (!window.confirm(w("返回工作坊後，未送出的內容不會保存；這次送出可能仍在處理。要離開嗎？", "Unsent content will not be saved, and this attempt may still be processing. Go to your workshop?"))) return;
-    attempt.current = null; setAttemptActive(false);
+    if (!await resolveAttemptBeforeReplacement()) return;
     setGifts(Array(7).fill(null)); setRecipient(""); setHintIndex(null); setError(""); setStep("dashboard");
   }
   function updateGifts(next: (Gift | null)[]) {
     // Any reorder/content change after preview makes the prepared media map
-    // stale. Discard that attempt; re-entering preview creates a fresh one.
+    // stale. Resolve that attempt before a fresh one may replace it.
     // Returning to order and back without changing anything keeps the same
     // gift objects in the same order, so the preparation can be reused.
     if (attempt.current && !attemptMatchesGifts(attempt.current, next)) discardAttempt();
     setGifts(next);
   }
-  function enterPreview() {
+  async function enterPreview() {
     if (!ready) return;
-    if (attempt.current && !attemptMatchesGifts(attempt.current, gifts)) discardAttempt();
+    if (attempt.current && !attemptMatchesGifts(attempt.current, gifts) && !await resolveAttemptBeforeReplacement()) {
+      if (attempt.current) setStep("preview");
+      return;
+    }
     if (!attempt.current) {
       try { attempt.current = newAttempt(gifts, recipient, lang); }
       catch (error) { console.error("Could not start gift preparation:", error); setStep("preview"); return; }
@@ -221,16 +265,20 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
     } catch { /* A failed re-read is a retry, not a verdict. */ }
     if (!canMake) return false;
     setUnlockOpen(false); setPayOpened(false);
-    if (unlockFrom === "dashboard") openEditor();
+    if (unlockFrom === "dashboard") void openEditor();
     return true;
   }
   async function sendGifts() {
     if (sendLock.current) return;
     if (!recipient.trim() || !ready) { setWrapError("incomplete"); return; }
-    if (attempt.current && !attemptMatchesGifts(attempt.current, gifts)) discardAttempt();
+    sendLock.current = true; setSending(true); setWrapError(null);
+    if (attempt.current && !attemptMatchesGifts(attempt.current, gifts) && !await resolveAttemptBeforeReplacement()) {
+      setWrapError("unconfirmed");
+      sendLock.current = false; setSending(false); return;
+    }
     if (!attempt.current) {
       try { attempt.current = newAttempt(gifts, recipient, lang); }
-      catch (error) { console.error("Could not start gift submission:", error); setWrapError("other"); return; }
+      catch (error) { console.error("Could not start gift submission:", error); setWrapError("other"); sendLock.current = false; setSending(false); return; }
     } else if (!attempt.current.payload) {
       // Recipient/language are finalize-time fields, so edits made while
       // media was pre-uploading are picked up here.
@@ -241,7 +289,6 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
     // Keep the confirmation dialog open while the request is in flight so any
     // failure message has somewhere to appear. Closing it up front (the old
     // behaviour) hid the alert and left the user staring at a blank preview.
-    sendLock.current = true; setSending(true); setWrapError(null);
     let link: string;
     try { link = await submitAttempt(attempt.current); }
     catch (error) {
@@ -250,7 +297,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
       // A missing/closed row means the attempt cannot be reused. Quota is
       // the exception: no row/media was created, and keeping the same attempt
       // lets the sender pay, return, and confirm without losing the gifts.
-      if (error instanceof SubmissionError && error.attemptDropped && kind !== "quota") { attempt.current = null; setAttemptActive(false); }
+      if (error instanceof SubmissionError && error.attemptDropped && kind !== "quota" && attempt.current && attemptCanDiscard(attempt.current)) { attempt.current = null; setAttemptActive(false); }
       setWrapError(kind);
       // Only an exhausted allowance swaps to its own dedicated dialog; every
       // other failure keeps this dialog open with the matching retry/back text.
@@ -283,7 +330,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
       else setStep("order");
       attempt.current = null; setAttemptActive(false);
       setQuotaOpen(false); setWrapError(null);
-    } catch (error) { console.error("Could not close gift submission:", error); setError(error instanceof SubmissionError && error.kind === "login" ? w("登入已過期。請使用原帳號重新登入，並到工作坊查看送出狀態。", "Your session has expired. Sign in with the same account and check your workshop.") : w("送出狀態尚未確認，請稍後再試。", "The result is not confirmed. Please try again.")); }
+    } catch (error) { console.error("Could not close gift submission:", error); setAttemptActive(true); setError(error instanceof SubmissionError && error.kind === "login" ? w("登入已過期。請使用原帳號重新登入，並到工作坊查看送出狀態。", "Your session has expired. Sign in with the same account and check your workshop.") : w("送出狀態尚未確認，請稍後再試。", "The result is not confirmed. Please try again.")); }
     finally { sendLock.current = false; setSending(false); }
   }
   function openInvite(event: FormEvent<HTMLFormElement>) {
@@ -318,7 +365,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
           </div>}
           {profileError && <p role="alert">{profileError}</p>}
         </>}
-        notices={null} onCreate={openEditor}
+        notices={null} onCreate={() => void openEditor()}
         onShare={key => {
           setUrl(new URL(`/gift/${encodeURIComponent(key)}`, window.location.origin).toString());
           setStep("share");
@@ -328,13 +375,13 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
       />
     )}
     {step === "edit" && <GiftWorkshop gifts={gifts} selected={hintIndex} error={error}
-      onBack={leaveEditor} onSelect={i => gifts[i] ? startEdit(i) : setHintIndex(i)}
+      onBack={() => void leaveEditor()} onSelect={i => gifts[i] ? startEdit(i) : setHintIndex(i)}
       onDelete={i => updateGifts(gifts.map((gift, index) => i === index ? null : gift))}
       onPhoto={() => addGift("photo")} onLetter={() => addGift("letter")}
       onTrinket={() => setTrinketOpen(true)} onNext={() => { if (ready) { setError(""); setStep("order"); } }}
     />}
     {step === "order" && <ArrangeGifts gifts={gifts} names={names}
-      onBack={() => setStep("edit")} onNext={enterPreview}
+      onBack={() => setStep("edit")} onNext={() => void enterPreview()}
       onSwap={swap} onMove={move} onShuffle={() => updateGifts(shuffle(gifts))}
     />}
     {step === "preview" && <SenderPreview gifts={gifts} names={names} view={view} onView={setView}
@@ -342,7 +389,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
       pending={sending && !wrapOpen} retry={attemptActive && !wrapOpen && !sending}
       onBack={() => setStep("order")}
       onWrap={() => { setError(""); setWrapError(null); setPayError(""); setWrapOpen(true); }}
-      onCloseAttempt={() => void returnToEditing()} onCheckStatus={checkSubmissionStatus}
+      onCloseAttempt={() => void returnToEditing()} onCheckStatus={() => void checkSubmissionStatus()}
     />}
     {step === "share" && <ShareCalendar url={url} onBack={() => setStep("dashboard")} />}
     {step === "preview" && wrapOpen && <WrapConfirmation
