@@ -1,6 +1,7 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element */
+import Image from "next/image";
 import { useState, type CSSProperties } from "react";
 import { useWords } from "./controls";
 import { WorkshopBackdrop, giftArtworkHull, thumbnailTransform } from "./gift-workshop";
@@ -63,8 +64,9 @@ export default function SenderPreview({
           : w("25 號時聖誕樹會掛滿禮物！", "This is the tree on Christmas Day!")}</p>
       </header>
       <div className="s06-stage">
-        {view === "calendar" ? <div className="s06-house" onKeyDown={event => { if (event.key === "Escape") setDay(null); }}>
-          <img src={`/v14/final-art/house-closed.webp`} className="s06-base" alt={w("薑餅屋倒數日曆", "Gingerbread advent calendar")} />
+        <div className="s06-house" hidden={view !== "calendar"} onKeyDown={event => { if (event.key === "Escape") setDay(null); }}>
+          <Image src="/v14/final-art/house-closed.webp" className="s06-base" alt={w("薑餅屋倒數日曆", "Gingerbread advent calendar")}
+            width={1800} height={2250} sizes="88vw" preload />
           {drawers.map(item => {
             const position = { left: `${item.x}%`, top: `${item.y}%`, width: `${item.w}%`, height: `${item.h}%` };
             return <div key={item.day}>
@@ -82,8 +84,10 @@ export default function SenderPreview({
               <span className="s06-gift-box" aria-hidden="true"><span className="v15-thumbnail" style={{ transform: thumbnailTransform(gift, drawer.day - 19, true) }}><GiftArt gift={gift} thumbnail hideAudio /></span></span>
             </div>
           </div>}
-        </div> : <div className="s06-tree">
-          <img src={`${art}/tree.png`} className="s06-base" alt={w("聖誕樹", "Christmas tree")} />
+        </div>
+        <div className="s06-tree" hidden={view !== "tree"}>
+          <Image src={`${art}/tree.png`} className="s06-base" alt={w("聖誕樹", "Christmas tree")}
+            width={850} height={1089} sizes="66vw" loading="eager" fetchPriority={view === "tree" ? "high" : "low"} />
           {ornamentPositions.map(([x, y], index) => {
             const ornament = gifts[index];
             return ornament && <span className="s06-ornament" key={index} role="img" aria-label={names[ornament.type]}
@@ -91,7 +95,7 @@ export default function SenderPreview({
               <span className="v15-thumbnail" aria-hidden="true" style={{ transform: ornamentTransform(ornament, index) }}><GiftArt gift={ornament} thumbnail hideAudio /></span>
             </span>;
           })}
-        </div>}
+        </div>
       </div>
       <div className="s06-tabs" role="group" aria-label={w("預覽模式", "Preview view")}>
         <button type="button" aria-pressed={view === "calendar"} onClick={() => onView("calendar")}>{w("倒數日曆", "Calendar")}</button>

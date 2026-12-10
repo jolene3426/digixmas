@@ -58,7 +58,7 @@ function TreeArt({ gifts, onOpen, fresh }: {gifts:(Gift|null)[];onOpen?:(index:n
   const {w}=useWords();
   const names={letter:w("打開信件","Open letter"),photo:w("打開照片","Open photo"),bear:w("打開泰迪熊","Open teddy bear"),snow:w("打開雪景球","Open snow globe"),ginger:w("打開薑餅人","Open gingerbread")};
   return <>
-    <div className="r07-tree-crop"><img src={treeAsset} alt="" /></div>
+    <div className="r07-tree-crop"><img src={treeAsset} alt="" fetchPriority="high" decoding="async" /></div>
     {treeLights.map(([x,y],i)=><i aria-hidden="true" key={i} className={i===0?"r07-light r07-star":"r07-light"} style={{left:`${x}%`,top:`${y}%`,"--delay":`${-i*.47}s`} as CSSProperties}/>)}
     {ornaments(gifts,onOpen,names,fresh)}
   </>;

@@ -17,7 +17,7 @@ import { receiverDate } from "./calendar-state";
 import ReceiverTree from "./receiver-tree";
 import { createMediaCache } from "@/lib/client-media-cache";
 import { createKeepsakeBackground, drawKeepsakeUrl } from "./tree-keepsake";
-import { ornamentRotation, restoreGiftHanging, saveOptimisticHang } from "./tree-state";
+import { ornamentRotation, restoreGiftHanging, saveOptimisticHang, treeAsset } from "./tree-state";
 import GiftReveal from "./gift-reveal";
 import "./interactive-gift.css";
 import { recipientCalendar, type UnifiedRecipient } from "./unified-recipient";
@@ -88,6 +88,13 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   const claimInFlight = useRef(false);
   const [mediaUrl, setMediaUrl] = useState("");
   const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+  useEffect(() => {
+    // Warm the tree artwork while the calendar is showing so switching to
+    // the tree does not sit on the house shape waiting for the image.
+    const treeImage = new Image();
+    treeImage.src = treeAsset;
+  }, []);
 
   useEffect(() => {
     const onPageShow = (event: PageTransitionEvent) => {

@@ -136,6 +136,11 @@ html[data-input-modality="keyboard"] .studio :is(.sender-share, .v15-wrap) butto
 }
 .studio .share-coffee p { margin: 0; }
 .studio .share-coffee .share-coffee-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.2;
   width: fit-content;
   min-height: 44px;
   margin: 0;
@@ -144,8 +149,8 @@ html[data-input-modality="keyboard"] .studio :is(.sender-share, .v15-wrap) butto
   padding: 6px 18px;
   border: 1px solid #a12f2b;
   border-radius: 999px;
-  background: transparent;
-  color: #a12f2b;
+  background: #a12f2b;
+  color: #fff;
   box-shadow: none;
   font-size: 13px;
   text-decoration: none;
