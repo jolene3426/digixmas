@@ -63,6 +63,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
   const [nameInput, setNameInput] = useState("");
   const [profileError, setProfileError] = useState("");
   const [quota, refreshQuota] = useQuota(signedIn ? accountEmail ?? null : null);
+  const visitedDashboard = useRef(false);
 
   const hasEdits = gifts.some(Boolean) || editing !== null || recipient.trim().length > 0;
   const editingFlow = step === "edit" || step === "order" || step === "preview";
@@ -126,7 +127,8 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
     if (step !== "dashboard") return;
     // Returning to the workshop re-reads the counter, so a promo claimed on the
     // landing page (or a calendar just sent) is reflected without a reload.
-    refreshQuota();
+    if (visitedDashboard.current) refreshQuota();
+    visitedDashboard.current = true;
     let active = true;
     fetch(`/api/dashboard?timezone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`)
       .then(async response => { if (!response.ok) throw new Error(response.status === 401 ? "請先返回首頁登入。" : "無法讀取工作坊。"); return response.json(); })

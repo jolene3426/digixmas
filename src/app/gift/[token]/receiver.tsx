@@ -1,7 +1,7 @@
 "use client";
 
 import BackAction from "../../studio/back-action";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { signIn, signOut } from "next-auth/react";
 import { toCanvas } from "html-to-image";
 import type { ReceiverView } from "@/storage/types";
@@ -15,6 +15,7 @@ import ClaimLanding from "./claim-landing";
 import ReceiverCalendar from "./receiver-calendar";
 import { receiverDate } from "./calendar-state";
 import ReceiverTree from "./receiver-tree";
+import { createMediaCache } from "@/lib/client-media-cache";
 import { createKeepsakeBackground, drawKeepsakeUrl } from "./tree-keepsake";
 import { ornamentRotation } from "./tree-state";
 import GiftReveal from "./gift-reveal";
@@ -76,6 +77,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   const [profileAttempt, setProfileAttempt] = useState(0);
   const [claimCalendarId, setClaimCalendarId] = useState<string | null>(null);
   const [accountEmail, setAccountEmail] = useState("");
+  const mediaCache = useMemo(() => createMediaCache(accountEmail), [accountEmail]);
   const [senderName, setSenderName] = useState("");
   const [calendarUrl, setCalendarUrl] = useState<string | null>(null);
   const [previewTestDate, setPreviewTestDate] = useState<string | null>(null);
@@ -325,12 +327,11 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   useEffect(() => {
     if (!calendar?.id || selected === null || !needsMedia) return;
     let active = true;
-    fetch(`/api/gift/media/access?code=${encodeURIComponent(calendar.id)}&day=${selected}`)
-      .then(async response => { if (!response.ok) throw new Error("媒體暫時無法讀取，請稍後再試。"); return response.json(); })
-      .then(result => { if (active) setMediaUrl(result.url); })
+    mediaCache.getMany(calendar.id, [selected])
+      .then(result => { if (active) setMediaUrl(result[selected]); })
       .catch(error => { if (active) setMessage(error instanceof Error && messages[error.message] ? error.message : "媒體暫時無法讀取，請稍後再試。"); });
     return () => { active = false; };
-  }, [calendar?.id, selected, needsMedia]);
+  }, [calendar?.id, selected, needsMedia, mediaCache]);
   const gift: Gift | null = content?.kind ? { type: content.kind, text: content.note, signature: content.signature, caption: content.caption, frame: content.frame, paper: content.paper, dough: content.dough, photo: content.image ? mediaUrl : undefined, audio: content.audio ? mediaUrl : undefined } : null;
 
   if ((token || calendarId) && !calendar && !needsName && !switchAccount && !senderPreview && (login || claimCalendarId)) {
@@ -374,7 +375,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   }
 
   if (calendar && tree) {
-    return <ReceiverTree calendar={calendar} date={today} selected={slot?.id ?? null} busy={busy} error={message ? text(message) : ""}
+    return <ReceiverTree mediaCache={mediaCache} calendar={calendar} date={today} selected={slot?.id ?? null} busy={busy} error={message ? text(message) : ""}
       onHang={() => { if (slot) void progress(slot.id, "hanging"); }}
       onBack={() => { setTree(false); setSelected(null); }} />;
   }

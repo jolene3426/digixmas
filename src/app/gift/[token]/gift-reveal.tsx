@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useWords } from "../../studio/controls";
-import { playEditorEffect, senderMuted } from "../../studio/editor-audio";
+import { pauseForPreview, playEditorEffect, senderMuted } from "../../studio/editor-audio";
 import GiftDialog from "../../studio/gift-dialog";
 import { GiftArt, type Gift } from "../../studio/gifts";
 import StitchedButton from "../../studio/stitched-button";
@@ -66,7 +66,7 @@ export default function GiftReveal({ gift, angle, art, onClose, onHang, onShare,
   useEffect(() => {
     const track = audio.current;
     const timer = window.setInterval(() => { if (senderMuted()) track?.pause(); }, 100);
-    return () => { window.clearInterval(timer); track?.pause(); };
+    return () => { window.clearInterval(timer); track?.pause(); pauseForPreview(false); };
   }, []);
   useEffect(() => () => clearTimeout(audioHintTimer.current), []);
   useEffect(() => {
@@ -97,7 +97,8 @@ export default function GiftReveal({ gift, angle, art, onClose, onHang, onShare,
       setShowAudioHint(false);
       setLinkNotice("");
       audio.current.currentTime = 0;
-      void audio.current.play().catch(() => setLinkNotice(w("無法播放錄音。", "Could not play the recording.")));
+      pauseForPreview(true);
+      void audio.current.play().catch(() => { pauseForPreview(false); setLinkNotice(w("無法播放錄音。", "Could not play the recording.")); });
     }
     if (gift.type === "snow") {
       const motion = window.DeviceMotionEvent as typeof DeviceMotionEvent & { requestPermission?: () => Promise<string> };
@@ -149,7 +150,7 @@ export default function GiftReveal({ gift, angle, art, onClose, onHang, onShare,
             {snowflakes}
           </button> : <GiftArt gift={gift} hideAudio captionInFrame />}
         </div>}
-        {gift.audio && <audio ref={audio} src={gift.audio} preload={treeGift ? "metadata" : "none"} />}
+        {gift.audio && <audio ref={audio} src={gift.audio} onEnded={() => pauseForPreview(false)} onPause={() => pauseForPreview(false)} preload={treeGift ? "metadata" : "none"} />}
         {!treeGift && <div className="r06-actions">
           <StitchedButton onClick={onHang}>{w("把禮物掛到樹上", "Hang the gift on the tree")}</StitchedButton>
           <button type="button" className="r06-secondary" disabled={shareBusy || (gift.type === "photo" && !gift.photo)} onClick={onShare}>{w("分享", "Share")}</button>

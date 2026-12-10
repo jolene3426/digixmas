@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import type { ReceiverView } from "@/storage/types";
+import type { MediaCache } from "@/lib/client-media-cache";
 import { useWords } from "../../studio/controls";
 import GiftDialog from "../../studio/gift-dialog";
 import { GiftArt, type Gift } from "../../studio/gifts";
@@ -60,8 +61,8 @@ function TreeArt({ gifts, onOpen, fresh }: {gifts:(Gift|null)[];onOpen?:(index:n
     {ornaments(gifts,onOpen,names,fresh)}
   </>;
 }
-export default function ReceiverTree({ calendar, date, selected, onHang, onBack, busy, error }: {
-  calendar: ReceiverView; date: string; selected: number | null; onHang: () => void; onBack: () => void; busy: boolean; error: string;
+export default function ReceiverTree({ mediaCache, calendar, date, selected, onHang, onBack, busy, error }: {
+  mediaCache: MediaCache; calendar: ReceiverView; date: string; selected: number | null; onHang: () => void; onBack: () => void; busy: boolean; error: string;
 }) {
   const { lang, w } = useWords();
   const room = useRef<HTMLElement>(null), target = useRef<HTMLDivElement>(null), giftArt = useRef<HTMLDivElement>(null);
@@ -80,17 +81,22 @@ export default function ReceiverTree({ calendar, date, selected, onHang, onBack,
   const night=!pending&&status.count>0;
   const shareBlocked=slots.some(slot=>slot.progress.openedAt&&!slot.progress.hangingAt);
   const { title, subtitle } = receiverTreeCopy(date, !!pending, status, w);
-  const mediaIds=slots.filter(slot=>(slot.progress.hangingAt || slot.id===selected) && (slot.content?.image || slot.content?.audio)).map(slot=>slot.id).join(",");
+  const mediaIds=slots.filter(slot=>(slot.progress.hangingAt || slot.id===selected) && slot.content?.image).map(slot=>slot.id).join(",");
   useEffect(()=>{
     if(!mediaIds)return;
-    const controller=new AbortController();
-    for(const id of mediaIds.split(",")) {
-      void fetch(`/api/gift/media/access?code=${encodeURIComponent(calendar.id)}&day=${id}`,{signal:controller.signal})
-        .then(async response=>{if(!response.ok)throw Error(); const data=await response.json();if(!controller.signal.aborted&&typeof data.url==="string")setMedia(previous=>({...previous,[id]:data.url}));})
-        .catch(()=>{});
-    }
-    return ()=>controller.abort();
-  },[calendar.id,mediaIds]);
+    let active=true;
+    void mediaCache.getMany(calendar.id,mediaIds.split(",").map(Number))
+      .then(result=>{if(active)setMedia(previous=>({...previous,...result}));})
+      .catch(()=>{});
+    return ()=>{active=false;};
+  },[calendar.id,mediaIds,mediaCache]);
+  const activeAudio=active === null ? undefined : slots[active];
+  useEffect(()=>{
+    if (!activeAudio?.content?.audio || !activeAudio.progress.hangingAt) return;
+    let current=true;
+    void mediaCache.getMany(calendar.id,[activeAudio.id]).then(result=>{if(current)setMedia(previous=>({...previous,...result}));}).catch(()=>{});
+    return ()=>{current=false;};
+  },[activeAudio?.id,activeAudio?.content?.audio,activeAudio?.progress.hangingAt,calendar.id,mediaCache]);
   const gifts=slots.map(slot=>slot.progress.hangingAt?giftFrom(slot,media[slot.id]):null);
   const activeGift=active===null?null:gifts[active];
   function hang() {

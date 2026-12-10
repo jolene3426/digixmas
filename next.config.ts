@@ -15,6 +15,7 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   async headers() {
     return [
+      { source: "/audio/bgm-main-128-v1.mp3", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       { source: "/fonts/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400" }] },
       { source: "/promo/:path*", headers: privateLinkHeaders },
       { source: "/api/promo/:path*", headers: privateLinkHeaders },

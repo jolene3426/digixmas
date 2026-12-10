@@ -1,6 +1,26 @@
 const mutedKey = "digixmas-muted";
 const active = new Set<HTMLAudioElement>();
 let recording = false;
+let previewing = false;
+let sharedTrack: HTMLAudioElement | undefined;
+let stopTimer: ReturnType<typeof setTimeout> | undefined;
+export const backgroundMusicUrl = "/audio/bgm-main-128-v1.mp3";
+
+export function backgroundMusicTrack() {
+  if (!sharedTrack) {
+    sharedTrack = new Audio(backgroundMusicUrl);
+    sharedTrack.preload = "auto";
+    sharedTrack.loop = true;
+    try { const position = Number(sessionStorage.getItem("digixmas-music-position")); if (Number.isFinite(position) && position > 0) sharedTrack.currentTime = position; } catch {}
+  }
+  return sharedTrack;
+}
+
+export function pauseForPreview(busy: boolean) {
+  if (previewing === busy) return;
+  previewing = busy;
+  window.dispatchEvent(new Event("digixmas-recording"));
+}
 
 export function senderMuted() {
   try { return localStorage.getItem(mutedKey) === "true"; } catch { return false; }
@@ -8,7 +28,7 @@ export function senderMuted() {
 
 export function muteSenderAudio(muted: boolean) {
   try { localStorage.setItem(mutedKey, String(muted)); } catch {}
-  if (muted) stopEffects();
+  if (muted) { stopEffects(); window.dispatchEvent(new Event("digixmas-audio-muted")); }
 }
 
 function stopEffects() {
@@ -36,9 +56,11 @@ export function playEditorEffect(file: string) {
 
 let disconnectBackgroundMusic: (() => void) | undefined;
 
-export function connectBackgroundMusic(track: HTMLAudioElement, isMuted = senderMuted) {
+export function connectBackgroundMusic(_track: HTMLAudioElement, isMuted = senderMuted) {
+  const track = backgroundMusicTrack();
   // A route transition can briefly mount two audio owners.
   disconnectBackgroundMusic?.();
+  if (stopTimer) clearTimeout(stopTimer);
   track.volume = .15;
   let connected = true;
   let pending: Promise<void> | undefined;
@@ -50,7 +72,7 @@ export function connectBackgroundMusic(track: HTMLAudioElement, isMuted = sender
 
   function sync() {
     if (!connected) return;
-    if (isMuted() || recordingActive()) {
+    if (isMuted() || recordingActive() || previewing) {
       pause();
       return;
     }
@@ -72,14 +94,14 @@ export function connectBackgroundMusic(track: HTMLAudioElement, isMuted = sender
 
   function disconnect() {
     connected = false;
-    pause();
+    stopTimer = setTimeout(() => track.pause(), 1500);
     window.removeEventListener("pointerdown", retry);
     window.removeEventListener("touchstart", retry);
     window.removeEventListener("click", retry);
     window.removeEventListener("keydown", retry);
     window.removeEventListener("digixmas-recording", sync);
     window.removeEventListener("pageshow", resumePage);
-    window.removeEventListener("pagehide", pause);
+    window.removeEventListener("pagehide", savePosition);
     if (disconnectBackgroundMusic === disconnect) disconnectBackgroundMusic = undefined;
   }
 
@@ -90,7 +112,8 @@ export function connectBackgroundMusic(track: HTMLAudioElement, isMuted = sender
   window.addEventListener("keydown", retry);
   window.addEventListener("digixmas-recording", sync);
   window.addEventListener("pageshow", resumePage);
-  window.addEventListener("pagehide", pause);
+  const savePosition = () => { try { sessionStorage.setItem("digixmas-music-position", String(track.currentTime)); } catch {} };
+  window.addEventListener("pagehide", savePosition);
   sync();
   return { sync, disconnect };
 }

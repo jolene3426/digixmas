@@ -7,10 +7,13 @@ import {saveProfile,getProfile,dashboard} from '../src/lib/account-store.ts';
 test('profiles and sent/received dashboards are scoped to the authenticated account',async t=>{
   const db=new PGlite();t.after(()=>db.close());
   for(const f of ['001_init.sql','002_progress_view.sql','003_fix_gift_code_check.sql','004_allow_multiple_received_calendars.sql','014_account_profiles.sql','021_promo_codes.sql','022_promo_redemptions.sql','023_account_quotas.sql','024_polar_payments.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${f}`,import.meta.url),'utf8'));
-  const client={query:async(text,values=[]) => (await db.query(text,values)).rows};
+  let queries=0;
+  const client={query:async(text,values=[]) => { queries++; return (await db.query(text,values)).rows; }};
   const alice='alice@example.test',bob='bob@example.test',other='other@example.test';
   assert.equal(await getProfile(client,alice),null);
+  queries=0;
   assert.equal(await saveProfile(client,alice,'Alice'), 'Alice');
+  assert.equal(queries,1);
   assert.equal(await saveProfile(client,alice,'Changed'), 'Changed');
   assert.equal(await getProfile(client,alice), 'Changed');
   assert.equal(await getProfile(client,bob),null);
@@ -19,9 +22,13 @@ test('profiles and sent/received dashboards are scoped to the authenticated acco
     await db.query('INSERT INTO digixmas.opens (gift_code,day,opened_date) VALUES ($1,1,$2)',[code,code==='abcdefghijk3'?'2026-12-19':null]);
   }
   const now=new Date('2026-12-19T03:00:00Z');
+  queries=0;
   const a=await dashboard(client,alice,'Asia/Taipei',now);
+  assert.equal(queries,3);
   assert.deepEqual(a.sent.map(x=>x.id),['abcdefghijk2']);assert.equal(a.sent[0].shareKey,'abcdefghijk2');assert.deepEqual(a.received,[]);
+  queries=0;
   const b=await dashboard(client,bob,'Asia/Taipei',now);
+  assert.equal(queries,2);
   assert.equal(b.sent.length,0);assert.equal(b.received.length,2);
   assert.equal(b.received.find(x=>x.id==='abcdefghijk2').todayUnopened,true);
   assert.equal(b.received.find(x=>x.id==='abcdefghijk3').todayUnopened,false);
@@ -29,14 +36,7 @@ test('profiles and sent/received dashboards are scoped to the authenticated acco
   assert.equal(b.received.find(x=>x.id==='abcdefghijk2').senderName,'Changed');
   assert.equal(b.received.find(x=>x.id==='abcdefghijk3').senderName,null);
   assert.doesNotMatch(JSON.stringify(b),/@example\.test|senderEmail|recipientEmail/i);
-  // entitlement rides along with the dashboard: alice used her 1 free slot,
-  // bob (only received) still has his.
-  assert.deepEqual(
-    {limit:a.entitlement.limit,used:a.entitlement.used,bonus:a.entitlement.bonus,remaining:a.entitlement.remaining},
-    {limit:1,used:1,bonus:0,remaining:0});
-  assert.deepEqual(
-    {limit:b.entitlement.limit,used:b.entitlement.used,remaining:b.entitlement.remaining},
-    {limit:1,used:0,remaining:1});
+  assert.equal('entitlement' in a,false);
   await assert.rejects(()=>dashboard(client,bob,'Mars/Olympus',now),RangeError);
 });
 

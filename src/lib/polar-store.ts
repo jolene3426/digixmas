@@ -16,6 +16,7 @@
 import { createHash } from 'node:crypto';
 
 export type Queryable = { query: (text: string, values?: unknown[]) => Promise<Record<string, unknown>[]> };
+const databasesWithOrders = new WeakSet<Queryable>();
 
 /**
  * 兩個已知價格，單位是 Polar 的最小單位（minor units）：
@@ -603,8 +604,11 @@ export async function paidUnlockCount(db: Queryable, email: string): Promise<num
  * 部分退款是否停用尚未定案，現行做法是只記錄、不停用。
  */
 export async function hasActivePaidOrder(db: Queryable, email: string): Promise<boolean> {
-  const [table] = await db.query("SELECT to_regclass('digixmas.polar_orders') IS NOT NULL AS present");
-  if (!table?.present) return false;
+  if (!databasesWithOrders.has(db)) {
+    const [table] = await db.query("SELECT to_regclass('digixmas.polar_orders') IS NOT NULL AS present");
+    if (!table?.present) return false;
+    databasesWithOrders.add(db);
+  }
   const [row] = await db.query(
     "SELECT 1 AS paid FROM digixmas.polar_orders WHERE lower(account_email)=lower($1) AND status IN ('paid', 'partially_refunded') LIMIT 1",
     [email],
