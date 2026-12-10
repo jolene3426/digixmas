@@ -11,6 +11,17 @@
   font-display: swap;
 }
 
+/* This subset is used only for the fixed copy on the landing scene. */
+@font-face {
+  font-family: Sender Huninn Landing;
+  src: url("/fonts/Huninn-landing.woff2") format("woff2");
+  font-display: block;
+}
+
+.shell:lang(zh-Hant) .scene {
+  font-family: Sender Manrope, Sender Huninn Landing, Sender Huninn, system-ui, sans-serif;
+}
+
 .shell {
   --sender-reference-width: 393;
   --sender-reference-height: 852;
@@ -224,11 +235,7 @@
 @keyframes reveal-hint { from { opacity: 0; } to { opacity: 1; } }
 
 .door {
-  top: var(--door-top);
-  left: var(--door-left);
-  width: max(44px, var(--door-width));
-  height: max(44px, var(--door-height));
-  margin-left: calc((var(--door-width) - max(44px, var(--door-width))) / 2);
+  inset: 0;
   z-index: 2;
   margin: 0;
   padding: 0;
@@ -237,15 +244,24 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  pointer-events: auto;
+  pointer-events: none;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .door:enabled::before {
   content: "";
   position: absolute;
-  inset-inline: min(0px, calc((100% - 44px) / 2));
-  inset-block: min(0px, calc((100% - 44px) / 2));
+  inset: 0;
+  /* Follow the approved artwork inside its transparent canvas. */
+  clip-path: polygon(50% 6%, 65% 17%, 65% 15%, 70% 15%, 71% 23%,
+    84% 36%, 82% 45%, 82% 58%, 88% 65%, 88% 90%, 13% 90%,
+    13% 65%, 19% 57%, 19% 43%, 16% 36%);
+  pointer-events: auto;
+}
+
+.door:active::before {
+  background: rgb(99 57 31 / 5%);
 }
 
 .door:disabled { pointer-events: none; }
@@ -259,7 +275,12 @@
   height: auto;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  animation: knock 1500ms ease-in-out both;
+  visibility: hidden;
+}
+
+.house .marks[data-knocking="true"] {
+  visibility: visible;
+  animation: knock ease-in-out both;
 }
 
 @keyframes knock {
@@ -465,5 +486,5 @@ html:has(.shell), body:has(.shell) {
 
 @media (prefers-reduced-motion: reduce) {
   .hint { animation-duration: 1ms; }
-  .marks { animation: none; }
+  .house .marks[data-knocking="true"] { animation: none; }
 }
