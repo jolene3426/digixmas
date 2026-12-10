@@ -21,7 +21,7 @@ test('only recording-too-long is mapped to the re-record message', () => {
 });
 
 test('media uploads run in parallel and keep gift order and first-error choice', () => {
-  const body = source.slice(source.indexOf('if (!attempt.payload)'));
+  const body = source.slice(source.indexOf('async function buildPreparedGifts'));
   assert.match(body, /Promise\.allSettled\(attempt\.gifts\.map\(async \(gift, index\)/);
   // Results are reassembled in gift order, and the first rejection in that
   // order is the one thrown, matching the old serial behaviour.

@@ -10,7 +10,7 @@ import WorkshopDashboard, { type DashboardData } from "./workshop-dashboard";
 import ArrangeGifts from "./arrange-gifts";
 import SenderPreview from "./sender-preview";
 import { ShareCalendar, WrapConfirmation } from "./sender-share";
-import { closeAttempt, newAttempt, startPolarCheckout, submitAttempt, SubmissionError, type Attempt, type SubmissionErrorKind } from "./unified-submission";
+import { attemptMatchesGifts, closeAttempt, newAttempt, prepareAttempt, startPolarCheckout, submitAttempt, SubmissionError, type Attempt, type SubmissionErrorKind } from "./unified-submission";
 import { GiftEditor, emptyGift, type Gift, type Kind } from "./gifts";
 import { QuotaExceededDialog, useQuota } from "./quota-display";
 import UnlockDialog from "./unlock-dialog";
@@ -80,11 +80,24 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
     if (billingEnabled) setUnlockOpen(true);
     else setQuotaOpen(true);
   }
+  function discardAttempt() {
+    const discarded = attempt.current;
+    if (!discarded) return;
+    attempt.current = null; setAttemptActive(false);
+    // Close in the background: closeAttempt invalidates immediately, waits
+    // for any in-flight register/upload to settle, then closes the row so an
+    // abandoned preview cannot be finalized or block a later attempt. A
+    // preparing row does not consume quota, and expiry remains the backstop
+    // if this best-effort close cannot reach the server.
+    void closeAttempt(discarded).catch(error => console.error("Could not discard gift submission:", error));
+  }
   function openEditor() {
+    discardAttempt();
     setGifts(Array(7).fill(null)); setRecipient(""); setHintIndex(null); setError(""); setStep("edit");
   }
   function leaveEditor() {
     if (hasEdits && !window.confirm(w("離開後，未送出的內容不會保存。要離開嗎？", "Your unsent content will not be saved. Leave?"))) return;
+    discardAttempt();
     setGifts(Array(7).fill(null)); setRecipient(""); setHintIndex(null); setError(""); setStep("dashboard");
   }
   function checkSubmissionStatus() {
@@ -92,7 +105,30 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
     attempt.current = null; setAttemptActive(false);
     setGifts(Array(7).fill(null)); setRecipient(""); setHintIndex(null); setError(""); setStep("dashboard");
   }
-  function updateGifts(next: (Gift | null)[]) { setGifts(next); }
+  function updateGifts(next: (Gift | null)[]) {
+    // Any reorder/content change after preview makes the prepared media map
+    // stale. Discard that attempt; re-entering preview creates a fresh one.
+    // Returning to order and back without changing anything keeps the same
+    // gift objects in the same order, so the preparation can be reused.
+    if (attempt.current && !attemptMatchesGifts(attempt.current, next)) discardAttempt();
+    setGifts(next);
+  }
+  function enterPreview() {
+    if (!ready) return;
+    if (attempt.current && !attemptMatchesGifts(attempt.current, gifts)) discardAttempt();
+    if (!attempt.current) {
+      try { attempt.current = newAttempt(gifts, recipient, lang); }
+      catch (error) { console.error("Could not start gift preparation:", error); setStep("preview"); return; }
+    } else if (!attempt.current.payload) {
+      attempt.current.recipient = recipient;
+      attempt.current.language = lang;
+    }
+    // Background pre-upload: errors (including quota) must not interrupt
+    // preview. Confirming the wrap awaits/resumes this same preparation and
+    // surfaces the existing error/paywall flow there.
+    void prepareAttempt(attempt.current).catch(error => console.error("Gift pre-upload did not finish:", error));
+    setStep("preview");
+  }
   useEffect(() => {
     if (!signedIn) return;
     let active = true;
@@ -190,11 +226,18 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
   }
   async function sendGifts() {
     if (sendLock.current) return;
+    if (!recipient.trim() || !ready) { setWrapError("incomplete"); return; }
+    if (attempt.current && !attemptMatchesGifts(attempt.current, gifts)) discardAttempt();
     if (!attempt.current) {
-      if (!recipient.trim() || !ready) { setWrapError("incomplete"); return; }
-      try { attempt.current = newAttempt(gifts, recipient, lang); setAttemptActive(true); }
+      try { attempt.current = newAttempt(gifts, recipient, lang); }
       catch (error) { console.error("Could not start gift submission:", error); setWrapError("other"); return; }
+    } else if (!attempt.current.payload) {
+      // Recipient/language are finalize-time fields, so edits made while
+      // media was pre-uploading are picked up here.
+      attempt.current.recipient = recipient;
+      attempt.current.language = lang;
     }
+    setAttemptActive(true);
     // Keep the confirmation dialog open while the request is in flight so any
     // failure message has somewhere to appear. Closing it up front (the old
     // behaviour) hid the alert and left the user staring at a blank preview.
@@ -204,10 +247,10 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
     catch (error) {
       console.error("Gift submission failed:", error);
       const kind = error instanceof SubmissionError ? error.kind : "other";
-      // A quota refusal (or a missing row) means nothing was registered, so the
-      // attempt is dropped: "Back to edit" can return straight to the editor
-      // instead of trying to close a submission the server never had.
-      if (error instanceof SubmissionError && error.attemptDropped) { attempt.current = null; setAttemptActive(false); }
+      // A missing/closed row means the attempt cannot be reused. Quota is
+      // the exception: no row/media was created, and keeping the same attempt
+      // lets the sender pay, return, and confirm without losing the gifts.
+      if (error instanceof SubmissionError && error.attemptDropped && kind !== "quota") { attempt.current = null; setAttemptActive(false); }
       setWrapError(kind);
       // Only an exhausted allowance swaps to its own dedicated dialog; every
       // other failure keeps this dialog open with the matching retry/back text.
@@ -291,11 +334,11 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
       onTrinket={() => setTrinketOpen(true)} onNext={() => { if (ready) { setError(""); setStep("order"); } }}
     />}
     {step === "order" && <ArrangeGifts gifts={gifts} names={names}
-      onBack={() => setStep("edit")} onNext={() => setStep("preview")}
+      onBack={() => setStep("edit")} onNext={enterPreview}
       onSwap={swap} onMove={move} onShuffle={() => updateGifts(shuffle(gifts))}
     />}
     {step === "preview" && <SenderPreview gifts={gifts} names={names} view={view} onView={setView}
-      recipient={recipient} onRecipient={setRecipient} error={error}
+      recipient={recipient} onRecipient={value => { setRecipient(value); if (attempt.current && !attempt.current.payload) attempt.current.recipient = value; }} error={error}
       pending={sending && !wrapOpen} retry={attemptActive && !wrapOpen && !sending}
       onBack={() => setStep("order")}
       onWrap={() => { setError(""); setWrapError(null); setPayError(""); setWrapOpen(true); }}
