@@ -11,6 +11,8 @@ const privateLinkHeaders = [
 
 const nextConfig: NextConfig = {
   /* config options here */
+  // Messaging clients can use browser-like user agents and only read the head.
+  htmlLimitedBots: /.*/,
   cacheComponents: true,
   partialPrefetching: true,
   async headers() {

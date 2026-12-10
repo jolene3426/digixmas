@@ -3,7 +3,12 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { auth } from "@/auth";
+import { sharingMetadata } from "@/lib/sharing-metadata";
 import SenderLanding from "./sender-landing/sender-landing";
+
+export async function generateMetadata({ searchParams }: PageProps<"/">) {
+  return sharingMetadata("/", (await searchParams).previewLang);
+}
 
 export const viewport: Viewport = { viewportFit: "cover" };
 
