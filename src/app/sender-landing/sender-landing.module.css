@@ -104,6 +104,14 @@
 .frame i:nth-child(3) { top: 0; }
 .frame i:nth-child(4) { bottom: 0; transform: scaleY(-1); }
 
+
+/* Mobile delivery copies retain the source layers' bounds and repeat geometry. */
+@media (max-width: 480px) {
+  .stage::before { background-image: url("/v14/sender-landing/wallpaper-mobile.webp"); }
+  .frame i:nth-child(-n+2) { background-image: url("/v14/sender-landing/frame-edge-mobile.webp"); }
+  .frame i:nth-child(n+3) { background-image: url("/v14/sender-landing/frame-cross-mobile.webp"); }
+}
+
 .controls {
   position: absolute;
   z-index: 5;
@@ -249,7 +257,7 @@
   touch-action: manipulation;
 }
 
-.door:enabled::before {
+.door:is(:enabled, [data-starting="true"])::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -257,10 +265,12 @@
   clip-path: polygon(50% 6%, 65% 17%, 65% 15%, 70% 15%, 71% 23%,
     84% 36%, 82% 45%, 82% 58%, 88% 65%, 88% 90%, 13% 90%,
     13% 65%, 19% 57%, 19% 43%, 16% 36%);
-  pointer-events: auto;
+  pointer-events: none;
 }
 
-.door:active::before {
+.door:enabled::before { pointer-events: auto; }
+
+.door:active::before, .door[data-starting="true"]::before {
   background: rgb(99 57 31 / 5%);
 }
 

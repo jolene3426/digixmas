@@ -12,11 +12,14 @@ const artwork = "/v14/sender-landing";
 const muteKey = "digixmas-muted";
 const knockAnimationMs = 1150;
 const openDoorHoldMs = 600;
-const openArtWarmupMs = 750;
+const soundStartBudgetMs = 120;
+const titleSizes = "min(66.5vw, 30.7dvh)";
+const pedestalSizes = "min(76.7vw, 35.4dvh)";
+const stepSizes = "min(27vw, 12.5dvh)";
 const houseSizes = "min(79.3vw, 36.7dvh)";
 const steps = [[736, 597], [786, 549], [740, 821]] as const;
 
-type Phase = "ready" | "knocking" | "open" | "login";
+type Phase = "ready" | "starting" | "knocking" | "open" | "login";
 
 export default function SenderLanding() {
   const { lang, toggleLanguage } = useLanguagePreference();
@@ -106,22 +109,38 @@ export default function SenderLanding() {
   function knockOnDoor() {
     if (phase !== "ready" || knocking.current) return;
     knocking.current = true;
-    setPhase("knocking");
     setLoadOpenArt(true);
 
     const sound = knock.current;
-    // Keep the visual sequence independent of media availability.
-    after(knockAnimationMs, () => setPhase("open"));
-    after(knockAnimationMs + openDoorHoldMs, () => {
-      sound?.pause();
-      setPhase("login");
-    });
+    function animateKnock() {
+      setPhase("knocking");
+      after(knockAnimationMs, () => setPhase("open"));
+      after(knockAnimationMs + openDoorHoldMs, () => {
+        sound?.pause();
+        setPhase("login");
+      });
+    }
 
-    if (!sound || mutedNow.current) return;
+    if (!sound || mutedNow.current) {
+      animateKnock();
+      return;
+    }
+
+    setPhase("starting");
     sound.currentTime = 0;
     sound.volume = 1;
     sound.muted = false;
-    void sound.play().catch(() => {});
+    // Give the preloaded effect one brief chance to start before animating silently.
+    const deadline = after(soundStartBudgetMs, () => {
+      sound.pause();
+      animateKnock();
+    });
+    function startAnimation() {
+      if (!timers.current.delete(deadline)) return;
+      window.clearTimeout(deadline);
+      animateKnock();
+    }
+    void sound.play().then(startAnimation, startAnimation);
   }
 
   function closeLogin() {
@@ -153,14 +172,13 @@ export default function SenderLanding() {
           <div className={styles.sceneViewport}>
             <div className={styles.scene}>
               <h1 className={styles.title}>
-                <Image src={`/v14/final-art/title.webp`} alt="DigiXmas" width={626} height={191} sizes="261px" preload />
+                <Image src={`/v14/final-art/title.webp`} alt="DigiXmas" width={626} height={191} sizes={titleSizes} preload />
               </h1>
               <p className={styles.subtitle}>{words.subtitle}</p>
-              <Image className={styles.pedestal} src={`/v14/final-art/pedestal.webp`} alt="" width={1424} height={667} sizes="301px" />
+              <Image className={styles.pedestal} src={`/v14/final-art/pedestal.webp`} alt="" width={1424} height={667} sizes={pedestalSizes} />
               <div className={styles.house}>
                 <Image src="/v14/final-art/house-closed.webp" alt="" width={1800} height={2250}
-                  sizes={houseSizes} preload hidden={open}
-                  onLoad={() => { after(openArtWarmupMs, () => setLoadOpenArt(true)); }} />
+                  sizes={houseSizes} preload hidden={open} />
                 {loadOpenArt && <Image src="/v14/final-art/house-door-open.webp" alt="" width={1800} height={2250}
                   sizes={houseSizes} loading="eager" fetchPriority={phase === "ready" ? "low" : "high"} hidden={!open}
                   onLoad={event => {
@@ -168,7 +186,9 @@ export default function SenderLanding() {
                   }} />}
                 <p className={styles.hint}>{words.hint}</p>
                 <button className={styles.door} ref={door} type="button" disabled={phase !== "ready"}
-                  aria-label={words.hint.replace("\n", " ")} onClick={knockOnDoor} />
+                  data-starting={phase === "starting"} aria-label={words.hint.replace("\n", " ")}
+                  onPointerEnter={event => { if (event.pointerType === "mouse") setLoadOpenArt(true); }}
+                  onFocus={() => setLoadOpenArt(true)} onClick={knockOnDoor} />
                 <Image className={styles.marks} data-knocking={phase === "knocking"}
                   style={{ animationDuration: `${knockAnimationMs}ms` }}
                   src={`${artwork}/knock-marks.png`} alt="" width={60} height={65}
@@ -178,7 +198,7 @@ export default function SenderLanding() {
                 {[words.step1, words.step2, words.step3].map((caption, index) => (
                   <li key={index}>
                     <Image src={`/v14/final-art/landing-step-${index + 1}.webp`} alt=""
-                      width={steps[index][0]} height={steps[index][1]} sizes="106px" />
+                      width={steps[index][0]} height={steps[index][1]} sizes={stepSizes} />
                     <span>{caption}</span>
                   </li>
                 ))}
@@ -187,7 +207,7 @@ export default function SenderLanding() {
           </div>
           {/* The tracks convey atmosphere and interaction feedback. The artwork conveys the same state. */}
           <audio ref={bgm} src="/audio/bgm-main.mp3" loop preload="none" />
-          <audio ref={knock} src="/audio/sfx-door-knock.mp3" preload="auto" />
+          <audio ref={knock} src="/audio/sfx-door-knock-boost.flac" preload="auto" />
           <SenderLogin dialog={login} open={phase === "login"} onClose={closeLogin} />
         </div>
       </main>
