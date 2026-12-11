@@ -133,7 +133,7 @@ test('全額退款停用、重新付款恢復、再次全額退款再停用；�
   // progress/account-store get the in-memory client, not the real Neon one.
   const { dashboard } = await import('../src/lib/account-store.ts');
   const { resolveInvite, unclaimedInviteSender } = await import('../src/lib/invite-store.ts');
-  const { authorizedMediaPath } = await import('../src/lib/media-access.ts');
+  const { authorizedMediaPath, authorizedMediaPaths } = await import('../src/lib/media-access.ts');
   const { bindUnlockForCalendar, handlePolarEvent } = await import('../src/lib/polar-store.ts');
 
   await seedCalendar(db, FREE_CODE, 'Free Friend', RECIPIENT, FREE_MEDIA);
@@ -173,6 +173,7 @@ test('全額退款停用、重新付款恢復、再次全額退款再停用；�
 
   await db.query('UPDATE digixmas.gifts SET recipient_email=$1 WHERE gift_code=$2', [RECIPIENT, PAID_CODE]);
   assert.equal(await authorizedMediaPath(client, PAID_CODE, 1, RECIPIENT, NOW), null);
+  assert.equal((await authorizedMediaPaths(client, PAID_CODE, [1], RECIPIENT, NOW)).size, 0);
   assert.equal(
     await authorizedMediaPath(client, FREE_CODE, 1, RECIPIENT, NOW),
     `digixmas/${FREE_CODE}/${FREE_MEDIA}`,

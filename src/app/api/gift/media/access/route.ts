@@ -2,7 +2,7 @@ import { auth } from '@/auth';
 import { head, issueSignedToken, presignUrl } from '@vercel/blob';
 import { isDbConfigured, sql } from '@/lib/db';
 import { authorizedMediaPath } from '@/lib/media-access';
-import { normalizePrivateStoreId, privateBlobToken, verifyPrivateStore } from '@/lib/private-media-store';
+import { normalizePrivateStoreId, privateBlobToken, verifyPrivateStoreCached } from '@/lib/private-media-store';
 import { mediaTokenExpiry } from '@/lib/media-retention';
 import type { SubmissionDatabase } from '@/lib/submission-store';
 import { giftNow } from '@/lib/preview-clock';
@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   if (!path) return reply({ error: 'not-found' }, 404);
   const token = privateBlobToken();
   const storeId = normalizePrivateStoreId(process.env.DIGIXMAS_PRIVATE_BLOB_STORE_ID);
-  if (!token || !storeId || !await verifyPrivateStore(storeId, marker => head(marker, { token }))) return reply({ error: 'media-unavailable' }, 503);
+  if (!token || !storeId || !await verifyPrivateStoreCached(storeId, token, marker => head(marker, { token }))) return reply({ error: 'media-unavailable' }, 503);
   try {
     const validUntil = mediaTokenExpiry(Date.now(), 60_000);
     if (validUntil === null || validUntil <= Date.now()) return reply({ error: 'not-found' }, 404);

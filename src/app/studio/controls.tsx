@@ -1,7 +1,7 @@
 "use client";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
-import { connectBackgroundMusic, muteSenderAudio, senderMuted } from "./editor-audio";
+import { backgroundMusicTrack, connectBackgroundMusic, muteSenderAudio, senderMuted } from "./editor-audio";
 import "./sender-controls.css";
 
 type Lang = "zh" | "en";
@@ -11,9 +11,12 @@ export const Language = createContext<Lang>("zh");
 const LANG_KEY = "digixmas-lang";
 const langListeners = new Set<() => void>();
 let memoryLang: Lang | null = null;
+let regionalLang: Lang = "en";
+let localeRequest: Promise<void> | null = null;
 function readLang(): Lang {
   if (memoryLang) return memoryLang;
-  try { return window.localStorage.getItem(LANG_KEY) === "en" ? "en" : "zh"; } catch { return "zh"; }
+  try { const saved = window.localStorage.getItem(LANG_KEY); if (saved === "zh" || saved === "en") return saved; } catch {}
+  return regionalLang;
 }
 function saveLang(next: Lang) {
   memoryLang = next;
@@ -27,7 +30,14 @@ function subscribeLang(listener: () => void) {
 }
 export function useWords() { const lang=useContext(Language); return {lang, w:(zh:string,en:string)=>lang==="zh"?zh:en}; }
 export function useLanguagePreference() {
-  const lang = useSyncExternalStore(subscribeLang, readLang, () => "zh" as Lang);
+  const lang = useSyncExternalStore(subscribeLang, readLang, () => "en" as Lang);
+  useEffect(() => {
+    try { if (localStorage.getItem(LANG_KEY)) return; } catch { /* use regional default */ }
+    if (!localeRequest) localeRequest = fetch("/api/locale", { cache: "no-store" })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => { regionalLang = data?.language === "zh" ? "zh" : "en"; langListeners.forEach(listener => listener()); })
+      .catch(() => {});
+  }, []);
   return { lang, toggleLanguage: () => saveLang(lang === "zh" ? "en" : "zh") };
 }
 
@@ -46,7 +56,7 @@ export function Controls({ children, workshopIcons = false }: { children: ReactN
   const music = useRef<ReturnType<typeof connectBackgroundMusic> | null>(null);
   useEffect(() => {
     if (!workshopIcons) return;
-    const track = new Audio("/audio/bgm-main.m4a");
+    const track = backgroundMusicTrack();
     track.loop = true;
     const connection = connectBackgroundMusic(track);
     music.current = connection;

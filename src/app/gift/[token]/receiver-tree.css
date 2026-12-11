@@ -24,6 +24,7 @@
   gap: 5px; text-align: center; pointer-events: none;
 }
 .r07-content header { display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.r07-media-notice button { min-height: 44px; padding: 0 8px; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; pointer-events: auto; }
 .studio .r07-content h1 { margin: 0; font: 400 28px/1.15 var(--font-english-title), sans-serif; }
 .r07-room:lang(zh) .r07-content h1 { font-family: "Receiver Marker", sans-serif; }
 .studio .r07-content header p { margin: 0; white-space: pre-line; }
@@ -33,6 +34,14 @@
 .r07-stage > .r07-tree { translate: 0 -9px; }
 .r07-tree-crop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .r07-tree-crop img { position: absolute; max-width: none; width: 120.967742%; height: 141.657922%; left: -10.483871%; top: -13.168940%; }
+.r07-tree::before {
+  content: ""; position: absolute; inset: 3% 1%; z-index: 3; pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(221,180,91,.2), rgba(221,180,91,0) 68%);
+  opacity: 0; transition: opacity .16s ease;
+}
+.r07-tree.drop-active::before { opacity: 1; }
+.r07-tree.drop-active .r07-tree-crop { filter: brightness(1.045) drop-shadow(0 0 14px rgba(221,180,91,.45)); }
 .r07-room .r07-ornament, .r07-room button.r07-ornament {
   position: absolute; transform: translate(-50%,-50%); padding: 0; min-height: 0; margin: 0;
   border: 0; border-radius: 0; background: transparent; pointer-events: auto;
@@ -56,6 +65,8 @@
 .r07-top { position: absolute; top: max(12px,env(safe-area-inset-top,0px)); left: 25px; z-index: 5; }
 .studio.r07-room button.r07-pending { position: relative; z-index: 6; width: 61px; min-height: 44px; padding: 0; margin: 0; border: 0; background: transparent; touch-action: none; }
 .r07-pending:not([data-grabbed]) .r07-visible { animation: r07-invite 1.8s ease-in-out infinite; }
+.r07-pending .r07-visible { transition: transform .16s ease; }
+.r07-pending[data-returning] { transition: transform .3s cubic-bezier(.2,.8,.25,1.15); }
 @keyframes r07-invite { 0%,100% { transform:rotate(-9deg) } 50% { transform:rotate(9deg) } }
 .studio.r07-room :is(a,button) { -webkit-tap-highlight-color: transparent; }
 .studio.r07-room :is(a,button):focus:not(:focus-visible) { outline: none; }
@@ -162,7 +173,7 @@
 .studio .v15-tree-gift .r07-gift-prompt { font-family: "Calendar Manrope", sans-serif; margin: 12px 0 0; height: 1.4em; color: #63391f; font-size: 13px; font-weight: 400; line-height: 1.4; }
 .r06-shell:lang(zh) .v15-tree-gift .r07-gift-prompt { font-family: "Calendar Huninn", sans-serif; }
 @media(max-height:560px){.r07-content{grid-template-rows:82px minmax(0,1fr) 88px}.studio .r07-content h1{font-size:22px}}
-@media(prefers-reduced-motion:reduce){.r07-snow{display:none}.r07-room::after,.r07-room .v15-frame{transition:none}.r07-room.night .r07-light{animation:none;opacity:.55}.r07-pending:not([data-grabbed]) .r07-visible{animation:none}}
+@media(prefers-reduced-motion:reduce){.r07-snow{display:none}.r07-room::after,.r07-room .v15-frame,.r07-tree::before,.r07-pending .r07-visible,.r07-pending[data-returning]{transition:none}.r07-room.night .r07-light{animation:none;opacity:.55}.r07-pending:not([data-grabbed]) .r07-visible,.r07-poke{animation:none}}
 .r07-ornament.fresh .r07-visible { animation: r07-settle 620ms ease-out both; }
 @keyframes r07-settle {
   0% { transform: translateY(12px) rotate(calc(var(--tilt) - 12deg)); opacity: .6; }

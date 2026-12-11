@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { finalizeSubmission, registerSubmission } from '../src/lib/submission-store.ts';
 import { registerMedia, readMedia, markMediaReady, mediaPath, MAX_AUDIO_BYTES, MAX_MEDIA_BYTES } from '../src/lib/submission-media.ts';
-import { authorizedMediaPath } from '../src/lib/media-access.ts';
+import { authorizedMediaPath, authorizedMediaPaths } from '../src/lib/media-access.ts';
 
 test('media registration and verified completion enforce owner, identity, type and size', async t => {
   const db = new PGlite();
@@ -84,6 +84,9 @@ test('finalize accepts only ready media owned by the same submission', async t =
   assert.equal(await authorizedMediaPath(client, code, 1, 'mallory@example.test', unlocked), null);
   assert.equal(await authorizedMediaPath(client, code, 1, owner, unlocked), null);
   assert.equal(await authorizedMediaPath(client, code, 1, 'bob@example.test', unlocked), mediaPath(code, ownId));
+  assert.equal((await authorizedMediaPaths(client, code, [1,2], 'bob@example.test', unlocked)).get(1), mediaPath(code, ownId));
+  assert.equal((await authorizedMediaPaths(client, code, [1,2], 'mallory@example.test', unlocked)).size, 0);
+  assert.equal((await authorizedMediaPaths(client, code, [1,2], owner, unlocked)).size, 0);
   await db.query('UPDATE digixmas.opens SET opened_date=$1 WHERE gift_code=$2 AND day=1', ['2026-12-19',code]);
   assert.equal(await authorizedMediaPath(client, code, 1, owner, unlocked), null);
   assert.equal(await authorizedMediaPath(client, code, 1, 'bob@example.test', unlocked), mediaPath(code, ownId));

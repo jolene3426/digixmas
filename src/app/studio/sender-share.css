@@ -59,6 +59,28 @@ html[data-input-modality="keyboard"] .studio :is(.sender-share, .v15-wrap) butto
   opacity: 1;
   box-shadow: 3px 4px 6px rgb(99 57 31 / 25%);
 }
+/* Reserve the widest label state so the CTA keeps one stable size while
+   sending swaps in the spinner; only the current label is visible. */
+.wrap-submit-label { display: grid; }
+.wrap-submit-label > span {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  visibility: hidden;
+}
+.wrap-submit-label > .wrap-submit-current { visibility: visible; }
+.wrap-spinner {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: wrap-spinner 800ms linear infinite;
+}
+@keyframes wrap-spinner { to { transform: rotate(360deg); } }
 .wrap-burst { position: absolute; inset: 50% auto auto 50%; z-index: 2; pointer-events: none; }
 .wrap-burst > svg {
   position: absolute;
@@ -114,6 +136,11 @@ html[data-input-modality="keyboard"] .studio :is(.sender-share, .v15-wrap) butto
 }
 .studio .share-coffee p { margin: 0; }
 .studio .share-coffee .share-coffee-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.2;
   width: fit-content;
   min-height: 44px;
   margin: 0;
@@ -122,8 +149,8 @@ html[data-input-modality="keyboard"] .studio :is(.sender-share, .v15-wrap) butto
   padding: 6px 18px;
   border: 1px solid #a12f2b;
   border-radius: 999px;
-  background: transparent;
-  color: #a12f2b;
+  background: #a12f2b;
+  color: #fff;
   box-shadow: none;
   font-size: 13px;
   text-decoration: none;
@@ -147,6 +174,7 @@ html:not([data-input-modality="keyboard"]) .studio .sender-share button.v15-stan
 .share-feedback > .share-note-availability { font-size: 12px; }
 @media (prefers-reduced-motion: reduce) {
   .wrap-burst { display: none; }
+  .wrap-spinner { animation: none; }
   .studio :is(.sender-share, .v15-wrap) button.v15-standalone { transition: none; }
 }
 

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useWords } from "./controls";
-import { senderMuted } from "./editor-audio";
+import { pauseForPreview, senderMuted } from "./editor-audio";
 import { failRecording } from "./voice-recorder-error.mjs";
 
 export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio?: string; onChange: (audio: string) => void; onBusyChange: (busy: boolean) => void }) {
@@ -23,9 +23,13 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
+    const onMute = () => { player.current?.pause(); pauseForPreview(false); setPlaybackProgress(0); };
+    window.addEventListener("digixmas-audio-muted", onMute);
     return () => {
+      window.removeEventListener("digixmas-audio-muted", onMute);
       mounted.current = false;
       player.current?.pause();
+      pauseForPreview(false);
       if (playbackFrame.current !== null) cancelAnimationFrame(playbackFrame.current);
       if (timer.current) clearTimeout(timer.current);
       if (hintTimer.current) clearTimeout(hintTimer.current);
@@ -54,6 +58,7 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
     player.current?.pause();
     if (playbackFrame.current !== null) cancelAnimationFrame(playbackFrame.current);
     setPlaybackProgress(0);
+    pauseForPreview(true);
     const audioPlayer = new Audio(source);
     player.current = audioPlayer;
     const update = () => {
@@ -62,15 +67,16 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
       setPlaybackProgress(Math.min(1, audioPlayer.currentTime / duration));
       if (!audioPlayer.paused && !audioPlayer.ended) playbackFrame.current = requestAnimationFrame(update);
     };
-    audioPlayer.onended = () => { if (mounted.current && player.current === audioPlayer) setPlaybackProgress(0); };
+    audioPlayer.onended = () => { if (mounted.current && player.current === audioPlayer) { setPlaybackProgress(0); pauseForPreview(false); } };
     const isCurrent = () => mounted.current && player.current === audioPlayer;
-    audioPlayer.onerror = () => { if (isCurrent()) setPlaybackError(true); };
+    audioPlayer.onerror = () => { if (isCurrent()) { pauseForPreview(false); setPlaybackError(true); } };
     void audioPlayer.play().then(() => {
       if (!isCurrent()) return;
       setPlaybackError(false);
       playbackFrame.current = requestAnimationFrame(update);
     }, (cause: unknown) => {
       if (!isCurrent()) return;
+      pauseForPreview(false);
       if (!explicit && cause instanceof DOMException && cause.name === "NotAllowedError") return;
       setPlaybackError(true);
     });
@@ -85,6 +91,7 @@ export default function VoiceRecorder({ audio, onChange, onBusyChange }: { audio
     const previousPlayer = player.current;
     player.current = null;
     previousPlayer?.pause();
+    pauseForPreview(false);
     if (playbackFrame.current !== null) cancelAnimationFrame(playbackFrame.current);
     setPlaybackProgress(0);
     setPlaybackError(false);

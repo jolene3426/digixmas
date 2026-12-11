@@ -37,7 +37,15 @@ export function WrapConfirmation({ onCancel, onConfirm, onBack, sending, wrapped
     {error && <p role="alert">{error}</p>}
     <div className="wrap-action" data-wrapped={wrapped} aria-busy={sending}>
       <StitchedButton standalone disabled={sending} onClick={onConfirm}>
-        {error ? w("重試送出", "Try again") : w("確認打包", "Confirm & wrap")}
+        <span className="wrap-submit-label">
+          <span aria-hidden="true">{error ? w("重試送出", "Try again") : w("確認打包", "Confirm & wrap")}</span>
+          <span aria-hidden="true"><i className="wrap-spinner" />{w("打包中…", "Wrapping…")}</span>
+          <span className="wrap-submit-current" aria-live="polite">
+            {sending
+              ? <><i className="wrap-spinner" aria-hidden="true" />{w("打包中…", "Wrapping…")}</>
+              : error ? w("重試送出", "Try again") : w("確認打包", "Confirm & wrap")}
+          </span>
+        </span>
       </StitchedButton>
       {wrapped && <span className="wrap-burst" aria-hidden="true">
         {Array.from({ length: 24 }, (_, index) => <svg viewBox="0 0 24 24" key={index} style={{

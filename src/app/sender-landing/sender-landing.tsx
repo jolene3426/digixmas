@@ -12,7 +12,6 @@ const artwork = "/v14/sender-landing";
 const muteKey = "digixmas-muted";
 const knockAnimationMs = 1150;
 const openDoorHoldMs = 600;
-const soundStartBudgetMs = 120;
 const titleSizes = "min(66.5vw, 30.7dvh)";
 const pedestalSizes = "min(76.7vw, 35.4dvh)";
 const stepSizes = "min(27vw, 12.5dvh)";
@@ -126,21 +125,13 @@ export default function SenderLanding() {
       return;
     }
 
-    setPhase("starting");
     sound.currentTime = 0;
     sound.volume = 1;
     sound.muted = false;
-    // Give the preloaded effect one brief chance to start before animating silently.
-    const deadline = after(soundStartBudgetMs, () => {
-      sound.pause();
-      animateKnock();
-    });
-    function startAnimation() {
-      if (!timers.current.delete(deadline)) return;
-      window.clearTimeout(deadline);
-      animateKnock();
-    }
-    void sound.play().then(startAnimation, startAnimation);
+    // Animate immediately and let the knock play out. Pausing on a short
+    // start deadline silenced the effect on phones where play() settles late.
+    animateKnock();
+    void sound.play().catch(() => {});
   }
 
   function closeLogin() {

@@ -5,6 +5,7 @@ import { withPreviewLanguage } from "@/lib/preview-language";
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import type { ReceiverView } from "@/storage/types";
+import type { MediaCache } from "@/lib/client-media-cache";
 import { useWords } from "../../studio/controls";
 import GiftDialog from "../../studio/gift-dialog";
 import { GiftArt, type Gift } from "../../studio/gifts";
@@ -12,7 +13,7 @@ import artworkHulls from "../../studio/workshop-artwork.json";
 import StitchedButton from "../../studio/stitched-button";
 import GiftReveal from "./gift-reveal";
 import { createTreeKeepsake } from "./tree-keepsake";
-import { ornamentRotation, ornamentHeight, receiverTreeCopy, treeAsset, treeLights, treePositions, treeState } from "./tree-state";
+import { isGiftDropTarget, ornamentRotation, ornamentHeight, pointerGesture, receiverTreeCopy, treeAsset, treeLights, treePositions, treeState } from "./tree-state";
 import "../../studio/gift-workshop.css";
 import "./receiver-tree.css";
 
@@ -57,20 +58,26 @@ function TreeArt({ gifts, onOpen, fresh }: {gifts:(Gift|null)[];onOpen?:(index:n
   const {w}=useWords();
   const names={letter:w("打開信件","Open letter"),photo:w("打開照片","Open photo"),bear:w("打開泰迪熊","Open teddy bear"),snow:w("打開雪景球","Open snow globe"),ginger:w("打開薑餅人","Open gingerbread")};
   return <>
-    <div className="r07-tree-crop"><img src={treeAsset} alt="" /></div>
+    <div className="r07-tree-crop"><img src={treeAsset} alt="" fetchPriority="high" decoding="async" /></div>
     {treeLights.map(([x,y],i)=><i aria-hidden="true" key={i} className={i===0?"r07-light r07-star":"r07-light"} style={{left:`${x}%`,top:`${y}%`,"--delay":`${-i*.47}s`} as CSSProperties}/>)}
     {ornaments(gifts,onOpen,names,fresh)}
   </>;
 }
-export default function ReceiverTree({ calendar, date, selected, onHang, onBack, busy, error }: {
-  calendar: ReceiverView; date: string; selected: number | null; onHang: () => void; onBack: () => void; busy: boolean; error: string;
+export default function ReceiverTree({ mediaCache, calendar, date, selected, onHang, onBack, busy, error }: {
+  mediaCache: MediaCache; calendar: ReceiverView; date: string; selected: number | null; onHang: () => void; onBack: () => void; busy: boolean; error: string;
 }) {
   const { lang, w } = useWords();
   const room = useRef<HTMLElement>(null), target = useRef<HTMLDivElement>(null), giftArt = useRef<HTMLDivElement>(null);
   const drag = useRef<{id:number;x:number;y:number}|null>(null);
+  const suppressClickUntil = useRef(0);
+  const returnTimer = useRef<number | null>(null);
+  const [dropActive,setDropActive]=useState(false);
+  const [dropNotice,setDropNotice]=useState("");
   const [fresh,setFresh]=useState<number|null>(null);
   const [active, setActive] = useState<number|null>(null);
   const [media,setMedia]=useState<Media>({});
+  const [mediaFailures,setMediaFailures]=useState<Record<number,string>>({});
+  const [mediaRetry,setMediaRetry]=useState(0);
   const [sharing,setSharing]=useState(false);
   const [jpeg,setJpeg]=useState("");
   const [notice,setNotice]=useState("");
@@ -82,36 +89,88 @@ export default function ReceiverTree({ calendar, date, selected, onHang, onBack,
   const night=!pending&&status.count>0;
   const shareBlocked=slots.some(slot=>slot.progress.openedAt&&!slot.progress.hangingAt);
   const { title, subtitle } = receiverTreeCopy(date, !!pending, status, w);
-  const mediaIds=slots.filter(slot=>(slot.progress.hangingAt || slot.id===selected) && (slot.content?.image || slot.content?.audio)).map(slot=>slot.id).join(",");
+  const mediaIds=slots.filter(slot=>(slot.progress.hangingAt || slot.id===selected) && slot.content?.image).map(slot=>slot.id).join(",");
+  useEffect(()=>()=>{ if(returnTimer.current) window.clearTimeout(returnTimer.current); },[]);
   useEffect(()=>{
     if(!mediaIds)return;
-    const controller=new AbortController();
-    for(const id of mediaIds.split(",")) {
-      void fetch(`/api/gift/media/access?code=${encodeURIComponent(calendar.id)}&day=${id}`,{signal:controller.signal})
-        .then(async response=>{if(!response.ok)throw Error(); const data=await response.json();if(!controller.signal.aborted&&typeof data.url==="string")setMedia(previous=>({...previous,[id]:data.url}));})
-        .catch(()=>{});
-    }
-    return ()=>controller.abort();
-  },[calendar.id,mediaIds]);
+    let active=true;
+    void mediaCache.getMany(calendar.id,mediaIds.split(",").map(Number))
+      .then(result=>{
+        if(!active)return;
+        setMedia(previous=>({...previous,...result.media}));
+        setMediaFailures(previous=>{
+          const next={...previous};
+          for(const day of mediaIds.split(",").map(Number)) delete next[day];
+          return {...next,...result.failures};
+        });
+      })
+      .catch(()=>{});
+    return ()=>{active=false;};
+  },[calendar.id,mediaIds,mediaCache,mediaRetry]);
+  const activeAudio=active === null ? undefined : slots[active];
+  useEffect(()=>{
+    if (!activeAudio?.content?.audio || !activeAudio.progress.hangingAt) return;
+    let current=true;
+    void mediaCache.getMany(calendar.id,[activeAudio.id]).then(result=>{
+      if(!current)return;
+      setMedia(previous=>({...previous,...result.media}));
+      setMediaFailures(previous=>{
+        const next={...previous};
+        delete next[activeAudio.id];
+        return {...next,...result.failures};
+      });
+    }).catch(()=>{});
+    return ()=>{current=false;};
+  },[activeAudio?.id,activeAudio?.content?.audio,activeAudio?.progress.hangingAt,calendar.id,mediaCache,mediaRetry]);
   const gifts=slots.map(slot=>slot.progress.hangingAt?giftFrom(slot,media[slot.id]):null);
   const activeGift=active===null?null:gifts[active];
   function hang() {
     if(busy || !selectedSlot || !pending)return;
+    setDropActive(false);
+    setDropNotice("");
     setFresh(slots.findIndex(slot=>slot.id===selectedSlot.id));
     onHang();
+  }
+  function updateDropActive(element: HTMLButtonElement) {
+    const tree = target.current?.getBoundingClientRect();
+    const active = !!tree && isGiftDropTarget(element.getBoundingClientRect(), tree);
+    setDropActive(previous => previous === active ? previous : active);
+    return active;
   }
   function move(event:PointerEvent<HTMLButtonElement>){
     if(drag.current?.id!==event.pointerId)return;
     event.currentTarget.style.transform=`translate(${event.clientX-drag.current.x}px,${event.clientY-drag.current.y}px)`;
+    updateDropActive(event.currentTarget);
+  }
+  function returnGift(element: HTMLButtonElement) {
+    element.dataset.returning="true";
+    window.requestAnimationFrame(()=>{ element.style.transform=""; });
+    if(returnTimer.current) window.clearTimeout(returnTimer.current);
+    returnTimer.current=window.setTimeout(()=>{ delete element.dataset.returning; },320);
   }
   function release(event:PointerEvent<HTMLButtonElement>,drop:boolean){
     if(drag.current?.id!==event.pointerId)return;
-    drag.current=null;event.currentTarget.style.transform="";delete event.currentTarget.dataset.grabbed;
-    const rect=target.current?.getBoundingClientRect();
-    if(drop && rect && event.clientX>=rect.left&&event.clientX<=rect.right&&event.clientY>=rect.top&&event.clientY<=rect.bottom)hang();
+    const start=drag.current;
+    const element=event.currentTarget;
+    const gesture=pointerGesture(start,{x:event.clientX,y:event.clientY});
+    const canDrop=drop && updateDropActive(element);
+    drag.current=null;
+    delete element.dataset.grabbed;
+    setDropActive(false);
+    // Pointerup is followed by click; the gesture already decided the result.
+    suppressClickUntil.current=Date.now()+700;
+    if(drop && (gesture==="tap" || canDrop)){
+      element.style.transform="";
+      hang();
+      return;
+    }
+    if(drop && gesture==="drag") {
+      setDropNotice(w("再拖近一點，或點一下禮物掛上","Drag a little closer, or tap the gift to hang it"));
+    }
+    returnGift(element);
   }
   async function share(){
-    if(!room.current||!target.current||shareLoading||shareBlocked)return;
+    if(!room.current||!target.current||busy||shareLoading||shareBlocked)return;
     setNotice("");setShareLoading(true);setJpeg("");setSharing(true);
     try {
       setJpeg(await createTreeKeepsake(target.current,lang,gifts,{title,subtitle},status.complete));
@@ -125,18 +184,18 @@ export default function ReceiverTree({ calendar, date, selected, onHang, onBack,
     })}</div>}
     <a className="r07-back r07-top" href="/studio">{w("‹ 回到我的工作坊","‹ Back to my workshop")}</a>
     <div className="r07-content">
-      <header><h1>{title}</h1>{subtitle&&<p>{subtitle}</p>}{error&&<p role="alert">{error}</p>}</header>
+      <header><h1>{title}</h1>{error ? <p role="alert">{error}</p> : Object.keys(mediaFailures).length ? <p className="r07-media-notice" role="status">{w("有一份照片或錄音暫時無法讀取，其他禮物不受影響。","One photo or recording could not be loaded. The other gifts are unaffected.")} <button type="button" onClick={()=>setMediaRetry(value=>value+1)}>{w("重試","Retry")}</button></p> : dropNotice ? <p role="status">{dropNotice}</p> : subtitle&&<p>{subtitle}</p>}</header>
       <div className="r07-stage">
-        <div className="r07-tree" ref={target} aria-label={w("聖誕樹","Christmas tree")}>
-          <TreeArt gifts={gifts} onOpen={setActive} fresh={fresh}/>
+        <div className={`r07-tree${dropActive ? " drop-active" : ""}`} ref={target} aria-label={w("聖誕樹","Christmas tree")}>
+          <TreeArt gifts={gifts} onOpen={busy ? undefined : setActive} fresh={fresh}/>
         </div>
       </div>
       <div className="r07-actions">
-        {pending ? <><button type="button" className="r07-pending" disabled={busy} aria-label={w("拖動禮物到樹上，或按 Enter 掛上","Drag gift onto tree, or press Enter to hang")}
-          onPointerDown={event=>{if(event.button!==0)return;drag.current={id:event.pointerId,x:event.clientX,y:event.clientY};event.currentTarget.dataset.grabbed="true";event.currentTarget.setPointerCapture(event.pointerId);}}
+        {pending ? <><button type="button" className="r07-pending" disabled={busy} aria-label={w("點一下或拖動禮物到樹上，或按 Enter 掛上","Tap or drag the gift onto the tree, or press Enter to hang")}
+          onPointerDown={event=>{if(event.button!==0)return;if(returnTimer.current)window.clearTimeout(returnTimer.current);delete event.currentTarget.dataset.returning;event.currentTarget.style.transform="";setDropNotice("");drag.current={id:event.pointerId,x:event.clientX,y:event.clientY};event.currentTarget.dataset.grabbed="true";event.currentTarget.setPointerCapture(event.pointerId);}}
           onPointerMove={move} onPointerUp={event=>release(event,true)} onPointerCancel={event=>release(event,false)} onLostPointerCapture={event=>release(event,false)}
-          onClick={event=>{if(event.detail===0)hang();}}><Ornament gift={pending}/></button><button className="r07-back" type="button" onClick={onBack}>{w("‹ 返回","‹ Back")}</button></>
-          : <><StitchedButton onClick={()=>void share()} disabled={shareLoading||shareBlocked}>{w("分享我的聖誕樹","Share my tree")}</StitchedButton><button className="r07-back" type="button" onClick={onBack}>{w("‹ 返回","‹ Back")}</button></>}
+          onClick={event=>{if(event.detail!==0 && Date.now()<suppressClickUntil.current){suppressClickUntil.current=0;return;}if(event.detail===0)hang();}}><Ornament gift={pending}/></button><button className="r07-back" type="button" disabled={busy} onClick={onBack}>{w("‹ 返回","‹ Back")}</button></>
+          : <><StitchedButton onClick={()=>void share()} disabled={busy||shareLoading||shareBlocked}>{w("分享我的聖誕樹","Share my tree")}</StitchedButton><button className="r07-back" type="button" disabled={busy} onClick={onBack}>{w("‹ 返回","‹ Back")}</button></>}
       </div>
     </div>
     {active !== null && activeGift && <GiftReveal angle={ornamentRotation(active)} gift={activeGift} art={giftArt} onClose={()=>setActive(null)} onHang={()=>{}} onShare={()=>{}} onArtworkChange={()=>{}} shareBusy={false} notice="" treeGift />}

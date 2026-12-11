@@ -17,8 +17,8 @@ test("future gifts use the approved copy once every available gift is hung", () 
 test("pending placement takes priority, then the completed tree", () => {
   for (const date of ["2026-12-25", "2026-12-26"]) {
     const state = treeState(date, slots(7));
-    assert.deepEqual(receiverTreeCopy(date, true, state, en), {title: "Hang your gift!", subtitle: "Drag your gift onto the tree"});
-    assert.deepEqual(receiverTreeCopy(date, true, state, zh), {title: "掛上你的禮物！", subtitle: "把禮物拖到聖誕樹上"});
+    assert.deepEqual(receiverTreeCopy(date, true, state, en), {title: "Hang your gift!", subtitle: "Drag your gift onto the tree, or tap it to hang"});
+    assert.deepEqual(receiverTreeCopy(date, true, state, zh), {title: "掛上你的禮物！", subtitle: "把禮物拖到聖誕樹上，或點一下掛上"});
     assert.deepEqual(receiverTreeCopy(date, false, state, en), {title: "Merry Christmas!", subtitle: "Cheers to making\nmore memories together"});
     assert.deepEqual(receiverTreeCopy(date, false, state, zh), {title: "聖誕快樂！", subtitle: "一起創造更多美好的回憶吧"});
     assert.equal(state.snow, true);

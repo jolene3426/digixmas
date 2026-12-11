@@ -1,7 +1,7 @@
 "use client";
 
 import BackAction from "../../studio/back-action";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { signIn, signOut } from "next-auth/react";
 import { toCanvas } from "html-to-image";
 import type { ReceiverView } from "@/storage/types";
@@ -15,8 +15,9 @@ import ClaimLanding from "./claim-landing";
 import ReceiverCalendar from "./receiver-calendar";
 import { receiverDate } from "./calendar-state";
 import ReceiverTree from "./receiver-tree";
+import { createMediaCache } from "@/lib/client-media-cache";
 import { createKeepsakeBackground, drawKeepsakeUrl } from "./tree-keepsake";
-import { ornamentRotation } from "./tree-state";
+import { ornamentRotation, restoreGiftHanging, saveOptimisticHang, treeAsset } from "./tree-state";
 import GiftReveal from "./gift-reveal";
 import "./interactive-gift.css";
 import { recipientCalendar, type UnifiedRecipient } from "./unified-recipient";
@@ -47,7 +48,9 @@ async function readRecipientProgress(id: string, timezone: string): Promise<Unif
 async function requestHanging(id: string, day: number, timezone: string) {
   const response = await fetch("/api/gift/open", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ giftCode: id, day, action: "hang", timezone }) });
-  if (!response.ok) throw new Error("無法儲存進度，請再試一次。");
+  const result = await response.json().catch(() => null);
+  // The hang endpoint reports an ineligible day as 200 { ok: false }.
+  if (!response.ok || result?.ok !== true) throw new Error("無法儲存進度，請再試一次。");
 }
 
 type Props = { sender?: string | null; token?: string; calendarId?: string; environment: DisplayEnvironment };
@@ -70,12 +73,14 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   const [shareBusy, setShareBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const progressInFlight = useRef(false);
+  const hangGeneration = useRef(0);
   const [opening, setOpening] = useState<number | null>(null);
   const [needsName, setNeedsName] = useState(false);
   const [nameInput, setNameInput] = useState("");
   const [profileAttempt, setProfileAttempt] = useState(0);
   const [claimCalendarId, setClaimCalendarId] = useState<string | null>(null);
   const [accountEmail, setAccountEmail] = useState("");
+  const mediaCache = useMemo(() => createMediaCache(accountEmail), [accountEmail]);
   const [senderName, setSenderName] = useState("");
   const [calendarUrl, setCalendarUrl] = useState<string | null>(null);
   const [previewTestDate, setPreviewTestDate] = useState<string | null>(null);
@@ -83,6 +88,13 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   const claimInFlight = useRef(false);
   const [mediaUrl, setMediaUrl] = useState("");
   const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+  useEffect(() => {
+    // Warm the tree artwork while the calendar is showing so switching to
+    // the tree does not sit on the house shape waiting for the image.
+    const treeImage = new Image();
+    treeImage.src = treeAsset;
+  }, []);
 
   useEffect(() => {
     const onPageShow = (event: PageTransitionEvent) => {
@@ -207,29 +219,62 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
     finally { claimInFlight.current = false; setBusy(false); }
   }
 
-  async function progress(id: number, action: "opened" | "hanging", animateDrawer = false) {
+  async function progress(id: number, action: "opened", animateDrawer = false) {
     if (!calendar || busy || progressInFlight.current) return;
     progressInFlight.current = true;
-    if (action === "opened") setMediaUrl("");
+    setMediaUrl("");
     if (animateDrawer) setOpening(id);
     const reveal = animateDrawer ? new Promise<void>(resolve => window.setTimeout(resolve, 800)) : null;
     setBusy(true);
     try {
-      const response = await fetch("/api/gift/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: calendar.id, day: id, action: action === "hanging" ? "hang" : "open", timezone: zone(), ...(action === "opened" && token && new URLSearchParams(window.location.search).get("from") === "email" ? { fromEmail: true } : {}) }) });
+      const response = await fetch("/api/gift/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: calendar.id, day: id, action: "open", timezone: zone(), ...(token && new URLSearchParams(window.location.search).get("from") === "email" ? { fromEmail: true } : {}) }) });
       const result = await response.json();
-      if (!response.ok || (action === "opened" && !result.ok)) throw new Error("無法儲存進度，請再試一次。");
+      if (!response.ok || !result.ok) throw new Error("無法儲存進度，請再試一次。");
       const refreshed = await fetch("/api/gift/recipient", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: calendar.id, timezone: zone() }) });
       if (!refreshed.ok) throw new Error("無法讀取最新進度，請再試一次。");
       const updated = recipientCalendar(calendar.id, await refreshed.json(), zone());
-      if (action === "hanging" && !updated.slots.some(slot => slot.id === id && slot.progress.hangingAt)) {
-        throw new Error("無法儲存進度，請再試一次。");
-      }
       await reveal;
       setCalendar(updated);
-      if (action === "opened") setSelected(id);
+      setSelected(id);
       setMessage("");
     } catch (error) { setMessage(error instanceof Error && messages[error.message] ? error.message : "無法儲存進度。"); }
     finally { progressInFlight.current = false; setOpening(null); setBusy(false); }
+  }
+
+  async function hangGift(id: number) {
+    if (!calendar || busy || progressInFlight.current) return;
+    const slot = calendar.slots.find(item => item.id === id);
+    if (!slot || slot.progress.hangingAt) return;
+    const generation = ++hangGeneration.current;
+    progressInFlight.current = true;
+    setBusy(true);
+    setMessage("");
+    try {
+      // Show the ornament immediately; the hang response itself confirms the
+      // save, so no recipient refresh is needed before updating the tree.
+      await saveOptimisticHang({
+        calendar,
+        id,
+        hangingAt: new Date().toISOString(),
+        request: () => requestHanging(calendar.id, id, zone()),
+        onOptimistic: setCalendar,
+        onRollback: (previous, optimisticAt) => {
+          if (hangGeneration.current === generation) {
+            setCalendar(current => current ? restoreGiftHanging(current, previous, id, optimisticAt) : current);
+          }
+        },
+      });
+      if (hangGeneration.current === generation) setMessage("");
+    } catch (error) {
+      if (hangGeneration.current === generation) {
+        setMessage(error instanceof Error && messages[error.message] ? error.message : "無法儲存進度。");
+      }
+    } finally {
+      if (hangGeneration.current === generation) {
+        progressInFlight.current = false;
+        setBusy(false);
+      }
+    }
   }
 
   function goToTree() { setTree(true); }
@@ -325,12 +370,15 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   useEffect(() => {
     if (!calendar?.id || selected === null || !needsMedia) return;
     let active = true;
-    fetch(`/api/gift/media/access?code=${encodeURIComponent(calendar.id)}&day=${selected}`)
-      .then(async response => { if (!response.ok) throw new Error("媒體暫時無法讀取，請稍後再試。"); return response.json(); })
-      .then(result => { if (active) setMediaUrl(result.url); })
+    mediaCache.getMany(calendar.id, [selected])
+      .then(result => {
+        if (!active) return;
+        if (result.media[selected]) setMediaUrl(result.media[selected]);
+        else setMessage("媒體暫時無法讀取，請稍後再試。");
+      })
       .catch(error => { if (active) setMessage(error instanceof Error && messages[error.message] ? error.message : "媒體暫時無法讀取，請稍後再試。"); });
     return () => { active = false; };
-  }, [calendar?.id, selected, needsMedia]);
+  }, [calendar?.id, selected, needsMedia, mediaCache]);
   const gift: Gift | null = content?.kind ? { type: content.kind, text: content.note, signature: content.signature, caption: content.caption, frame: content.frame, paper: content.paper, dough: content.dough, photo: content.image ? mediaUrl : undefined, audio: content.audio ? mediaUrl : undefined } : null;
 
   if ((token || calendarId) && !calendar && !needsName && !switchAccount && !senderPreview && (login || claimCalendarId)) {
@@ -374,8 +422,8 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   }
 
   if (calendar && tree) {
-    return <ReceiverTree calendar={calendar} date={today} selected={slot?.id ?? null} busy={busy} error={message ? text(message) : ""}
-      onHang={() => { if (slot) void progress(slot.id, "hanging"); }}
+    return <ReceiverTree mediaCache={mediaCache} calendar={calendar} date={today} selected={slot?.id ?? null} busy={busy} error={message ? text(message) : ""}
+      onHang={() => { if (slot) void hangGift(slot.id); }}
       onBack={() => { setTree(false); setSelected(null); }} />;
   }
 

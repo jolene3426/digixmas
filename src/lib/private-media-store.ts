@@ -1,4 +1,5 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 const MARKER = 'digixmas-private-store-check';
 type Metadata = { pathname: string; url: string };
 
@@ -22,4 +23,20 @@ export async function verifyPrivateStore(rawStoreId: string, lookup: (path: stri
     const url = new URL(marker.url);
     return marker.pathname === MARKER && url.protocol === 'https:' && url.hostname === `${storeId}.private.blob.vercel-storage.com`;
   } catch { return false; }
+}
+
+const verified = new Map<string, { until: number; pending: Promise<boolean> }>();
+
+/** Cache successful checks briefly; token rotation and failed checks never reuse approval. */
+export async function verifyPrivateStoreCached(storeId: string, token: string, lookup: (path: string) => Promise<Metadata>): Promise<boolean> {
+  const normalized = normalizePrivateStoreId(storeId);
+  if (!normalized || !token) return false;
+  const key = `${normalized}:${createHash('sha256').update(token).digest('hex')}`;
+  const cached = verified.get(key);
+  if (cached && cached.until > Date.now()) return cached.pending;
+  const pending = verifyPrivateStore(normalized, lookup);
+  const item = { until: Date.now() + 30_000, pending };
+  verified.set(key, item);
+  if (!await pending && verified.get(key) === item) verified.delete(key);
+  return pending;
 }
