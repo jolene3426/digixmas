@@ -1,26 +1,35 @@
 "use client";
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
+import { LANG_COOKIE, type Lang } from "@/lib/request-language";
 import { backgroundMusicTrack, connectBackgroundMusic, muteSenderAudio, senderMuted } from "./editor-audio";
 import "./sender-controls.css";
 
-type Lang = "zh" | "en";
 export const Language = createContext<Lang>("zh");
-// Language choice survives reloads and page changes. The server snapshot is always "zh"
-// (the first-visit default), so hydration matches and the saved choice applies right after.
+// The server paints this request's language (manual cookie, otherwise Taiwan → zh).
+// That value is the hydration snapshot, so the first paint matches and a saved choice stays put.
 const LANG_KEY = "digixmas-lang";
+const LANG_MAX_AGE = 60 * 60 * 24 * 365;
+const defaultServerLanguage = { lang: "en" as Lang, manual: false };
+const ServerLanguage = createContext(defaultServerLanguage);
 const langListeners = new Set<() => void>();
 let memoryLang: Lang | null = null;
 let regionalLang: Lang = "en";
+let adoptedServerLanguage = false;
 let localeRequest: Promise<void> | null = null;
 function readLang(): Lang {
   if (memoryLang) return memoryLang;
   try { const saved = window.localStorage.getItem(LANG_KEY); if (saved === "zh" || saved === "en") return saved; } catch {}
   return regionalLang;
 }
+function writeLangCookie(next: Lang) {
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${LANG_COOKIE}=${next}; Path=/; Max-Age=${LANG_MAX_AGE}; SameSite=Lax${secure}`;
+}
 function saveLang(next: Lang) {
   memoryLang = next;
   try { window.localStorage.setItem(LANG_KEY, next); } catch { /* storage unavailable: keep in memory only */ }
+  try { writeLangCookie(next); } catch { /* cookie unavailable: localStorage still holds the choice */ }
   langListeners.forEach(listener => listener());
 }
 function subscribeLang(listener: () => void) {
@@ -29,15 +38,37 @@ function subscribeLang(listener: () => void) {
   return () => { langListeners.delete(listener); window.removeEventListener("storage", onStorage); };
 }
 export function useWords() { const lang=useContext(Language); return {lang, w:(zh:string,en:string)=>lang==="zh"?zh:en}; }
+export function LanguageRoot({ initialLang, manual = false, children }: { initialLang: Lang; manual?: boolean; children: ReactNode }) {
+  // Layout runs before the store's passive snapshot check, so a Taiwan first
+  // paint stays Traditional Chinese instead of snapping back to English.
+  useLayoutEffect(() => {
+    if (adoptedServerLanguage) return;
+    regionalLang = initialLang;
+    adoptedServerLanguage = true;
+  }, [initialLang]);
+  return <ServerLanguage.Provider value={{ lang: initialLang, manual }}>{children}</ServerLanguage.Provider>;
+}
 export function useLanguagePreference() {
-  const lang = useSyncExternalStore(subscribeLang, readLang, () => "en" as Lang);
+  const server = useContext(ServerLanguage);
+  const lang = useSyncExternalStore(subscribeLang, readLang, () => server.lang);
   useEffect(() => {
-    try { if (localStorage.getItem(LANG_KEY)) return; } catch { /* use regional default */ }
+    try {
+      const saved = localStorage.getItem(LANG_KEY);
+      if (saved === "zh" || saved === "en") { writeLangCookie(saved); return; }
+    } catch { /* storage unavailable: keep the server decision */ }
+    if (server.manual) return;
     if (!localeRequest) localeRequest = fetch("/api/locale", { cache: "no-store" })
       .then(response => response.ok ? response.json() : null)
-      .then(data => { regionalLang = data?.language === "zh" ? "zh" : "en"; langListeners.forEach(listener => listener()); })
+      .then(data => {
+        const next: Lang = data?.language === "zh" ? "zh" : "en";
+        // The document already painted Traditional Chinese from the request.
+        // A later locale response must not flip that first paint back to English.
+        if (next === regionalLang || (regionalLang === "zh" && next === "en")) return;
+        regionalLang = next;
+        langListeners.forEach(listener => listener());
+      })
       .catch(() => {});
-  }, []);
+  }, [server.lang, server.manual]);
   return { lang, toggleLanguage: () => saveLang(lang === "zh" ? "en" : "zh") };
 }
 

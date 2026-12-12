@@ -4,6 +4,7 @@ import { unclaimedInviteSender } from "@/lib/invite-store";
 import type { SubmissionDatabase } from "@/lib/submission-store";
 import { displayEnvironment } from "@/lib/display-environment";
 import { sharingMetadata } from "@/lib/sharing-metadata";
+import RequestLanguage from "../../request-language";
 import GiftReceiver from "./receiver";
 import "../../studio/studio.css";
 
@@ -17,7 +18,7 @@ async function Content({ params }: { params: Promise<{ token: string }> }) {
   const sender = isDbConfigured()
     ? await unclaimedInviteSender(sql() as unknown as SubmissionDatabase, token, process.env.LEGACY_SHARE_SECRET).catch(() => null)
     : null;
-  return <GiftReceiver sender={sender} environment={displayEnvironment(process.env.VERCEL_ENV)} token={token}/>;
+  return <RequestLanguage><GiftReceiver sender={sender} environment={displayEnvironment(process.env.VERCEL_ENV)} token={token}/></RequestLanguage>;
 }
 export default function Page({ params }: { params: Promise<{ token: string }> }) {
   return <Suspense fallback={<span aria-busy="true"/>}><Content params={params}/></Suspense>;
