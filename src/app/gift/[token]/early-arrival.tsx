@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { useWords } from "../../studio/controls";
 import { appleReminderIcs } from "@/lib/calendar-reminder";
@@ -10,6 +11,7 @@ import "./early-arrival.css";
 export default function EarlyArrival({ days, emailConsent, onEmail, notice, giftLink }: {
   days: number; emailConsent: boolean; onEmail: (enabled: boolean) => Promise<string | undefined>; notice: string; giftLink?: string | null;
 }) {
+  const router = useRouter();
   const { w, lang } = useWords();
   const [saving, setSaving] = useState(false);
   const [exported, setExported] = useState(false);
@@ -32,6 +34,7 @@ export default function EarlyArrival({ days, emailConsent, onEmail, notice, gift
   }
   return <><main className="gift-workshop r04-early" lang={lang === "zh" ? "zh-Hant" : "en"}>
     <div className="v15-frame" aria-hidden="true"><i /><i /><i /><i /></div>
+    <a className="r04-back" href="/studio"><span aria-hidden="true">‹</span>{w("回到我的工作坊", "Back to my workshop")}</a>
     <header>
       <h1>{lang === "zh" ? <>Oops 來早了<br />倒數日曆還不能開</> : "Ooh, you're early!"}</h1>
       <p>{w(`你的禮物還有${days}天才能開啟`, `${days} ${days === 1 ? "day" : "days"} until you can open your first gift`)}</p>
@@ -61,7 +64,9 @@ export default function EarlyArrival({ days, emailConsent, onEmail, notice, gift
       </div>
       {(notice || exportError) && <p role="alert">{notice || w("無法建立行事曆檔案。", "Could not create the calendar file.")}</p>}
     </section>
-    <a href="/studio"><span aria-hidden="true">‹</span>{w("回到我的工作坊", "Back to my workshop")}</a>
+    <div className="studio r04-create"><StitchedButton standalone onClick={() => router.push("/studio?create=1")}>
+      {w("我也要製作驚喜！", "I want to make one too!")}
+    </StitchedButton></div>
   </main>
   {confirmationOpen && <div className="studio" data-lang={lang}>
     <GiftDialog title={w("確認信寄出囉", "Confirmation sent")} variant="reminder-confirmation" onClose={() => setConfirmationOpen(false)} dismissOutside>

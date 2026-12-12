@@ -1,6 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Controls, useWords } from "./controls";
 import type { DisplayEnvironment } from "@/lib/display-environment";
@@ -13,11 +13,12 @@ import SenderPreview from "./sender-preview";
 import { ShareCalendar, WrapConfirmation } from "./sender-share";
 import { attemptCanDiscard, attemptMatchesGifts, closeAttempt, newAttempt, prepareAttempt, resolveAttemptForReplacement, startPolarCheckout, submitAttempt, SubmissionError, type Attempt, type SubmissionErrorKind } from "./unified-submission";
 import { GiftEditor, emptyGift, type Gift, type Kind } from "./gifts";
-import { QuotaExceededDialog, useQuota } from "./quota-display";
+import { isCreationLocked, QuotaExceededDialog, useQuota } from "./quota-display";
 import UnlockDialog from "./unlock-dialog";
 function shuffle<T>(items: T[]): T[] { const next = [...items]; for (let i = next.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [next[i], next[j]] = [next[j], next[i]]; } return next; }
 
 type StudioProps = {
+  startCreation?: boolean;
   accountEmail?: string | null;
   signOutControl?: ReactNode;
   signedIn: boolean;
@@ -30,7 +31,7 @@ export default function Studio(props: StudioProps) {
   return <Controls workshopIcons><StudioContent {...props} /></Controls>;
 }
 
-function StudioContent({ accountEmail, signOutControl, signedIn, environment, billingEnabled }: StudioProps) {
+function StudioContent({ accountEmail, signOutControl, signedIn, environment, billingEnabled, startCreation }: StudioProps) {
   const { w, lang } = useWords();
   const names: Record<Kind, string> = { letter: w("信件", "Letter"), photo: w("照片", "Photo"), bear: w("泰迪熊", "Teddy Bear"), snow: w("雪花球", "Snow Globe"), ginger: w("薑餅人", "Gingerbread") };
   const [sentCode, setSentCode] = useState("");
@@ -65,7 +66,9 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [nameInput, setNameInput] = useState("");
   const [profileError, setProfileError] = useState("");
-  const [quota, refreshQuota] = useQuota(signedIn ? accountEmail ?? null : null);
+  const [quota, refreshQuota, quotaSettled] = useQuota(signedIn ? accountEmail ?? null : null);
+  const creationHandled = useRef(false);
+  const canCreate = !signedIn || Boolean(profileName);
   const visitedDashboard = useRef(false);
 
   const hasEdits = gifts.some(Boolean) || editing !== null || recipient.trim().length > 0;
@@ -138,6 +141,21 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
     if (!await resolveAttemptBeforeReplacement()) return;
     setGifts(Array(7).fill(null)); setRecipient(""); setHintIndex(null); setError(""); setStep("edit");
   }
+  function enterCreation() {
+    if (isCreationLocked(quota)) showPaywall("dashboard");
+    else if (canCreate) void openEditor();
+  }
+  const resumeCreation = useEffectEvent(() => {
+    creationHandled.current = true;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("create");
+    window.history.replaceState(window.history.state, "", url);
+    if (quota) enterCreation();
+  });
+  useEffect(() => {
+    if (startCreation && !creationHandled.current && quotaSettled && (canCreate || profileLoaded || profileError)) resumeCreation();
+  }, [startCreation, quotaSettled, canCreate, profileLoaded, profileError]);
+
   async function leaveEditor() {
     if (hasEdits && !window.confirm(w("離開後，未送出的內容不會保存。要離開嗎？", "Your unsent content will not be saved. Leave?"))) return;
     if (!await resolveAttemptBeforeReplacement()) return;
@@ -354,10 +372,9 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
   return <main className="studio v14-sender" data-lang={lang} lang={lang === "zh" ? "zh-Hant" : "en"}><div className="studio-inner">{step !== "dashboard" && step !== "order" && step !== "preview" && step !== "share" && step !== "sent" && environment !== "production" && <p className="demo-label">{environment === "preview" ? w("隔離測試站 · 請僅使用假資料", "Isolated preview · Use sample data only") : w("本機測試 · 請僅使用假資料", "Local test · Use sample data only")}</p>}
     {step === "dashboard" && (
       <WorkshopDashboard name={profileName} dashboard={dashboard} dashboardError={dashboardError}
-        canCreate={!signedIn || Boolean(profileName)}
+        canCreate={canCreate}
         accountEmail={accountEmail}
         quota={quota}
-        onUnlock={() => showPaywall("dashboard")}
         signOutControl={signOutControl}
         profileSetup={<>
           {signedIn && profileLoaded && !profileName && <div>
@@ -367,7 +384,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
           </div>}
           {profileError && <p role="alert">{profileError}</p>}
         </>}
-        notices={null} onCreate={() => void openEditor()}
+        notices={null} onCreate={enterCreation}
         onPreview={key => { setSentCode(key); setStep("sent"); }}
         inviteInput={inviteInput} inviteError={inviteError} onClaim={openInvite}
         onInviteChange={value => { setInviteInput(value); setInviteError(""); }}
