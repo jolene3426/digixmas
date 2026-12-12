@@ -34,16 +34,23 @@ function ornamentTransform(gift: Gift, index: number) {
 }
 type View = "calendar" | "tree";
 
-export default function SenderPreview({
-  gifts, names, view, onView, recipient, onRecipient, error, pending, retry, onBack, onWrap, onCloseAttempt, onCheckStatus,
-}: {
+type PreviewProps = {
   gifts: (Gift | null)[];
   names: Record<Kind, string>;
   view: View; onView: (view: View) => void;
-  recipient: string; onRecipient: (value: string) => void;
+  recipient: string; onBack: () => void;
+} & ({
+  readOnly: true; onShare: () => void; onOpen: (index: number) => void;
+} | {
+  readOnly?: false; onRecipient: (value: string) => void;
   error: string; pending: boolean; retry: boolean;
-  onBack: () => void; onWrap: () => void; onCloseAttempt: () => void; onCheckStatus: () => void;
-}) {
+  onWrap: () => void; onCloseAttempt: () => void; onCheckStatus: () => void;
+});
+
+export default function SenderPreview(props: PreviewProps) {
+  const { gifts, names, view, onView, recipient, onBack } = props;
+  const pending = !props.readOnly && props.pending;
+  const retry = !props.readOnly && props.retry;
   const { w } = useWords();
   const [day, setDay] = useState<number | null>(null);
   const drawer = drawers.find(item => item.day === day);
@@ -72,7 +79,7 @@ export default function SenderPreview({
             return <div key={item.day}>
               {day === item.day && <img className="s06-open-drawer" src={`/v14/final-art/drawer-${item.day}.webp`} alt="" style={position} />}
               <button type="button" className="s06-drawer" aria-label={w(`12 月 ${item.day} 日`, `December ${item.day}`)}
-                aria-pressed={day === item.day} onClick={() => setDay(day === item.day ? null : item.day)} style={position} />
+                aria-pressed={day === item.day} onClick={() => props.readOnly ? props.onOpen(item.day - 19) : setDay(day === item.day ? null : item.day)} style={position} />
             </div>;
           })}
           {drawer && gift && <div key={drawer.day} className="s06-reveal" role="status" style={{
@@ -101,22 +108,26 @@ export default function SenderPreview({
         <button type="button" aria-pressed={view === "calendar"} onClick={() => onView("calendar")}>{w("倒數日曆", "Calendar")}</button>
         <button type="button" aria-pressed={view === "tree"} onClick={() => onView("tree")}>{w("聖誕樹", "Christmas Tree")}</button>
       </div>
-      <form className="s06-form" onSubmit={event => {
+      {props.readOnly ? <div className="s06-form">
+        <label htmlFor="recipient">{w("收件人", "Recipient")}</label>
+        <input id="recipient" value={recipient} readOnly />
+        <StitchedButton standalone type="button" onClick={props.onShare}>{w("分享連結", "Share link")}</StitchedButton>
+      </div> : <form className="s06-form" onSubmit={event => {
         event.preventDefault();
-        if (!pending && recipient.trim()) onWrap();
+        if (!pending && recipient.trim()) props.onWrap();
       }}>
-        <label htmlFor="recipient">{w("要送給誰呢？ *", "Who’s it for? *")}</label>
+        <label htmlFor="recipient">{w("你要送給誰？（name） *", "Who’s it for? (name) *")}</label>
         <input id="recipient" value={recipient} maxLength={80} required autoComplete="off" disabled={pending || retry}
-          onChange={event => onRecipient(event.target.value)} />
-        {error && <p role="alert">{error}</p>}
+          onChange={event => props.onRecipient(event.target.value)} />
+        {props.error && <p role="alert">{props.error}</p>}
         <StitchedButton standalone type="submit" disabled={pending || !recipient.trim() || gifts.some(item => !item)}>
           {pending ? w("處理中…", "Sending…") : retry ? w("重試這次送出", "Retry this attempt") : w("都做好啦！", "Wrap it up!")}
         </StitchedButton>
         {retry && <div className="s06-retry">
-          <button type="button" className="secondary" disabled={pending} onClick={onCloseAttempt}>{w("結束這次送出並返回修改", "Close this attempt and edit")}</button>
-          <button type="button" className="secondary" disabled={pending} onClick={onCheckStatus}>{w("返回工作坊查看狀態", "Check status in workshop")}</button>
+          <button type="button" className="secondary" disabled={pending} onClick={props.onCloseAttempt}>{w("結束這次送出並返回修改", "Close this attempt and edit")}</button>
+          <button type="button" className="secondary" disabled={pending} onClick={props.onCheckStatus}>{w("返回工作坊查看狀態", "Check status in workshop")}</button>
         </div>}
-      </form>
+      </form>}
     </div>
   </section>;
 }

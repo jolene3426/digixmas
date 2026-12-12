@@ -33,7 +33,7 @@ type Props = {
   inviteError: string;
   onCreate: () => void;
   onUnlock: () => void;
-  onShare: (key: string) => void;
+  onPreview: (key: string) => void;
   onInviteChange: (value: string) => void;
   onClaim: (event: FormEvent<HTMLFormElement>) => void;
 };
@@ -101,7 +101,7 @@ function WorkshopTitle({ title, lang }: { title: string; lang: "zh" | "en" }) {
 
 export default function WorkshopDashboard({
   name, accountEmail, signOutControl, profileSetup, notices, dashboard, dashboardError, canCreate, quota,
-  inviteInput, inviteError, onCreate, onUnlock, onShare, onInviteChange, onClaim,
+  inviteInput, inviteError, onCreate, onUnlock, onPreview, onInviteChange, onClaim,
 }: Props) {
   const { w, lang } = useWords();
   const sent = dashboard?.sent.filter(item => item.status === "shared");
@@ -177,10 +177,10 @@ export default function WorkshopDashboard({
                 <li key={item.id}>
                   <button type="button" className={styles.madeCard} disabled={!item.shareKey || refunded}
                     data-refunded={refunded ? "true" : undefined}
-                    onClick={() => onShare(item.shareKey)}
+                    onClick={() => onPreview(item.shareKey)}
                     aria-label={refunded
                       ? `${item.recipientName || w("日曆", "Calendar")}: ${refundedLabel}`
-                      : `${w("查看分享連結", "View share link")}: ${item.recipientName || w("日曆", "Calendar")}`}>
+                      : `${w("預覽日曆", "Preview calendar")}: ${item.recipientName || w("日曆", "Calendar")}`}>
                     <span className={styles.cardIcon}>
                       <Image src="/v14/sender-workshop/made-cookie.png" alt="" width={48} height={48} />
                     </span>

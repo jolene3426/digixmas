@@ -67,7 +67,7 @@ export function WrapConfirmation({ onCancel, onConfirm, onBack, sending, wrapped
   </GiftDialog>;
 }
 
-export function ShareCalendar({ url, onBack }: { url: string; onBack: () => void }) {
+export function ShareCalendar({ url, onBack, returnAfterCopy }: { url: string; returnAfterCopy?: boolean; onBack: () => void }) {
   const { lang, w } = useWords();
   const shareUrl = withPreviewLanguage(url, lang);
   const link = useRef<HTMLInputElement>(null);
@@ -109,6 +109,7 @@ export function ShareCalendar({ url, onBack }: { url: string; onBack: () => void
     copying.current = true;
     try {
       await navigator.clipboard.writeText(shareUrl);
+      if (returnAfterCopy) return onBack();
       setCopied(true);
       setHasCopied(true);
       setCopyError(false);
@@ -145,7 +146,7 @@ export function ShareCalendar({ url, onBack }: { url: string; onBack: () => void
         <p id="coffee-prompt">{w("喜歡這次製作的小驚喜嗎？", "Enjoyed making your surprise?")}</p>
         <a className="secondary share-coffee-button" href="https://ko-fi.com/digixmas" target="_blank" rel="noreferrer">{w("請我們喝杯咖啡！", "Buy us a coffee!")}</a>
       </section>}
-      <section className="share-feedback" aria-labelledby="share-note-title">
+      {!returnAfterCopy && <section className="share-feedback" aria-labelledby="share-note-title">
         <h2 id="share-note-title">{w("留言給開發者", "Leave us a note")}</h2>
         <p>{w("給我們一點建議，或打聲招呼！", "A suggestion or just a hello")}</p>
         <form onSubmit={sendNote} onInput={event => {
@@ -170,7 +171,7 @@ export function ShareCalendar({ url, onBack }: { url: string; onBack: () => void
         </form>
         {noteState === "saved" && <p className="share-note-availability" role="status">{w("謝謝你！", "Thank you!")}</p>}
         {noteState === "failed" && <p className="share-note-availability" role="alert">{w("留言未能送出，請再試一次。", "Could not send your note. Please try again.")}</p>}
-      </section>
+      </section>}
     </div>
   </section>;
 }
