@@ -9,6 +9,10 @@ import styles from "./workshop-dashboard.module.css";
 
 export type QuotaInfo = { limit: number | null; used: number; remaining: number | null; exempt: boolean };
 
+export function isCreationLocked(quota: QuotaInfo | null) {
+  return Boolean(quota && !quota.exempt && quota.remaining !== null && quota.remaining <= 0);
+}
+
 export function QuotaLine({ quota }: { quota: QuotaInfo }) {
   const { w } = useWords();
   const label = allowanceLabel(quota);
@@ -16,24 +20,29 @@ export function QuotaLine({ quota }: { quota: QuotaInfo }) {
 }
 
 /** A previous balance expires as soon as an account change or refresh starts. */
-export function useQuota(account: string | null): [QuotaInfo | null, () => void] {
+export function useQuota(account: string | null): [QuotaInfo | null, () => void, boolean] {
   const [revision, setRevision] = useState(0);
-  const [snapshot, setSnapshot] = useState<{ account: string; revision: number; quota: QuotaInfo } | null>(null);
+  const [snapshot, setSnapshot] = useState<{ account: string; revision: number; quota: QuotaInfo | null } | null>(null);
   useEffect(() => {
     if (!account) return;
     const controller = new AbortController();
     fetch("/api/account/quota", { cache: "no-store", signal: controller.signal })
       .then(response => response.ok ? response.json() : null)
       .then(data => {
-        if (controller.signal.aborted || !data || typeof data !== "object") return;
+        if (controller.signal.aborted) return;
+        if (!data || typeof data !== "object") {
+          setSnapshot({ account, revision, quota: null });
+          return;
+        }
         const quota = { limit: data.limit ?? null, used: Number(data.used ?? 0), remaining: data.remaining ?? null, exempt: Boolean(data.exempt) };
         setSnapshot({ account, revision, quota });
       })
-      .catch(() => { /* The backend will check eligibility at submission. */ });
+      .catch(() => { if (!controller.signal.aborted) setSnapshot({ account, revision, quota: null }); });
     return () => controller.abort();
   }, [account, revision]);
   const refresh = useCallback(() => setRevision(value => value + 1), []);
-  return [snapshot?.account === account && snapshot.revision === revision ? snapshot.quota : null, refresh];
+  const current = snapshot?.account === account && snapshot.revision === revision ? snapshot : null;
+  return [current?.quota ?? null, refresh, Boolean(current)];
 }
 
 export function QuotaExceededDialog({ onClose, recovery }: {
