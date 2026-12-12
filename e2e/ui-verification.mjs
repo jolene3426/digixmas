@@ -337,10 +337,76 @@ async function verifyClaimContracts(page, base) {
   console.log("PASS seven promo states and Workshop allowance (EN/TC, API fixtures)");
 }
 
+async function verifySentCalendar(browser, base) {
+  const context = await browser.newContext({ viewport: { width: 375, height: 667 } });
+  const cookie = "authjs.session-token";
+  const value = await encode({ secret: "isolated-ui-verification-session-secret", salt: cookie,
+    token: { sub: "sender-qa", email: "sender@example.invalid", name: "Sam" } });
+  await context.addCookies([{ name: cookie, value, url: base }]);
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    localStorage.setItem("digixmas-lang", "en");
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: async text => { window.copiedLink = text; },
+    } });
+  });
+  const code = "abcdefghijk2";
+  const writes = [];
+  const gifts = ["letter", "photo", "ginger", "snow", "bear", "letter", "photo"].map(type => ({
+    type, text: "December letter", signature: "Sam",
+    photo: type === "photo" ? "/v14/sender-preview/tree.png" : undefined,
+    audio: type === "bear" ? "/audio/sfx-door-knock-boost.flac" : undefined,
+  }));
+  await page.route("**/api/**", route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() !== "GET") writes.push(path);
+    const fixtures = {
+      "/api/profile": { name: "Sam" },
+      "/api/dashboard": { sent: [{ id: "1", recipientName: "Mia", shareKey: code, status: "shared" }], received: [] },
+      "/api/account/quota": { limit: 1, used: 1, remaining: 0, exempt: false },
+      "/api/gift/sender-preview": { recipient: "Mia", gifts, expired: false },
+    };
+    return route.fulfill({ json: fixtures[path] ?? {} });
+  });
+  await page.goto(base + "/studio");
+  const card = page.getByRole("button", { name: /Mia/ });
+  await card.click();
+  const recipient = page.locator("#recipient");
+  assert.equal(await recipient.inputValue(), "Mia");
+  assert.equal(await recipient.isEditable(), false);
+  assert.equal(await page.locator(".s06-preview form").count(), 0);
+  await page.locator(".language-toggle:visible").click();
+  await page.getByRole("button", { name: "分享連結" }).waitFor();
+  for (const [index, gift] of gifts.entries()) {
+    await page.locator(".s06-drawer").nth(index).click();
+    const dialog = page.locator("dialog[open]");
+    await dialog.locator(`[data-gift="${gift.type}"]`).waitFor();
+    assert.equal(Math.round((await dialog.boundingBox()).width), 375);
+    if (gift.type === "letter") assert.match(await dialog.innerText(), /December letter/);
+    if (gift.type === "photo") await dialog.locator(".v15-photo-window").evaluate(img => img.decode());
+    if (gift.type === "bear") {
+      await dialog.locator(".r06-interactive").click();
+      await page.waitForFunction(() => document.querySelector("dialog audio")?.currentTime > 0);
+    }
+    await dialog.locator(".v15-close").click();
+  }
+  await page.locator(".s06-tabs button").last().click();
+  assert.equal(await page.locator(".s06-ornament:visible").count(), 7);
+  await page.locator(".s06-form button").click();
+  await page.locator(".share-link-group button.v15-primary").click();
+  await card.click();
+  await recipient.waitFor();
+  assert.equal(await page.evaluate(() => new URL(window.copiedLink).pathname), "/gift/" + code);
+  assert.deepEqual(writes, []);
+  await context.close();
+}
+
 let browser;
 try {
   const base = await serverOrigin();
   browser = await chromium.launch({ executablePath: process.env.UI_CHROMIUM_EXECUTABLE });
+  await verifySentCalendar(browser, base);
   for (const input of ["mouse", "touch"]) {
     const context = await browser.newContext({
       viewport: { width: 393, height: input === "mouse" ? 852 : 696 },

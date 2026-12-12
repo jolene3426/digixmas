@@ -152,3 +152,16 @@
 }
 .studio .s06-preview :is(button, input):focus-visible { outline: 2px solid #63391f; outline-offset: 2px; }
 .s06-retry { display: grid; gap: 8px; margin-top: 8px; }
+
+.studio .sent-reveal dialog.v15-tree-gift {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+  padding-top: max(16px, env(safe-area-inset-top));
+  --reopened-art-height: min(420px, 60dvh, 96cqw);
+}
+.studio .sent-reveal .v15-tree-gift .r07-pop-stage {
+  height: 68dvh;
+}

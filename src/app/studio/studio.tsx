@@ -8,6 +8,7 @@ import GiftDialog from "./gift-dialog";
 import GiftWorkshop from "./gift-workshop";
 import WorkshopDashboard, { type DashboardData } from "./workshop-dashboard";
 import ArrangeGifts from "./arrange-gifts";
+import SentCalendar from "./sent-calendar";
 import SenderPreview from "./sender-preview";
 import { ShareCalendar, WrapConfirmation } from "./sender-share";
 import { attemptCanDiscard, attemptMatchesGifts, closeAttempt, newAttempt, prepareAttempt, resolveAttemptForReplacement, startPolarCheckout, submitAttempt, SubmissionError, type Attempt, type SubmissionErrorKind } from "./unified-submission";
@@ -32,7 +33,8 @@ export default function Studio(props: StudioProps) {
 function StudioContent({ accountEmail, signOutControl, signedIn, environment, billingEnabled }: StudioProps) {
   const { w, lang } = useWords();
   const names: Record<Kind, string> = { letter: w("信件", "Letter"), photo: w("照片", "Photo"), bear: w("泰迪熊", "Teddy Bear"), snow: w("雪花球", "Snow Globe"), ginger: w("薑餅人", "Gingerbread") };
-  const [step, setStep] = useState<"dashboard" | "edit" | "order" | "preview" | "share">("dashboard");
+  const [sentCode, setSentCode] = useState("");
+  const [step, setStep] = useState<"dashboard" | "edit" | "order" | "preview" | "sent" | "share">("dashboard");
   const [gifts, setGifts] = useState<(Gift | null)[]>(Array(7).fill(null));
   const [inviteInput, setInviteInput] = useState("");
   const [inviteError, setInviteError] = useState("");
@@ -349,7 +351,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
     }
   }
 
-  return <main className="studio v14-sender" data-lang={lang} lang={lang === "zh" ? "zh-Hant" : "en"}><div className="studio-inner">{step !== "dashboard" && step !== "order" && step !== "preview" && step !== "share" && environment !== "production" && <p className="demo-label">{environment === "preview" ? w("隔離測試站 · 請僅使用假資料", "Isolated preview · Use sample data only") : w("本機測試 · 請僅使用假資料", "Local test · Use sample data only")}</p>}
+  return <main className="studio v14-sender" data-lang={lang} lang={lang === "zh" ? "zh-Hant" : "en"}><div className="studio-inner">{step !== "dashboard" && step !== "order" && step !== "preview" && step !== "share" && step !== "sent" && environment !== "production" && <p className="demo-label">{environment === "preview" ? w("隔離測試站 · 請僅使用假資料", "Isolated preview · Use sample data only") : w("本機測試 · 請僅使用假資料", "Local test · Use sample data only")}</p>}
     {step === "dashboard" && (
       <WorkshopDashboard name={profileName} dashboard={dashboard} dashboardError={dashboardError}
         canCreate={!signedIn || Boolean(profileName)}
@@ -366,10 +368,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
           {profileError && <p role="alert">{profileError}</p>}
         </>}
         notices={null} onCreate={() => void openEditor()}
-        onShare={key => {
-          setUrl(new URL(`/gift/${encodeURIComponent(key)}`, window.location.origin).toString());
-          setStep("share");
-        }}
+        onPreview={key => { setSentCode(key); setStep("sent"); }}
         inviteInput={inviteInput} inviteError={inviteError} onClaim={openInvite}
         onInviteChange={value => { setInviteInput(value); setInviteError(""); }}
       />
@@ -391,6 +390,8 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
       onWrap={() => { setError(""); setWrapError(null); setPayError(""); setWrapOpen(true); }}
       onCloseAttempt={() => void returnToEditing()} onCheckStatus={() => void checkSubmissionStatus()}
     />}
+    {step === "sent" && signedIn && <SentCalendar key={accountEmail} code={sentCode} names={names}
+      onBack={() => { setSentCode(""); setStep("dashboard"); }} />}
     {step === "share" && <ShareCalendar url={url} onBack={() => setStep("dashboard")} />}
     {step === "preview" && wrapOpen && <WrapConfirmation
       onCancel={() => { if (!sending) { setWrapOpen(false); setWrapError(null); } }}
