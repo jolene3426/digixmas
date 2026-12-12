@@ -12,14 +12,15 @@ export type UnifiedRecipient = {
   calendarUrl?: string | null;
   previewTestDate?: string | null;
   days: UnifiedDay[];
-  settings: { email_consent: boolean } | null;
+  canChooseStart?: boolean;
+  settings: { timezone?: string; email_consent: boolean } | null;
 };
 
 /** Adapt the server's authorised recipient view for the existing screen. */
 export function recipientCalendar(id: string, result: UnifiedRecipient, timezone: string): ReceiverView {
   const kinds = new Set(["letter", "photo", "bear", "snow", "ginger"]);
   return {
-    id, status: "shared", timezone, createdAt: "", recipientName: result.recipientName, shareKey: "",
+    id, status: "shared", timezone: result.settings?.timezone ?? timezone, canChooseStart: result.canChooseStart, createdAt: "", recipientName: result.recipientName, shareKey: "",
     slots: result.days.map(day => {
       const details = day.details ?? {};
       const kind = day.unlocked && day.type && kinds.has(day.type) ? day.type as GiftContent["kind"] : "";

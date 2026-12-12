@@ -88,7 +88,7 @@ export default function ReceiverTree({ mediaCache, calendar, date, selected, onH
   const status=treeState(date,slots);
   const night=!pending&&status.count>0;
   const shareBlocked=slots.some(slot=>slot.progress.openedAt&&!slot.progress.hangingAt);
-  const { title, subtitle } = receiverTreeCopy(date, !!pending, status, w);
+  const { title, subtitle } = receiverTreeCopy(date, !!pending, status, w, slots[6]?.date);
   const mediaIds=slots.filter(slot=>(slot.progress.hangingAt || slot.id===selected) && slot.content?.image).map(slot=>slot.id).join(",");
   useEffect(()=>()=>{ if(returnTimer.current) window.clearTimeout(returnTimer.current); },[]);
   useEffect(()=>{

@@ -8,14 +8,15 @@ export function showTomorrowReminder(date: string) {
 }
 
 export function calendarState(date: string, slots: readonly {date: string; progress: {openedAt: string | null}}[]) {
-  const afterChristmas = date > "2026-12-25";
+  const end = slots[6]?.date ?? "2026-12-25";
+  const afterChristmas = date > end;
   const allOpened = slots.length === 7 && slots.every(slot => slot.progress.openedAt);
   const missed = slots.some(slot => slot.date < date && !slot.progress.openedAt);
   const todayOpened = slots.some(slot => slot.date === date && slot.progress.openedAt);
   return {
     afterChristmas,
     subtitle: allOpened ? "all" : afterChristmas ? "remaining" : todayOpened ? "opened" : "tap",
-    supporting: afterChristmas ? "blank" : missed ? "catch-up" : date === "2026-12-25" ? "christmas" : "countdown",
-    daysRemaining: Math.max(0, (Date.parse("2026-12-25") - Date.parse(date)) / 86400000),
+    supporting: afterChristmas ? "blank" : missed ? "catch-up" : date === end ? "christmas" : "countdown",
+    daysRemaining: Math.max(0, (Date.parse(end) - Date.parse(date)) / 86400000),
   } as const;
 }

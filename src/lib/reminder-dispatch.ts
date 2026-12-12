@@ -1,9 +1,10 @@
 import 'server-only';
+import { FIXED_START, giftDate } from './countdown';
 import { isGiftCode } from './gift-code';
 import type { SubmissionDatabase } from './submission-store';
 import { MailNotAcceptedError } from './resend-provider';
 
-type Reminder = { code: string; kind: string; day: number; to: string; idempotencyKey: string; consentAt: string | null; language?: 'zh' | 'en'; recipient?: string; sender?: string; remaining?: number };
+type Reminder = { early?: boolean; code: string; kind: string; day: number; to: string; idempotencyKey: string; consentAt: string | null; language?: 'zh' | 'en'; recipient?: string; sender?: string; remaining?: number };
 type Provider = (reminder: Reminder) => Promise<void>;
 
 type Names = { recipient: string; sender: string; language: 'zh' | 'en' };
@@ -49,12 +50,12 @@ export async function dispatchReminder(db: SubmissionDatabase, code: string, kin
   if (!isGiftCode(code) || !['recipient_confirm', 'sender_unbound', 'start', 'catchup', 'final'].includes(kind) || !Number.isInteger(day) || Number.isNaN(now.getTime())) return 'missing';
   if (kind === 'recipient_confirm') {
     if (day !== 0) return 'missing';
-    const claimed = await db.query("UPDATE digixmas.reminder_outbox r SET status='sending',updated_at=now() FROM digixmas.gifts g JOIN digixmas.recipient_settings s ON s.gift_code=g.gift_code WHERE r.gift_code=$1 AND r.kind='recipient_confirm' AND r.day=0 AND r.status='queued' AND g.gift_code=r.gift_code AND g.completed_at IS NOT NULL AND g.recipient_email IS NOT NULL AND s.email_consent=true AND s.consent_at IS NOT NULL AND s.timezone IS NOT NULL AND ($2::timestamptz AT TIME ZONE s.timezone)::date < date '2026-12-19' RETURNING g.recipient_email AS address,s.consent_at::text AS consent_at,r.language,g.recipient_name,g.sender_name,g.sender_email", [code, now.toISOString()]);
+    const claimed = await db.query("UPDATE digixmas.reminder_outbox r SET status='sending',updated_at=now() FROM digixmas.gifts g JOIN digixmas.recipient_settings s ON s.gift_code=g.gift_code WHERE r.gift_code=$1 AND r.kind='recipient_confirm' AND r.day=0 AND r.status='queued' AND g.gift_code=r.gift_code AND g.completed_at IS NOT NULL AND g.recipient_email IS NOT NULL AND s.email_consent=true AND s.consent_at IS NOT NULL AND s.timezone IS NOT NULL AND ($2::timestamptz AT TIME ZONE s.timezone)::date < date '2026-12-19' RETURNING to_jsonb(s)->>'start_date' AS start_date,g.recipient_email AS address,s.consent_at::text AS consent_at,r.language,g.recipient_name,g.sender_name,g.sender_email", [code, now.toISOString()]);
     if (!claimed.length) return 'missing';
     const row = claimed[0];
     try {
       const names = await resolveNames(db, row.address, row.recipient_name, row.sender_name, row.sender_email, row.language);
-      await provider({ code, kind, day, to: String(row.address), idempotencyKey: `digixmas/${code}/${kind}/0`, consentAt: consentStamp(row.consent_at), language: names.language, recipient: names.recipient, sender: names.sender, remaining: await unopenedCount(db, code, kind, day) });
+      await provider({ ...(typeof row.start_date === 'string' && row.start_date < FIXED_START ? { early: true } : {}), code, kind, day, to: String(row.address), idempotencyKey: `digixmas/${code}/${kind}/0`, consentAt: consentStamp(row.consent_at), language: names.language, recipient: names.recipient, sender: names.sender, remaining: await unopenedCount(db, code, kind, day) });
       const saved = await db.query("UPDATE digixmas.reminder_outbox SET status='sent',updated_at=now() WHERE gift_code=$1 AND kind='recipient_confirm' AND day=0 AND status='sending' RETURNING gift_code", [code]);
       return saved.length ? 'sent' : 'unknown';
     } catch (error) {
@@ -66,17 +67,19 @@ export async function dispatchReminder(db: SubmissionDatabase, code: string, kin
       return 'unknown';
     }
   }
-  const [row] = await db.query("SELECT r.status,g.sender_timezone,s.timezone FROM digixmas.reminder_outbox r JOIN digixmas.gifts g ON g.gift_code=r.gift_code LEFT JOIN digixmas.recipient_settings s ON s.gift_code=g.gift_code WHERE r.gift_code=$1 AND r.kind=$2 AND r.day=$3", [code, kind, day]);
+  const [row] = await db.query("SELECT r.status,g.sender_timezone,s.timezone,to_jsonb(s)->>'start_date' AS start_date FROM digixmas.reminder_outbox r JOIN digixmas.gifts g ON g.gift_code=r.gift_code LEFT JOIN digixmas.recipient_settings s ON s.gift_code=g.gift_code WHERE r.gift_code=$1 AND r.kind=$2 AND r.day=$3", [code, kind, day]);
   if (!row || row.status !== 'queued') return 'missing';
-  const zone = 'Asia/Taipei';
+  const start = typeof row.start_date === 'string' ? row.start_date : FIXED_START;
+  const early = start < FIXED_START && kind !== 'sender_unbound';
+  const zone = early && typeof row.timezone === 'string' ? row.timezone : 'Asia/Taipei';
   const date = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
-  const expectedDate = kind === 'sender_unbound' ? '2026-12-21' : `2026-12-${18 + day}`;
+  const expectedDate = kind === 'sender_unbound' ? '2026-12-21' : giftDate(start, day);
   if (kind !== 'sender_done' && date !== expectedDate) {
     await db.query("UPDATE digixmas.reminder_outbox SET status='cancelled',updated_at=now() WHERE gift_code=$1 AND kind=$2 AND day=$3 AND status='queued'", [code, kind, day]);
     return 'cancelled';
   }
   if (kind !== 'sender_done') {
-    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: zone as string, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
     const hour = Number(parts.find(part => part.type === 'hour')?.value);
     const minute = Number(parts.find(part => part.type === 'minute')?.value);
     if (hour * 60 + minute < 18 * 60 + 30) return 'missing';
@@ -92,7 +95,7 @@ export async function dispatchReminder(db: SubmissionDatabase, code: string, kin
     const unbound = kind === 'sender_unbound';
     // sender_unbound is read by the sender, so its language follows the sender; every other kind follows the recipient.
     const names = await resolveNames(db, unbound ? null : row.address, row.recipient_name, row.sender_name, unbound ? row.address : row.sender_email, row.language);
-    await provider({ code, kind, day, to: String(row.address), idempotencyKey: `digixmas/${code}/${kind}/${day}`, consentAt: kind === 'sender_unbound' || kind === 'sender_done' || !row.consent_at ? null : consentStamp(row.consent_at), language: names.language, recipient: names.recipient, sender: names.sender, remaining: await unopenedCount(db, code, kind, day) });
+    await provider({ ...(early ? { early: true } : {}), code, kind, day, to: String(row.address), idempotencyKey: `digixmas/${code}/${kind}/${day}`, consentAt: kind === 'sender_unbound' || kind === 'sender_done' || !row.consent_at ? null : consentStamp(row.consent_at), language: names.language, recipient: names.recipient, sender: names.sender, remaining: await unopenedCount(db, code, kind, day) });
     const saved = await db.query("UPDATE digixmas.reminder_outbox SET status='sent',updated_at=now() WHERE gift_code=$1 AND kind=$2 AND day=$3 AND status='sending' RETURNING gift_code", [code, kind, day]);
     return saved.length ? 'sent' : 'unknown';
   } catch (error) {

@@ -146,6 +146,10 @@ async function finalizeCore(
     }]),
     ...media.map(item => ({ text: "SELECT 1 / ((EXISTS (SELECT 1 FROM digixmas.submission_media WHERE media_id=$1 AND gift_code=$2 AND sender_email=$3 AND kind=$4 AND status='ready' AND sha256 IS NOT NULL AND now() < timestamptz '2027-01-31 16:00:00+00'))::int)", values: [item.id, data.idempotencyKey, owner, item.kind] })),
     { text: "INSERT INTO digixmas.gifts (gift_code, sender_email, recipient_name, completed_at, sender_timezone, sender_language) VALUES ($1, $2, $3, now(), $4, $5)", values: [data.idempotencyKey, owner, data.recipientName, data.timezone, data.language] },
+    ...(data.allowEarlyStart ? [{
+      text: "UPDATE digixmas.gifts SET allow_early_start=true WHERE gift_code=$1 AND sender_email=$2",
+      values: [data.idempotencyKey, owner],
+    }] : []),
     // 付費綁定和打包成功寫在同一筆交易裡：這條語句只在「這份日曆
     // 超出免費／親友額度」時才寫入 calendar_unlocks，而且一定在
     // gifts 的 INSERT 之後（要靠 gifts 列做 FK、靠 completed_at

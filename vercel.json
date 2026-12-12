@@ -1,3 +1,4 @@
 {
+  "git": { "deploymentEnabled": { "feat/flexible-countdown-start": false } },
   "crons": [{ "path": "/api/cron/reminders", "schedule": "30 10 * * *" }]
 }

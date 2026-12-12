@@ -3,12 +3,14 @@
 import BackAction from "../../studio/back-action";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { signIn, signOut } from "next-auth/react";
+import { shareFontCss } from "./share-fonts";
 import { toCanvas } from "html-to-image";
 import type { ReceiverView } from "@/storage/types";
 import type { DisplayEnvironment } from "@/lib/display-environment";
 import type { Gift } from "../../studio/gifts";
 import { Controls, useWords } from "../../studio/controls";
 import { WorkshopBackdrop } from "../../studio/gift-workshop";
+import { FIXED_START } from "@/lib/countdown";
 import EarlyArrival from "./early-arrival";
 import { daysUntilFirstGift } from "@/lib/early-arrival";
 import ClaimLanding from "./claim-landing";
@@ -213,7 +215,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
       if (!response.ok) throw new Error("無法領取這份禮物，請稍後再試。");
       const result: UnifiedRecipient = await response.json();
       if (result.action === "preview") { setSenderPreview(true); setMessage("寄件者不能領取自己送出的禮物，請切換到收件者的 Google 帳號。"); return; }
-      setCalendar(recipientCalendar(claimCalendarId, result, zone())); setSenderName(result.senderName ?? ""); setPreviewTestDate(result.previewTestDate ?? null); setClaimCalendarId(null); setEmailConsent(result.settings?.email_consent ?? false);
+      setCalendarUrl(result.calendarUrl ?? null); setCalendar(recipientCalendar(claimCalendarId, result, zone())); setSenderName(result.senderName ?? ""); setPreviewTestDate(result.previewTestDate ?? null); setEmailConsent(result.settings?.email_consent ?? false);
       setClaimCalendarId(null); setMessage("");
     } catch (error) { setMessage(error instanceof Error && messages[error.message] ? error.message : "無法領取這份禮物。"); }
     finally { claimInFlight.current = false; setBusy(false); }
@@ -279,6 +281,10 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
 
   function goToTree() { setTree(true); }
 
+  useEffect(() => {
+    if (selected !== null && giftRef.current) void shareFontCss(giftRef.current).catch(() => {});
+  }, [selected]);
+
   async function prepareShareImage() {
     const source = giftRef.current;
     if (!source || shareBusy) return;
@@ -296,8 +302,8 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
           if (!response.ok) throw new Error("image unavailable");
         }
       }
-      await document.fonts.ready;
-      const artwork = await toCanvas(source, { pixelRatio: 2, cacheBust: false, style: { margin: "0", rotate: "none" }, filter: node => !(node instanceof HTMLAudioElement) });
+      const fontEmbedCSS = await shareFontCss(source);
+      const artwork = await toCanvas(source, { pixelRatio: 2, fontEmbedCSS, fetchRequestInit: { signal: AbortSignal.timeout(10000) }, cacheBust: false, style: { margin: "0", rotate: "none" }, filter: node => !(node instanceof HTMLAudioElement) });
       const { canvas, ctx } = await createKeepsakeBackground();
       const unit = canvas.width / 1080;
       const artHeight = canvas.height - 220 * unit;
@@ -405,13 +411,35 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
     </main>;
   }
 
-  const earlyDays = calendar ? daysUntilFirstGift(calendar.timezone, previewTestDate ? new Date(previewTestDate) : new Date()) : 0;
-  if (calendar && !slot && !tree && earlyDays > 0) {
-    return <EarlyArrival days={earlyDays} emailConsent={emailConsent === true} giftLink={calendarUrl}
+  async function chooseStart(early: boolean) {
+    if (!calendar || busy) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/gift/start", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ giftCode: calendar.id, choice: early ? "now" : "christmas" }),
+      });
+      // Another tab may have chosen first, or midnight passed while deciding.
+      if (!response.ok && response.status !== 404) throw new Error();
+      const result = await readRecipientProgress(calendar.id, zone());
+      if (result.canChooseStart && result.days.every(day => !day.unlocked)) throw new Error();
+      setCalendar(recipientCalendar(calendar.id, result, zone()));
+    } catch {
+      setMessage("無法儲存進度，請再試一次。");
+    } finally { setBusy(false); }
+  }
+
+  const start = calendar?.slots[0]?.date ?? FIXED_START;
+  const earlyDays = calendar ? daysUntilFirstGift(calendar.timezone, previewTestDate ? new Date(previewTestDate) : new Date(), start) : 0;
+  if (calendar && !slot && !tree && start === FIXED_START && earlyDays > 0) {
+    return <EarlyArrival days={earlyDays} start={start} busy={busy}
+      onChoose={calendar.canChooseStart && earlyDays > 0 ? chooseStart : undefined}
+      emailConsent={emailConsent === true} giftLink={calendarUrl}
       onEmail={enabled => changeConsent(enabled, true)} notice={message ? text(message) : ""} />;
   }
   const today = calendar ? receiverDate(calendar.timezone, previewTestDate ? new Date(previewTestDate) : new Date()) : "";
-  if (calendar && !tree && today >= "2026-12-19") {
+  if (calendar && !tree && today >= start) {
     return <><ReceiverCalendar slots={calendar.slots} date={today} busy={busy} opening={opening}
       notice={message ? text(message) : ""} onOpen={selectDay} onTree={goToTree} />
       {slot && gift && <GiftReveal angle={revealAngle} key={slot.id} gift={gift} art={giftRef}

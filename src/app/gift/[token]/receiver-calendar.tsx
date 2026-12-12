@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReceiverView } from "@/storage/types";
 import { useWords } from "../../studio/controls";
+import { FIXED_START, countdownLabel } from "@/lib/countdown";
 import { calendarState } from "./calendar-state";
 import drawers from "./calendar-drawers.json";
 import "../../studio/gift-workshop.css";
@@ -22,12 +23,15 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
   const [loaded, setLoaded] = useState(false);
   const [artFailed, setArtFailed] = useState(false);
   const [locked, setLocked] = useState<{ id: number; attempt: number } | null>(null);
+  const early = slots[0]?.date < FIXED_START;
   const state = calendarState(date, slots);
 
   useEffect(() => {
     let active = true;
     // The canvas draws both layers into the 1100 × 1375 artwork coordinate space.
-    const sources = ["/v14/receiver-calendar/house-closed.webp", "/v14/receiver-calendar/house-drawers-open.webp"];
+    const sources = early
+      ? ["/v14/receiver-calendar/house-countdown-closed.webp", "/v14/receiver-calendar/house-countdown-open.webp"]
+      : ["/v14/receiver-calendar/house-closed.webp", "/v14/receiver-calendar/house-drawers-open.webp"];
     void Promise.all(sources.map(async src => {
       const image = new Image();
       image.src = src;
@@ -37,7 +41,7 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
       if (active) { images.current = result; setLoaded(true); }
     }).catch(() => { if (active) setArtFailed(true); });
     return () => { active = false; window.clearTimeout(timer.current); };
-  }, []);
+  }, [early]);
 
   useLayoutEffect(() => {
     const ctx = canvas.current?.getContext("2d");
@@ -62,6 +66,7 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
           ctx.drawImage(closed, faceX * scale, faceY * scale, faceW * scale, faceH * scale, faceX + dx * pull, faceY + dy * pull, faceW, faceH);
           ctx.restore();
         }
+
       }
       ctx.restore();
     };
@@ -76,7 +81,7 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
     }
     frame = window.requestAnimationFrame(animate);
     return () => window.cancelAnimationFrame(frame);
-  }, [loaded, locked, opening, slots]);
+  }, [early, loaded, locked, opening, slots]);
 
   function choose(slot: Slot, drawer: HTMLButtonElement) {
     if (busy) return;
@@ -100,15 +105,15 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
   const supporting = {
     blank: "",
     "catch-up": w("快來補開之前的禮物！", "Open previous gifts to catch up!"),
-    christmas: w("聖誕快樂！", "Merry Christmas!"),
-    countdown: w(`距離聖誕節還有 ${state.daysRemaining} 天`, `${state.daysRemaining} ${state.daysRemaining === 1 ? "day" : "days"} until Christmas Day`),
+    christmas: early ? "D-Day" : w("聖誕快樂！", "Merry Christmas!"),
+    countdown: early ? w(`還有 ${state.daysRemaining} 天倒數結束`, `${state.daysRemaining} ${state.daysRemaining === 1 ? "day" : "days"} to go`) : w(`距離聖誕節還有 ${state.daysRemaining} 天`, `${state.daysRemaining} ${state.daysRemaining === 1 ? "day" : "days"} until Christmas Day`),
   }[state.supporting];
 
   return <main className="gift-workshop r05-calendar" lang={lang === "zh" ? "zh-Hant" : "en"}>
     <div className="v15-frame" aria-hidden="true"><i /><i /><i /><i /></div>
     <div className="v15-scroll r05-content">
       <header>
-        <h1>{state.afterChristmas ? w("聖誕快樂！", "Merry Christmas!") : w(`今天是12月${day}日`, `Today is Dec. ${day}`)}</h1>
+        <h1>{early ? (state.afterChristmas ? w("倒數完成！", "Countdown complete!") : `Day ${7 - state.daysRemaining}`) : state.afterChristmas ? w("聖誕快樂！", "Merry Christmas!") : w(`今天是12月${day}日`, `Today is Dec. ${day}`)}</h1>
         <p role="status" className="r05-subtitle" data-locked={!!locked}><span key={subtitle}>{subtitle}</span></p>
         <p className="r05-notice" role="status">{artFailed ? w("無法載入薑餅屋，仍可選擇日期。", "House artwork could not load. Dates are still available.") : notice}</p>
       </header>
@@ -121,10 +126,10 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
             const opened = !!slot.progress.openedAt || opening === slot.id;
             const label = opened ? w("已開啟", "opened") : slot.content ? w("可開啟", "available") : w("未解鎖", "locked");
             return <button key={day} type="button" disabled={busy} onClick={event => choose(slot, event.currentTarget)}
-              aria-label={w(`12月${day}日 ${label}`, `December ${day}, ${label}`)}
+              aria-label={early ? `${countdownLabel(slot.id)} · ${label}` : w(`12月${day}日 ${label}`, `December ${day}, ${label}`)}
               style={{left: `${(x + width / 2 + (opened ? dx : 0) - 133) / 834 * 100}%`, top: `${(y + height / 2 + (opened ? dy : 0) - 89) / 1189 * 100}%`,
                 width: `${width / 834 * 100}%`, height: `${height / 1189 * 100}%`}}>
-              {artFailed && day}
+              {artFailed && (early ? countdownLabel(slot.id) : day)}
             </button>;
           })}
         </div>

@@ -56,7 +56,8 @@ export async function POST(request: Request) {
     senderName,
     calendarUrl: giftUrl(result.gift.gift_code, process.env.APP_ORIGIN, process.env.NODE_ENV),
     previewTestDate: process.env.VERCEL_ENV === 'preview' && code === process.env.DIGIXMAS_PREVIEW_CLOCK_GIFT && process.env.DIGIXMAS_PREVIEW_CLOCK_TIME ? now.toISOString() : null,
-    days: recipientDays(days, contents, progress, now, timezone, preview),
+    canChooseStart: !preview && result.gift.allow_early_start === true && !settings?.start_date,
+    days: recipientDays(days, contents, progress, now, settings?.timezone ?? timezone, preview, settings?.start_date ?? undefined),
     settings: preview ? null : settings,
   });
 }

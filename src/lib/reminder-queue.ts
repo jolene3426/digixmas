@@ -1,4 +1,5 @@
 import 'server-only';
+import { FIXED_START, localDay, giftNumber } from './countdown';
 import { recipientReminder, senderReminderDue } from './reminder-rules.mjs';
 import { isGiftCode } from './gift-code';
 import type { SubmissionDatabase } from './submission-store';
@@ -6,7 +7,7 @@ import type { SubmissionDatabase } from './submission-store';
 /** Queue only approved timing decisions; actual email delivery remains disabled. */
 export async function queueDueReminders(db: SubmissionDatabase, code: string, now: Date): Promise<number> {
   if (!isGiftCode(code) || Number.isNaN(now.getTime())) return 0;
-  const [gift] = await db.query("SELECT g.sender_timezone,g.sender_reminders_enabled,g.recipient_email,g.completed_at,g.sender_language,s.timezone,s.email_consent,s.language FROM digixmas.gifts g LEFT JOIN digixmas.recipient_settings s ON s.gift_code=g.gift_code WHERE g.gift_code=$1", [code]);
+  const [gift] = await db.query("SELECT g.sender_timezone,g.sender_reminders_enabled,g.recipient_email,g.completed_at,g.sender_language,s.timezone,s.email_consent,s.language,to_jsonb(s)->>'start_date' AS start_date FROM digixmas.gifts g LEFT JOIN digixmas.recipient_settings s ON s.gift_code=g.gift_code WHERE g.gift_code=$1", [code]);
   if (!gift || !gift.completed_at) return 0;
   const previous = await db.query("SELECT kind,day,status FROM digixmas.reminder_outbox WHERE gift_code=$1", [code]);
   const active = previous.filter(row => row.status !== 'cancelled');
@@ -14,9 +15,10 @@ export async function queueDueReminders(db: SubmissionDatabase, code: string, no
   const entries: { kind: string; day: number; openDay: number }[] = [];
   if (gift.sender_reminders_enabled === true && senderReminderDue({ now, bound: Boolean(gift.recipient_email), sent: active.some(row => row.kind === 'sender_unbound') })) entries.push({ kind: 'sender_unbound', day: 0, openDay: 0 });
   if (gift.recipient_email) {
-    const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
-    const day = Number(date.slice(-2)) - 18;
-    const kind = recipientReminder({ now, consent: gift.email_consent === true, openedDays: opens.map(row => Number(row.day) + 18), startSent: active.some(row => row.kind === 'start'), finalSent: active.some(row => row.kind === 'final'), catchupCount: active.filter(row => row.kind === 'catchup').length });
+    const start = typeof gift.start_date === 'string' ? gift.start_date : FIXED_START;
+    const zone = start < FIXED_START && typeof gift.timezone === 'string' ? gift.timezone : 'Asia/Taipei';
+    const day = giftNumber(start, localDay(now, zone));
+    const kind = recipientReminder({ now, index: day, consent: gift.email_consent === true, openedDays: opens.map(row => Number(row.day) + 18), startSent: active.some(row => row.kind === 'start'), finalSent: active.some(row => row.kind === 'final'), catchupCount: active.filter(row => row.kind === 'catchup').length });
     if (kind) entries.push({ kind, day, openDay: kind === 'catchup' ? day - 1 : day });
   }
   let queued = 0;

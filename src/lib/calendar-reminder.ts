@@ -1,3 +1,5 @@
+import { countdownLabel, FIXED_START, giftDate } from './countdown';
+
 const desired = Date.UTC(2026, 11, 19, 18, 30);
 const eventTime = (date: Date) => date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 const APPLE_TITLE = '到 DigiXmas領取今天的聖誕驚喜';
@@ -26,8 +28,20 @@ export function googleReminderUrl(timeZone: string, giftLink?: string | null): s
 }
 
 /** Floating time follows the calendar application's local timezone. */
-export function appleReminderIcs(uid: string, now: Date, giftLink?: string | null): string {
+export function appleReminderIcs(uid: string, now: Date, giftLink?: string | null, start = FIXED_START, lang = "zh"): string {
   if (!/^[a-f0-9-]+$/i.test(uid) || !Number.isFinite(now.getTime())) throw new RangeError('Invalid calendar event');
+  if (start < FIXED_START) {
+    const events = Array.from({ length: 7 }, (_, index) => {
+      const day = giftDate(start, index + 1).replaceAll("-", "");
+      const label = countdownLabel(index + 1);
+      const title = label + (lang === "en" ? " · Open your DigiXmas gift" : " · 打開今天的 DigiXmas 禮物");
+      return ["BEGIN:VEVENT", `UID:${uid}-${index}@digixmas`, `DTSTAMP:${eventTime(now)}`,
+        `DTSTART:${day}T183000`, `DTEND:${day}T184500`, `SUMMARY:${title}`,
+        `DESCRIPTION:${icsText(details(title, giftLink))}`, "BEGIN:VALARM", "TRIGGER:PT0M",
+        "ACTION:DISPLAY", `DESCRIPTION:${title}`, "END:VALARM", "END:VEVENT"];
+    });
+    return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//DigiXmas//Countdown//EN", ...events.flat(), "END:VCALENDAR", ""].join("\r\n");
+  }
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//DigiXmas//Reminder//ZH', 'BEGIN:VEVENT', `UID:${uid}@digixmas`, `DTSTAMP:${eventTime(now)}`, 'DTSTART:20261219T183000', 'DTEND:20261219T184500', `SUMMARY:${icsText(APPLE_TITLE)}`, `DESCRIPTION:${icsText(details('今天可以回 DigiXmas 領取禮物。', giftLink))}`, ...(giftLink ? [`URL:${giftLink}`] : []), 'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(APPLE_TITLE)}`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
 }
 
