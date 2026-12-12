@@ -20,8 +20,7 @@ export async function saveProfile(db: SubmissionDatabase, email: string, name: s
 
 export async function dashboard(db: SubmissionDatabase, email: string, timezone: string, now: Date) {
   if (!isValidTimeZone(timezone) || Number.isNaN(now.getTime())) throw new RangeError('invalid timezone or time');
-  const date = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
-  const day = /^2026-12-(19|2[0-5])$/.test(date) ? Number(date.slice(-2)) - 18 : null;
+
   let hasUnlocks = databasesWithUnlocks.has(db);
   if (!hasUnlocks) {
     const [table] = await db.query("SELECT to_regclass('digixmas.calendar_unlocks') IS NOT NULL AS present");
@@ -30,7 +29,17 @@ export async function dashboard(db: SubmissionDatabase, email: string, timezone:
   }
   const [sent, received] = await Promise.all([
     db.query(`SELECT g.gift_code,g.recipient_name, ${hasUnlocks ? "EXISTS (SELECT 1 FROM digixmas.calendar_unlocks u WHERE u.gift_code=g.gift_code AND lower(u.account_email)=lower($1) AND u.enabled=false AND u.disabled_reason='refunded')" : 'false'} AS refunded FROM digixmas.gifts g WHERE g.sender_email=$1 AND g.completed_at IS NOT NULL ORDER BY g.created_at DESC,g.gift_code DESC`, [email]),
-    db.query('SELECT g.gift_code,g.recipient_name,COALESCE(NULLIF(g.sender_name, \'\'), p.name) AS sender_name, EXISTS (SELECT 1 FROM digixmas.opens o WHERE o.gift_code=g.gift_code AND o.day=$2 AND o.opened_date IS NOT NULL) AS opened FROM digixmas.gifts g LEFT JOIN digixmas.account_profiles p ON p.email=g.sender_email WHERE g.recipient_email=$1 AND g.completed_at IS NOT NULL ORDER BY g.created_at DESC,g.gift_code DESC', [email, day]),
+    db.query(`SELECT g.gift_code, g.recipient_name, COALESCE(NULLIF(g.sender_name, ''), p.name) AS sender_name,
+      slot.day BETWEEN 1 AND 7 AS active,
+      EXISTS (SELECT 1 FROM digixmas.opens o WHERE o.gift_code=g.gift_code
+        AND o.day=slot.day AND o.opened_date IS NOT NULL) AS opened
+      FROM digixmas.gifts g
+      LEFT JOIN digixmas.recipient_settings s ON s.gift_code=g.gift_code
+      LEFT JOIN digixmas.account_profiles p ON p.email=g.sender_email
+      CROSS JOIN LATERAL (SELECT 1 + (($2::timestamptz AT TIME ZONE COALESCE(s.timezone,$3))::date
+        - COALESCE((to_jsonb(s)->>'start_date')::date, DATE '2026-12-19')) AS day) slot
+      WHERE g.recipient_email=$1 AND g.completed_at IS NOT NULL
+      ORDER BY g.created_at DESC,g.gift_code DESC`, [email, now.toISOString(), timezone]),
   ]);
   return {
     sent: sent.map(row => {
@@ -44,6 +53,6 @@ export async function dashboard(db: SubmissionDatabase, email: string, timezone:
         deactivated: refunded,
       };
     }),
-    received: received.map(row => ({ id: row.gift_code, recipientName: row.recipient_name ?? '', senderName: row.sender_name ?? null, todayUnopened: day !== null && row.opened !== true })),
+    received: received.map(row => ({ id: row.gift_code, recipientName: row.recipient_name ?? '', senderName: row.sender_name ?? null, todayUnopened: row.active === true && row.opened !== true })),
   };
 }

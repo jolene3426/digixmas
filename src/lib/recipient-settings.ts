@@ -10,6 +10,7 @@ export function earlyConfirmationLanguage(consent: unknown, language: unknown, t
 }
 
 export type Settings = {
+  start_date?: string | null;
   timezone: string | null;
   email_consent: boolean;
   consent_at: string | null;
@@ -20,7 +21,7 @@ export type Settings = {
 
 export async function getSettings(code: string): Promise<Settings | null> {
   if (!isGiftCode(code)) return null;
-  const rows = await sql()`select timezone, email_consent, consent_at, revoked_at, name, language from digixmas.recipient_settings where gift_code = ${code}`;
+  const rows = await sql()`select timezone, email_consent, consent_at, revoked_at, name, language, to_jsonb(s)->>'start_date' as start_date from digixmas.recipient_settings s where gift_code = ${code}`;
   return (rows[0] as Settings) ?? null;
 }
 

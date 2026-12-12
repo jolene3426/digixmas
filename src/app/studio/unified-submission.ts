@@ -2,9 +2,9 @@ import { upload } from "@vercel/blob/client";
 import type { Gift } from "./gifts";
 
 type Media = { id: string; kind: "photo" | "audio"; blob: Blob; sha256: string; uploaded: boolean };
-type Submission = { idempotencyKey: string; timezone: string; recipientName: string; language: string; gifts: Array<{ id: number; date: string; content: Record<string, unknown> }> };
+type Submission = { idempotencyKey: string; timezone: string; recipientName: string; language: string; allowEarlyStart?: boolean; gifts: Array<{ id: number; date: string; content: Record<string, unknown> }> };
 export type Attempt = {
-  code: string; recipient: string; timezone: string; language: string; gifts: Gift[];
+  code: string; recipient: string; timezone: string; language: string; allowEarlyStart?: boolean; gifts: Gift[];
   /** Original gift objects, in order, used to tell whether edits invalidate this attempt. */
   sourceGifts: Gift[];
   media: Map<number, Media>; payload: Submission | null;
@@ -342,6 +342,7 @@ export async function submitAttempt(attempt: Attempt, uploadFile: typeof upload 
     if (!attempt.preparedGifts) throw new SubmissionError("unconfirmed", "Prepared gifts are missing");
     attempt.payload = {
       idempotencyKey: attempt.code, timezone: attempt.timezone,
+      ...(attempt.allowEarlyStart ? { allowEarlyStart: true } : {}),
       recipientName: attempt.recipient.trim(), language: attempt.language,
       gifts: attempt.preparedGifts,
     };

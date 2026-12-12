@@ -1,6 +1,7 @@
+import { countdownLabel } from './countdown';
 import { makeUnsubscribeToken } from './unsubscribe';
 
-type Reminder = { code: string; kind: string; consentAt: string | null; language?: 'zh' | 'en'; recipient?: string; sender?: string; day?: number; remaining?: number };
+type Reminder = { early?: boolean; code: string; kind: string; consentAt: string | null; language?: 'zh' | 'en'; recipient?: string; sender?: string; day?: number; remaining?: number };
 /**
  * Copy for one reminder kind. A REMINDER_COPY_JSON entry is either a single
  * template that uses {recipient}/{sender}/{N}/{X} placeholders, or an object
@@ -137,6 +138,29 @@ export function createReminderRenderer(copyJson: string, origin: string, secret:
     let authored: Entry | undefined;
     if (reminder.kind === 'recipient_confirm') authored = confirmationEntry(english, reminder, values);
     else if (raw) authored = isLanguagePair(raw) ? raw[english ? 'en' : 'zh'] : raw;
+    if (reminder.early && reminder.kind === "recipient_confirm") {
+      authored = {
+        subject: english ? "Your countdown reminders are on!" : "倒數提醒已開啟！",
+        body: english ? "D-6 · Your first gift is ready. We'll remind you if you miss a gift.\n{cta}"
+          : "D-6 · 今天可以拆第一份禮物囉！如果忘了拆，我們會寄信提醒你。\n{cta}",
+        openLabel: english ? "Visit my workshop" : "回到我的工作坊",
+        unsubscribeLabel: english ? "Unsubscribe" : "取消訂閱",
+      };
+    }
+    if (reminder.early && authored && reminder.day && ["start", "catchup", "final"].includes(reminder.kind)) {
+      const label = countdownLabel(reminder.day);
+      const line = reminder.kind === "final"
+        ? (english ? "Your last gift is ready!" : "最後一份禮物等著你！")
+        : reminder.kind === "catchup"
+          ? (english ? "You have a gift waiting to be opened." : "還有沒拆的禮物等著你！")
+          : (english ? "Your first gift is ready!" : "第一份禮物可以拆囉！");
+      authored = {
+        subject: label + " · " + line, heading: label,
+        body: label + " · " + line + "\n{cta}",
+        openLabel: english ? "Open my gifts" : "拆禮物",
+        unsubscribeLabel: english ? "Unsubscribe" : "取消訂閱",
+      };
+    }
     if (!authored) throw new Error('Unknown reminder kind');
     const resolved = reminder.kind === 'recipient_confirm' ? authored : {
       ...authored,

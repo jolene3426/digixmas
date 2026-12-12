@@ -33,6 +33,7 @@ export default function Studio(props: StudioProps) {
 function StudioContent({ accountEmail, signOutControl, signedIn, environment, billingEnabled }: StudioProps) {
   const { w, lang } = useWords();
   const names: Record<Kind, string> = { letter: w("信件", "Letter"), photo: w("照片", "Photo"), bear: w("泰迪熊", "Teddy Bear"), snow: w("雪花球", "Snow Globe"), ginger: w("薑餅人", "Gingerbread") };
+  const [startEarly, setStartEarly] = useState<boolean | null>(null);
   const [sentCode, setSentCode] = useState("");
   const [step, setStep] = useState<"dashboard" | "edit" | "order" | "preview" | "sent" | "share">("dashboard");
   const [gifts, setGifts] = useState<(Gift | null)[]>(Array(7).fill(null));
@@ -136,17 +137,17 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
   }
   async function openEditor() {
     if (!await resolveAttemptBeforeReplacement()) return;
-    setGifts(Array(7).fill(null)); setRecipient(""); setHintIndex(null); setError(""); setStep("edit");
+    setStartEarly(null); setGifts(Array(7).fill(null)); setRecipient(""); setHintIndex(null); setError(""); setStep("edit");
   }
   async function leaveEditor() {
     if (hasEdits && !window.confirm(w("離開後，未送出的內容不會保存。要離開嗎？", "Your unsent content will not be saved. Leave?"))) return;
     if (!await resolveAttemptBeforeReplacement()) return;
-    setGifts(Array(7).fill(null)); setRecipient(""); setHintIndex(null); setError(""); setStep("dashboard");
+    setStartEarly(null); setGifts(Array(7).fill(null)); setRecipient(""); setHintIndex(null); setError(""); setStep("dashboard");
   }
   async function checkSubmissionStatus() {
     if (!window.confirm(w("返回工作坊後，未送出的內容不會保存；這次送出可能仍在處理。要離開嗎？", "Unsent content will not be saved, and this attempt may still be processing. Go to your workshop?"))) return;
     if (!await resolveAttemptBeforeReplacement()) return;
-    setGifts(Array(7).fill(null)); setRecipient(""); setHintIndex(null); setError(""); setStep("dashboard");
+    setStartEarly(null); setGifts(Array(7).fill(null)); setRecipient(""); setHintIndex(null); setError(""); setStep("dashboard");
   }
   function updateGifts(next: (Gift | null)[]) {
     // Any reorder/content change after preview makes the prepared media map
@@ -163,11 +164,12 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
       return;
     }
     if (!attempt.current) {
-      try { attempt.current = newAttempt(gifts, recipient, lang); }
+      try { attempt.current = newAttempt(gifts, recipient, lang); attempt.current.allowEarlyStart = startEarly === true; }
       catch (error) { console.error("Could not start gift preparation:", error); setStep("preview"); return; }
     } else if (!attempt.current.payload) {
       attempt.current.recipient = recipient;
       attempt.current.language = lang;
+      attempt.current.allowEarlyStart = startEarly === true;
     }
     // Background pre-upload: errors (including quota) must not interrupt
     // preview. Confirming the wrap awaits/resumes this same preparation and
@@ -279,13 +281,14 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
       sendLock.current = false; setSending(false); return;
     }
     if (!attempt.current) {
-      try { attempt.current = newAttempt(gifts, recipient, lang); }
+      try { attempt.current = newAttempt(gifts, recipient, lang); attempt.current.allowEarlyStart = startEarly === true; }
       catch (error) { console.error("Could not start gift submission:", error); setWrapError("other"); sendLock.current = false; setSending(false); return; }
     } else if (!attempt.current.payload) {
       // Recipient/language are finalize-time fields, so edits made while
       // media was pre-uploading are picked up here.
       attempt.current.recipient = recipient;
       attempt.current.language = lang;
+      attempt.current.allowEarlyStart = startEarly === true;
     }
     setAttemptActive(true);
     // Keep the confirmation dialog open while the request is in flight so any
@@ -379,7 +382,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
       onPhoto={() => addGift("photo")} onLetter={() => addGift("letter")}
       onTrinket={() => setTrinketOpen(true)} onNext={() => { if (ready) { setError(""); setStep("order"); } }}
     />}
-    {step === "order" && <ArrangeGifts gifts={gifts} names={names}
+    {step === "order" && <ArrangeGifts startEarly={startEarly} onStartEarly={setStartEarly} gifts={gifts} names={names}
       onBack={() => setStep("edit")} onNext={() => void enterPreview()}
       onSwap={swap} onMove={move} onShuffle={() => updateGifts(shuffle(gifts))}
     />}

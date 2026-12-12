@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReceiverView } from "@/storage/types";
 import { useWords } from "../../studio/controls";
+import { FIXED_START, countdownLabel } from "@/lib/countdown";
 import { calendarState } from "./calendar-state";
 import drawers from "./calendar-drawers.json";
 import "../../studio/gift-workshop.css";
@@ -22,6 +23,7 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
   const [loaded, setLoaded] = useState(false);
   const [artFailed, setArtFailed] = useState(false);
   const [locked, setLocked] = useState<{ id: number; attempt: number } | null>(null);
+  const early = slots[0]?.date < FIXED_START;
   const state = calendarState(date, slots);
 
   useEffect(() => {
@@ -62,6 +64,22 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
           ctx.drawImage(closed, faceX * scale, faceY * scale, faceW * scale, faceH * scale, faceX + dx * pull, faceY + dy * pull, faceW, faceH);
           ctx.restore();
         }
+        // Temporary lettering; hand-drawn layers use the same drawer coordinates.
+        if (early) {
+          const shift = opened.has(day) ? 1 : locked?.id === day - 18 ? pull : 0;
+          ctx.save();
+          ctx.translate(faceX + dx * shift + faceW / 2, faceY + dy * shift + faceH * .604);
+          ctx.fillStyle = "#fff6e6";
+          ctx.beginPath();
+          ctx.roundRect(-faceW * .445, -faceH * .315, faceW * .89, faceH * .63, 13);
+          ctx.fill();
+          ctx.fillStyle = "#63391f";
+          ctx.font = "bold 48px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(countdownLabel(day - 18), 0, 2, faceW * .83);
+          ctx.restore();
+        }
       }
       ctx.restore();
     };
@@ -76,7 +94,7 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
     }
     frame = window.requestAnimationFrame(animate);
     return () => window.cancelAnimationFrame(frame);
-  }, [loaded, locked, opening, slots]);
+  }, [early, loaded, locked, opening, slots]);
 
   function choose(slot: Slot, drawer: HTMLButtonElement) {
     if (busy) return;
@@ -100,15 +118,15 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
   const supporting = {
     blank: "",
     "catch-up": w("快來補開之前的禮物！", "Open previous gifts to catch up!"),
-    christmas: w("聖誕快樂！", "Merry Christmas!"),
-    countdown: w(`距離聖誕節還有 ${state.daysRemaining} 天`, `${state.daysRemaining} ${state.daysRemaining === 1 ? "day" : "days"} until Christmas Day`),
+    christmas: early ? "D-Day" : w("聖誕快樂！", "Merry Christmas!"),
+    countdown: early ? w(`還有 ${state.daysRemaining} 天倒數結束`, `${state.daysRemaining} ${state.daysRemaining === 1 ? "day" : "days"} to go`) : w(`距離聖誕節還有 ${state.daysRemaining} 天`, `${state.daysRemaining} ${state.daysRemaining === 1 ? "day" : "days"} until Christmas Day`),
   }[state.supporting];
 
   return <main className="gift-workshop r05-calendar" lang={lang === "zh" ? "zh-Hant" : "en"}>
     <div className="v15-frame" aria-hidden="true"><i /><i /><i /><i /></div>
     <div className="v15-scroll r05-content">
       <header>
-        <h1>{state.afterChristmas ? w("聖誕快樂！", "Merry Christmas!") : w(`今天是12月${day}日`, `Today is Dec. ${day}`)}</h1>
+        <h1>{early ? (state.afterChristmas ? w("倒數完成！", "Countdown complete!") : countdownLabel(7 - state.daysRemaining)) : state.afterChristmas ? w("聖誕快樂！", "Merry Christmas!") : w(`今天是12月${day}日`, `Today is Dec. ${day}`)}</h1>
         <p role="status" className="r05-subtitle" data-locked={!!locked}><span key={subtitle}>{subtitle}</span></p>
         <p className="r05-notice" role="status">{artFailed ? w("無法載入薑餅屋，仍可選擇日期。", "House artwork could not load. Dates are still available.") : notice}</p>
       </header>
@@ -121,10 +139,10 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
             const opened = !!slot.progress.openedAt || opening === slot.id;
             const label = opened ? w("已開啟", "opened") : slot.content ? w("可開啟", "available") : w("未解鎖", "locked");
             return <button key={day} type="button" disabled={busy} onClick={event => choose(slot, event.currentTarget)}
-              aria-label={w(`12月${day}日 ${label}`, `December ${day}, ${label}`)}
+              aria-label={early ? `${countdownLabel(slot.id)} · ${label}` : w(`12月${day}日 ${label}`, `December ${day}, ${label}`)}
               style={{left: `${(x + width / 2 + (opened ? dx : 0) - 133) / 834 * 100}%`, top: `${(y + height / 2 + (opened ? dy : 0) - 89) / 1189 * 100}%`,
                 width: `${width / 834 * 100}%`, height: `${height / 1189 * 100}%`}}>
-              {artFailed && day}
+              {artFailed && (early ? countdownLabel(slot.id) : day)}
             </button>;
           })}
         </div>

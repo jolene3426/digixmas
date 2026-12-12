@@ -3,14 +3,17 @@
 import { useRef, useState } from "react";
 import { useWords } from "../../studio/controls";
 import { appleReminderIcs } from "@/lib/calendar-reminder";
-import GiftDialog from "../../studio/gift-dialog";
+import CountdownOptions from "../../studio/countdown-options";
 import StitchedButton from "../../studio/stitched-button";
+import GiftDialog from "../../studio/gift-dialog";
 import "./early-arrival.css";
 
-export default function EarlyArrival({ days, emailConsent, onEmail, notice, giftLink }: {
+export default function EarlyArrival({ start, onBegin, onChoose, busy, days, emailConsent, onEmail, notice, giftLink }: {
+  start: string; onBegin?: () => void; onChoose?: (early: boolean) => Promise<void>; busy: boolean;
   days: number; emailConsent: boolean; onEmail: (enabled: boolean) => Promise<string | undefined>; notice: string; giftLink?: string | null;
 }) {
   const { w, lang } = useWords();
+  const [choice, setChoice] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [exported, setExported] = useState(false);
   const [exportError, setExportError] = useState(false);
@@ -19,7 +22,7 @@ export default function EarlyArrival({ days, emailConsent, onEmail, notice, gift
   function exportCalendar() {
     try {
       eventId.current ??= crypto.randomUUID();
-      const event = appleReminderIcs(eventId.current, new Date(), giftLink);
+      const event = appleReminderIcs(eventId.current, new Date(), giftLink, start, lang);
       const href = URL.createObjectURL(new Blob([event], { type: "text/calendar;charset=utf-8" }));
       const link = document.createElement("a");
       link.href = href;
@@ -30,12 +33,21 @@ export default function EarlyArrival({ days, emailConsent, onEmail, notice, gift
       setExportError(false);
     } catch { setExportError(true); }
   }
+  if (onChoose) return <main className="gift-workshop r04-early r04-choice" lang={lang === "zh" ? "zh-Hant" : "en"}>
+    <div className="v15-frame" aria-hidden="true"><i /><i /><i /><i /></div>
+    <CountdownOptions recipient value={choice} onChange={setChoice} disabled={busy} />
+    <p>{w("選擇後就不能更改囉！", "You won’t be able to change this later.")}</p>
+    {notice && <p role="alert">{notice}</p>}
+    <div className="studio r04-action"><StitchedButton standalone disabled={choice === null || busy} onClick={() => {
+      if (choice !== null) void onChoose(choice);
+    }}>{w("確認選擇", "Confirm")}</StitchedButton></div>
+  </main>;
   return <><main className="gift-workshop r04-early" lang={lang === "zh" ? "zh-Hant" : "en"}>
     <div className="v15-frame" aria-hidden="true"><i /><i /><i /><i /></div>
-    <header>
+    {onBegin ? <header><h1>{w("今天就可以拆第一份禮物！", "Your first gift is ready!")}</h1></header> : <header>
       <h1>{lang === "zh" ? <>Oops 來早了<br />倒數日曆還不能開</> : "Ooh, you're early!"}</h1>
       <p>{w(`你的禮物還有${days}天才能開啟`, `${days} ${days === 1 ? "day" : "days"} until you can open your first gift`)}</p>
-    </header>
+    </header>}
     <div className="r04-mail-stage">
       <div className="r04-mail">
         {/* The exported layers share a crop and must stay registered. */}
@@ -61,7 +73,7 @@ export default function EarlyArrival({ days, emailConsent, onEmail, notice, gift
       </div>
       {(notice || exportError) && <p role="alert">{notice || w("無法建立行事曆檔案。", "Could not create the calendar file.")}</p>}
     </section>
-    <a href="/studio"><span aria-hidden="true">‹</span>{w("回到我的工作坊", "Back to my workshop")}</a>
+    {onBegin ? <div className="studio r04-action"><StitchedButton standalone onClick={onBegin} disabled={saving}>{w("開始拆禮物", "Open my gifts")}</StitchedButton></div> : <a href="/studio"><span aria-hidden="true">‹</span>{w("回到我的工作坊", "Back to my workshop")}</a>}
   </main>
   {confirmationOpen && <div className="studio" data-lang={lang}>
     <GiftDialog title={w("確認信寄出囉", "Confirmation sent")} variant="reminder-confirmation" onClose={() => setConfirmationOpen(false)} dismissOutside>

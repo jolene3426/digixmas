@@ -21,13 +21,13 @@ export async function POST(request: Request) {
 
   const day = Number(body.day);
   const settings = await getSettings(gift.gift_code);
-  const timezone = typeof body.timezone === "string" ? body.timezone : settings?.timezone ?? "";
+  const timezone = settings?.timezone ?? (typeof body.timezone === "string" ? body.timezone : "");
   if (!isValidTimeZone(timezone)) return Response.json({ error: "請提供有效的時區。" }, { status: 400 });
   if (body.action === "hang") {
     const ok = await hangDay(gift.gift_code, day, giftNow(gift.gift_code), timezone);
     return Response.json({ ok });
   }
-  const result = await openDay(gift.gift_code, day, body.fromEmail === true, giftNow(gift.gift_code), timezone);
+  const result = await openDay(gift.gift_code, day, body.fromEmail === true, giftNow(gift.gift_code), timezone, settings?.start_date ?? undefined);
   if (result === "not-open") return Response.json({ error: "這一天還沒到。" }, { status: 403 });
   if (result === "missing") return Response.json({ error: "找不到這份禮物。" }, { status: 404 });
   return Response.json({ ok: true });

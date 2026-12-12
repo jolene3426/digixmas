@@ -1,6 +1,7 @@
 import 'server-only';
 import { sql } from "@/lib/db";
 import { isGiftCode } from "./gift-code";
+import { FIXED_START, giftDate, localDay } from "./countdown";
 import { getGift } from "./gift-store";
 
 /**
@@ -12,17 +13,15 @@ export function isValidTimeZone(timeZone: string): boolean {
   try { new Intl.DateTimeFormat("en-US", { timeZone }).format(); return true; } catch { return false; }
 }
 
-export function isDayOpen(day: number, now = new Date(), timeZone = "UTC"): boolean {
+export function isDayOpen(day: number, now = new Date(), timeZone = "UTC", start = FIXED_START): boolean {
   if (!Number.isInteger(day) || day < 1 || day > 7 || Number.isNaN(now.getTime()) || !isValidTimeZone(timeZone)) return false;
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
-  const get = (type: string) => parts.find(part => part.type === type)?.value ?? "";
-  return `${get("year")}-${get("month")}-${get("day")}` >= `2026-12-${18 + day}`;
+  return localDay(now, timeZone) >= giftDate(start, day);
 }
 
-export async function openDay(code: string, day: number, fromEmail: boolean, now = new Date(), timeZone = "UTC"): Promise<"ok" | "not-open" | "missing"> {
+export async function openDay(code: string, day: number, fromEmail: boolean, now = new Date(), timeZone = "UTC", start = FIXED_START): Promise<"ok" | "not-open" | "missing"> {
   if (!isGiftCode(code) || !Number.isInteger(day) || day < 1 || day > 7) return "missing";
   if (!(await getGift(code))) return "missing";
-  if (!isDayOpen(day, now, timeZone)) return "not-open";
+  if (!isDayOpen(day, now, timeZone, start)) return "not-open";
   await sql()`
     update digixmas.opens set opened_date = (${now.toISOString()}::timestamptz AT TIME ZONE ${timeZone})::date, opened_at = ${now.toISOString()}::timestamptz, from_email = ${fromEmail}
      where gift_code = ${code} and day = ${day} and opened_date is null`;

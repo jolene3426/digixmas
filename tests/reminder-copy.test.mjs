@@ -255,3 +255,14 @@ test('missing names leave no braces behind, so a mail can never ship literal {re
   assert.match(message.html, /為你準備的聖誕驚喜，從今天起可以拆開囉/);
   assert.doesNotMatch(message.html, /undefined/);
 });
+
+test('early countdown mail uses countdown labels in both languages', () => {
+  const render = createReminderRenderer(docCopy, 'https://example.test', 'local-secret', mail);
+  for (const language of ['en', 'zh']) {
+    for (const [kind, day, label] of [['recipient_confirm',0,'D-6'],['start',1,'D-6'],['catchup',4,'D-3'],['final',7,'D-Day']]) {
+      const result = render({code:'abcdefghijk2',kind,day,early:true,language,recipient:'Mia',sender:'Sam',consentAt:'2026-12-13T01:00:00Z'});
+      assert.ok(result.text.includes(label));
+      assert.doesNotMatch(result.subject + result.text, /Dec(?:ember|\.)? 19|12 月 19/);
+    }
+  }
+});

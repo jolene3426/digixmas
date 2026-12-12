@@ -3,6 +3,7 @@ import { sql } from "@/lib/db";
 import { isGiftCode, makeGiftCode } from "./gift-code";
 
 export type Gift = {
+  allow_early_start?: boolean;
   gift_code: string;
   sender_email: string;
   sender_name: string | null;

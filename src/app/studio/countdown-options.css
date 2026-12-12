@@ -1,0 +1,21 @@
+.gift-workshop .countdown-options {
+  position: relative; z-index: 1; width: min(100%, 340px); min-width: 0;
+  margin: 16px auto; border: 0; padding: 0; color: #63391f;
+}
+.countdown-options legend { font-size: 20px; font-weight: 700; line-height: 1.25; }
+.gift-workshop .countdown-options label {
+  display: flex; gap: 10px; padding: 12px; margin: 10px 0 0;
+  text-align: left; cursor: pointer; border: 1px solid #986044;
+  border-radius: 16px; background: #f8f6f1; font-size: 16px; line-height: 1.35;
+}
+.countdown-options label:has(:checked) { box-shadow: inset 0 0 0 2px #986044; }
+.gift-workshop .countdown-options input[type=radio] {
+  appearance: auto; width: 20px; height: 20px; min-height: 0; margin: 1px 0 0;
+  flex: none; accent-color: #a12f2b;
+}
+.countdown-options small { display: block; font-size: 14px; margin-top: 4px; }
+.r04-early.r04-choice { display: flex; flex-direction: column; justify-content: safe center; align-items: center; }
+.r04-choice > :not(.v15-frame), .r04-early > .r04-action { position: relative; z-index: 1; flex: none; }
+.r04-early > .studio.r04-action {
+  min-height: 0; width: fit-content; max-width: 100%; margin-inline: auto; padding: 0; background: none;
+}

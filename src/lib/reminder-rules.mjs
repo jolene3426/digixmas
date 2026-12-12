@@ -8,11 +8,15 @@ function localNow(now) {
 }
 
 /** Decides which recipient reminder is eligible; sending and deduplication are handled elsewhere. */
-export function recipientReminder({ now, consent, openedDays, startSent, finalSent, catchupCount }) {
+export function recipientReminder({ now, index, consent, openedDays, startSent, finalSent, catchupCount }) {
   if (typeof consent !== 'boolean' || typeof startSent !== 'boolean' || typeof finalSent !== 'boolean' || !Array.isArray(openedDays) || openedDays.some(day => !Number.isInteger(day) || day < 19 || day > 25) || !Number.isInteger(catchupCount) || catchupCount < 0) throw new TypeError('Invalid reminder state');
   const { date, minute } = localNow(now);
-  if (!consent || !/^2026-12-(19|2[0-5])$/.test(date)) return null;
-  const day = Number(date.slice(-2));
+  // Existing callers use Dec 19–25 as slot identifiers; a supplied index
+  // represents the recipient's actual local day in the seven-day sequence.
+  if (!consent) return null;
+  if (index === undefined && !/^2026-12-(19|2[0-5])$/.test(date)) return null;
+  if (index !== undefined && (!Number.isInteger(index) || index < 1 || index > 7)) return null;
+  const day = index === undefined ? Number(date.slice(-2)) : index + 18;
   const opened = new Set(openedDays);
   if (day === 19) return minute >= 1110 && !startSent && !opened.has(19) ? 'start' : null;
   if (day === 25 && !opened.has(25)) return minute >= 1110 && !finalSent ? 'final' : null;
