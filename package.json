@@ -10,7 +10,7 @@
     "db:migrate": "node --env-file=.env.local db/migrate.mjs",
     "db:migrate:deploy": "node --env-file-if-exists=.env.local db/deploy-migrate.mjs",
     "db:smoke": "node --env-file=.env.local --experimental-strip-types --import ./db/ts-resolve.mjs db/smoke.ts",
-    "test": "node --experimental-test-module-mocks --experimental-strip-types --import ./db/ts-resolve.mjs --test --test-concurrency=4 tests/*.test.mjs",
+    "test": "node --no-wasm-code-gc --experimental-test-module-mocks --experimental-strip-types --import ./db/ts-resolve.mjs --test --test-concurrency=4 tests/*.test.mjs",
     "test:ui": "node e2e/ui-verification.mjs"
   },
   "dependencies": {
