@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import InputModality from "./input-modality";
 
@@ -28,7 +29,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <head><link rel="preload" href="/fonts/Comic_CAT.otf" as="font" type="font/otf" crossOrigin="anonymous" /></head>
-      <body className="min-h-full flex flex-col"><InputModality />{children}</body>
+      <body className="min-h-full flex flex-col"><InputModality />{children}<Analytics /></body>
     </html>
   );
 }
