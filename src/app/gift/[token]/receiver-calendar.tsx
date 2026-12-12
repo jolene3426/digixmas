@@ -29,7 +29,9 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
   useEffect(() => {
     let active = true;
     // The canvas draws both layers into the 1100 × 1375 artwork coordinate space.
-    const sources = ["/v14/receiver-calendar/house-closed.webp", "/v14/receiver-calendar/house-drawers-open.webp"];
+    const sources = early
+      ? ["/v14/receiver-calendar/house-countdown-closed.webp", "/v14/receiver-calendar/house-countdown-open.webp"]
+      : ["/v14/receiver-calendar/house-closed.webp", "/v14/receiver-calendar/house-drawers-open.webp"];
     void Promise.all(sources.map(async src => {
       const image = new Image();
       image.src = src;
@@ -39,7 +41,7 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
       if (active) { images.current = result; setLoaded(true); }
     }).catch(() => { if (active) setArtFailed(true); });
     return () => { active = false; window.clearTimeout(timer.current); };
-  }, []);
+  }, [early]);
 
   useLayoutEffect(() => {
     const ctx = canvas.current?.getContext("2d");
@@ -64,22 +66,7 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
           ctx.drawImage(closed, faceX * scale, faceY * scale, faceW * scale, faceH * scale, faceX + dx * pull, faceY + dy * pull, faceW, faceH);
           ctx.restore();
         }
-        // Temporary lettering; hand-drawn layers use the same drawer coordinates.
-        if (early) {
-          const shift = opened.has(day) ? 1 : locked?.id === day - 18 ? pull : 0;
-          ctx.save();
-          ctx.translate(faceX + dx * shift + faceW / 2, faceY + dy * shift + faceH * .604);
-          ctx.fillStyle = "#fff6e6";
-          ctx.beginPath();
-          ctx.roundRect(-faceW * .445, -faceH * .315, faceW * .89, faceH * .63, 13);
-          ctx.fill();
-          ctx.fillStyle = "#63391f";
-          ctx.font = "bold 48px sans-serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(countdownLabel(day - 18), 0, 2, faceW * .83);
-          ctx.restore();
-        }
+
       }
       ctx.restore();
     };
