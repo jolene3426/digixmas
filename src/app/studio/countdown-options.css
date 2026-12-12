@@ -19,3 +19,5 @@
 .r04-early > .studio.r04-action {
   min-height: 0; width: fit-content; max-width: 100%; margin-inline: auto; padding: 0; background: none;
 }
+
+.r04-choice-title { white-space: pre-line; text-wrap: balance; }

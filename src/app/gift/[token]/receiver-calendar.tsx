@@ -113,7 +113,7 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
     <div className="v15-frame" aria-hidden="true"><i /><i /><i /><i /></div>
     <div className="v15-scroll r05-content">
       <header>
-        <h1>{early ? (state.afterChristmas ? w("倒數完成！", "Countdown complete!") : countdownLabel(7 - state.daysRemaining)) : state.afterChristmas ? w("聖誕快樂！", "Merry Christmas!") : w(`今天是12月${day}日`, `Today is Dec. ${day}`)}</h1>
+        <h1>{early ? (state.afterChristmas ? w("倒數完成！", "Countdown complete!") : `Day ${7 - state.daysRemaining}`) : state.afterChristmas ? w("聖誕快樂！", "Merry Christmas!") : w(`今天是12月${day}日`, `Today is Dec. ${day}`)}</h1>
         <p role="status" className="r05-subtitle" data-locked={!!locked}><span key={subtitle}>{subtitle}</span></p>
         <p className="r05-notice" role="status">{artFailed ? w("無法載入薑餅屋，仍可選擇日期。", "House artwork could not load. Dates are still available.") : notice}</p>
       </header>

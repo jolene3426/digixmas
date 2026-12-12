@@ -3,6 +3,7 @@
 import BackAction from "../../studio/back-action";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { signIn, signOut } from "next-auth/react";
+import { shareFontCss } from "./share-fonts";
 import { toCanvas } from "html-to-image";
 import type { ReceiverView } from "@/storage/types";
 import type { DisplayEnvironment } from "@/lib/display-environment";
@@ -66,7 +67,6 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   const [login, setLogin] = useState(false);
   const [switchAccount, setSwitchAccount] = useState(false);
   const [senderPreview, setSenderPreview] = useState(false);
-  const [showSetup, setShowSetup] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
   const [tree, setTree] = useState(false);
   const revealDrawer = useRef<HTMLButtonElement>(null);
@@ -281,6 +281,10 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
 
   function goToTree() { setTree(true); }
 
+  useEffect(() => {
+    if (selected !== null && giftRef.current) void shareFontCss(giftRef.current).catch(() => {});
+  }, [selected]);
+
   async function prepareShareImage() {
     const source = giftRef.current;
     if (!source || shareBusy) return;
@@ -298,8 +302,8 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
           if (!response.ok) throw new Error("image unavailable");
         }
       }
-      await document.fonts.ready;
-      const artwork = await toCanvas(source, { pixelRatio: 2, cacheBust: false, style: { margin: "0", rotate: "none" }, filter: node => !(node instanceof HTMLAudioElement) });
+      const fontEmbedCSS = await shareFontCss(source);
+      const artwork = await toCanvas(source, { pixelRatio: 2, fontEmbedCSS, fetchRequestInit: { signal: AbortSignal.timeout(10000) }, cacheBust: false, style: { margin: "0", rotate: "none" }, filter: node => !(node instanceof HTMLAudioElement) });
       const { canvas, ctx } = await createKeepsakeBackground();
       const unit = canvas.width / 1080;
       const artHeight = canvas.height - 220 * unit;
@@ -421,7 +425,6 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
       const result = await readRecipientProgress(calendar.id, zone());
       if (result.canChooseStart && result.days.every(day => !day.unlocked)) throw new Error();
       setCalendar(recipientCalendar(calendar.id, result, zone()));
-      setShowSetup(result.days[0].date < FIXED_START);
     } catch {
       setMessage("無法儲存進度，請再試一次。");
     } finally { setBusy(false); }
@@ -429,10 +432,10 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
 
   const start = calendar?.slots[0]?.date ?? FIXED_START;
   const earlyDays = calendar ? daysUntilFirstGift(calendar.timezone, previewTestDate ? new Date(previewTestDate) : new Date(), start) : 0;
-  if (calendar && !slot && !tree && (showSetup || (start === FIXED_START && earlyDays > 0))) {
+  if (calendar && !slot && !tree && start === FIXED_START && earlyDays > 0) {
     return <EarlyArrival days={earlyDays} start={start} busy={busy}
       onChoose={calendar.canChooseStart && earlyDays > 0 ? chooseStart : undefined}
-      onBegin={showSetup ? () => setShowSetup(false) : undefined} emailConsent={emailConsent === true} giftLink={calendarUrl}
+      emailConsent={emailConsent === true} giftLink={calendarUrl}
       onEmail={enabled => changeConsent(enabled, true)} notice={message ? text(message) : ""} />;
   }
   const today = calendar ? receiverDate(calendar.timezone, previewTestDate ? new Date(previewTestDate) : new Date()) : "";

@@ -172,7 +172,7 @@ export default function GiftReveal({ gift, angle, art, onClose, onHang, onShare,
         {gift.audio && <audio ref={audio} src={gift.audio} onEnded={() => pauseForPreview(false)} onPause={() => pauseForPreview(false)} preload={treeGift ? "metadata" : "none"} />}
         {!treeGift && <div className="r06-actions">
           <StitchedButton onClick={onHang}>{w("把禮物掛到樹上", "Hang the gift on the tree")}</StitchedButton>
-          <button type="button" className="r06-secondary" disabled={shareBusy || (gift.type === "photo" && !gift.photo)} onClick={onShare}>{w("分享", "Share")}</button>
+          <button type="button" className="r06-secondary" disabled={shareBusy || (gift.type === "photo" && !gift.photo)} onClick={onShare}>{shareBusy ? w("準備分享圖片中…", "Preparing image…") : w("分享", "Share")}</button>
         </div>}
       {(notice || linkNotice) && <p className={treeGift ? "r07-gift-status" : undefined} role="status">{notice || linkNotice}</p>}
     </GiftDialog>

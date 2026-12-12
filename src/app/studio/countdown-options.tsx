@@ -13,7 +13,7 @@ export default function CountdownOptions({ recipient = false, value, onChange, d
     [w("12 月 19 日開始", "Start on December 19"), w("每天拆一份，一路拆到聖誕節", "Unwrap one gift daily until Christmas Day.")],
   ];
   return <fieldset className="countdown-options" disabled={disabled}>
-    <legend>{recipient ? w("這是你的倒數禮物，是否選擇現在開啟？", "This is your countdown gift. Start opening it now?")
+    <legend className={recipient ? "sr-only" : undefined}>{recipient ? w("這是你的倒數禮物，是否選擇現在開啟？", "This is your countdown gift. Start opening it now?")
       : w("倒數要從什麼時候開始？", "When should the countdown begin?")}</legend>
     {options.map(([title, detail], i) => <label key={i}>
       <input type="radio" name="countdown" checked={value === (i === 0)} onChange={() => onChange(i === 0)} />

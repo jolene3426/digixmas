@@ -422,7 +422,8 @@ async function verifyFlexibleCountdown(browser, base) {
         settings: { email_consent: false, timezone: "Asia/Taipei" },
         days: Array.from({length:7}, (_, i) => ({
           day: i + 1, date: "2026-12-" + ((choice === "now" ? 13 : 19) + i),
-          type: "snow", unlocked: choice === "now" && i === 0, openedAt: null, hangingAt: null,
+          type: i === 0 ? "letter" : "snow", text: "A warm winter wish", details: { signature: "Sam" },
+          unlocked: choice === "now" && i === 0, openedAt: choice === "now" && i === 0 ? "2026-12-13T03:00:00Z" : null, hangingAt: choice === "now" && i === 0 ? "2026-12-13T03:00:00Z" : null,
         })),
       } }));
       await page.goto(base + "/gift/" + code);
@@ -434,12 +435,18 @@ async function verifyFlexibleCountdown(browser, base) {
       await page.screenshot({ path: join(screenshots, `start-${lang}-${width}-${height}.png`) });
       await options.locator("label").first().click();
       await page.locator(".r04-action button").click();
-      await page.locator(".r04-reminders").waitFor();
       assert.equal(choice, "now");
-      await page.locator(".r04-action button").click();
       await page.locator(".r05-house").waitFor();
+      assert.equal(await page.locator(".r04-reminders").count(), 0);
+      assert.equal(await page.locator(".r05-calendar h1").innerText(), "Day 1");
       assert.equal(await page.locator(".r05-house button").count(), 7);
       await page.getByRole("button", { name: /^D-Day/ }).waitFor();
+      await page.locator(".r05-house button").first().click();
+      await page.locator("dialog[open]").waitFor();
+      const download = page.waitForEvent("download", { timeout: 30000 });
+      await page.locator("dialog .r06-secondary").click();
+      assert.equal((await download).suggestedFilename(), "digixmas-gift.jpg");
+      await page.locator("dialog .v15-close").click();
       await page.reload();
       await page.locator(".r05-house").waitFor();
       assert.equal(await options.count(), 0);
