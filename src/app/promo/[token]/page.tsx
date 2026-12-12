@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { auth } from "@/auth";
+import RequestLanguage from "../../request-language";
 import PromoClaim from "./promo-claim";
 
 export const metadata = {
@@ -16,5 +17,5 @@ export default function PromoPage({ params }: PageProps<"/promo/[token]">) {
 async function RequestPromo({ params }: Pick<PageProps<"/promo/[token]">, "params">) {
   await connection();
   const [{ token }, session] = await Promise.all([params, auth()]);
-  return <PromoClaim key={token} token={token} signedIn={Boolean(session?.user?.email)} />;
+  return <RequestLanguage><PromoClaim key={token} token={token} signedIn={Boolean(session?.user?.email)} /></RequestLanguage>;
 }

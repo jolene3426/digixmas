@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { auth, signOut } from "@/auth";
 import { redirect } from "next/navigation";
+import RequestLanguage from "../request-language";
 import Studio from "./studio";
 import { isBillingEnabled } from "@/lib/billing";
 import { displayEnvironment } from "@/lib/display-environment";
@@ -21,17 +22,19 @@ async function RequestStudio() {
   const user = session?.user;
   if (!user) redirect("/");
   return (
-    <Studio environment={displayEnvironment(process.env.VERCEL_ENV)} signedIn
-      billingEnabled={isBillingEnabled()}
-      accountEmail={user.email}
-      signOutControl={(
-        <form action={returnToLanding}>
-          <button type="submit" className="secondary">
-            <span className="zh-only">登出</span><span className="en-only">Sign out</span>
-          </button>
-        </form>
-      )}
-    />
+    <RequestLanguage>
+      <Studio environment={displayEnvironment(process.env.VERCEL_ENV)} signedIn
+        billingEnabled={isBillingEnabled()}
+        accountEmail={user.email}
+        signOutControl={(
+          <form action={returnToLanding}>
+            <button type="submit" className="secondary">
+              <span className="zh-only">登出</span><span className="en-only">Sign out</span>
+            </button>
+          </form>
+        )}
+      />
+    </RequestLanguage>
   );
 }
 
