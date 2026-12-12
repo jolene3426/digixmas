@@ -116,7 +116,7 @@ export default function SenderPreview(props: PreviewProps) {
         event.preventDefault();
         if (!pending && recipient.trim()) props.onWrap();
       }}>
-        <label htmlFor="recipient">{w("要送給誰呢？ *", "Who’s it for? *")}</label>
+        <label htmlFor="recipient">{w("你要送給誰？（name） *", "Who’s it for? (name) *")}</label>
         <input id="recipient" value={recipient} maxLength={80} required autoComplete="off" disabled={pending || retry}
           onChange={event => props.onRecipient(event.target.value)} />
         {props.error && <p role="alert">{props.error}</p>}
