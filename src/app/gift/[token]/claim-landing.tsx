@@ -154,7 +154,7 @@ export default function ClaimLanding({ sender, token, accountEmail, busy, messag
       <div className="r01-house"><ClaimHouse /></div>
       {message && !accountEmail && <p className="r01-status" role="status">{message}</p>}
       <StitchedButton disabled={busy} onClick={() => accountEmail ? openConfirmation() : setOpen(true)}>
-        {w("領取吧！", "Claim it!")}
+        {accountEmail ? w("領取吧！", "Claim it!") : w("登入以領取！", "Sign in to claim!")}
       </StitchedButton>
     </div>
     <SenderLogin dialog={dialog} open={open} onClose={() => setOpen(false)} redirectTo={returnUrl} />

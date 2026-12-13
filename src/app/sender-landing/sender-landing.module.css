@@ -169,7 +169,7 @@
   outline-offset: 3px;
 }
 
-.title, .subtitle, .pedestal, .house, .steps li {
+.title, .subtitle, .pedestal, .house, .actions {
   /* Fit art with one scale; distribute spare height across the approved anchors. */
   --unit: min(calc(100cqw / var(--sender-reference-width)), calc(100cqh / var(--sender-reference-height)));
   --vertical-unit: calc(100cqh / var(--sender-reference-height));
@@ -193,7 +193,7 @@
     --title-width: min(calc(261 * var(--unit)), calc((151 * var(--vertical-unit) - var(--title-top) - 4px) * 626 / 191));
   }
 }
-.title img, .house img, .steps img { width: 100%; height: auto; }
+.title img, .house img { width: 100%; height: auto; }
 
 .subtitle {
   top: calc(var(--title-top) + var(--title-width) * 191 / 626 + 4px);
@@ -221,26 +221,7 @@
   pointer-events: none;
 }
 
-.hint, .door, .marks { position: absolute; }
-
-.hint {
-  top: calc((407 - var(--house-reference-top)) * var(--vertical-unit));
-  left: calc((26 - 196.5) * var(--unit) + var(--house-width) / 2);
-  width: calc(82 * var(--unit));
-  margin: 0;
-  color: var(--ink);
-  font-size: max(10px, calc(12 * var(--unit)));
-  line-height: 1.15;
-  text-align: center;
-  white-space: pre-line;
-  overflow-wrap: normal;
-  transform: rotate(-10deg);
-  transform-origin: left center;
-  animation: reveal-hint 400ms ease 2s both;
-  pointer-events: none;
-}
-
-@keyframes reveal-hint { from { opacity: 0; } to { opacity: 1; } }
+.door, .marks { position: absolute; }
 
 .door {
   inset: 0;
@@ -302,29 +283,101 @@
   100% { opacity: 0; transform: translate(-50%, -50%) scale(1); }
 }
 
-.steps { list-style: none; }
-
-.steps li {
-  top: calc(654 * var(--vertical-unit));
-  width: calc(106 * var(--unit));
-  transform: translateX(-50%);
-  font-size: max(11px, calc(13 * var(--unit)));
-  line-height: 1.35;
-  white-space: pre-line;
+@font-face {
+  font-family: Sender Marker;
+  src: url("/fonts/LXGWMarkerGothic.woff2") format("woff2");
+  font-display: swap;
 }
 
-.steps li:nth-child(1) { left: calc(50% + (81 - 196.5) * var(--unit)); }
-.steps li:nth-child(2) { left: 50%; }
-.steps li:nth-child(3) { left: calc(50% + (311 - 196.5) * var(--unit)); }
-
-.steps img {
-  display: block;
-  height: calc(91 * var(--unit));
-  object-fit: contain;
-  object-position: center bottom;
+.shell .actions {
+  top: calc(654 * var(--vertical-unit) + 18px);
+  inset-inline: 0;
+  min-height: 0;
+  display: grid;
+  justify-content: center;
+  grid-template-columns: minmax(0, 184px);
+  gap: 12px;
+  padding: 0;
+  background: transparent;
+  font: inherit;
 }
 
-.steps span { display: block; margin-top: calc(8 * var(--unit)); }
+.shell .actions button:global(.v15-outline) { justify-self: center; }
+
+.shell .instructions :global(dialog.v15-dialog) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  --instruction-edge-top: max(18px, env(safe-area-inset-top, 0px));
+  --instruction-edge-bottom: max(18px, env(safe-area-inset-bottom, 0px));
+  inset-block-start: calc(var(--v15-visible-top, 0px) + (var(--visible-height) + var(--instruction-edge-top) - var(--instruction-edge-bottom)) / 2);
+  max-height: calc(var(--visible-height) - var(--instruction-edge-top) - var(--instruction-edge-bottom));
+  width: min(357px, calc(100vw - max(18px, env(safe-area-inset-left, 0px)) - max(18px, env(safe-area-inset-right, 0px))));
+  padding: 0 20px;
+  font: 400 15px/1.5 Sender Manrope, sans-serif;
+}
+
+.shell .instructions[data-lang="zh"] :global(dialog.v15-dialog) { font-family: Sender Huninn, sans-serif; }
+
+.instructions :global(.v15-dialog-top) {
+  grid-area: 1 / 1;
+  align-self: center;
+  justify-self: end;
+  z-index: 1;
+  margin: 0 -8px 0 0;
+}
+
+.instructions :global(dialog.v15-dialog) h2,
+.instructions :global(dialog.v15-dialog) h3 {
+  font: 400 24px/1.15 var(--font-english-title), sans-serif;
+}
+
+.shell .instructions[data-lang="zh"] :global(dialog.v15-dialog) :is(h2,h3) { font-family: Sender Marker, sans-serif; }
+
+.instructions :global(dialog.v15-dialog) h2 {
+  grid-area: 1 / 1;
+  margin: 0;
+  padding: 24px 44px;
+}
+
+/* Center the visible letterforms within the header row. */
+.instructions[data-lang="en"] :global(dialog.v15-dialog) h2 { padding-block: 25.5px 22.5px; }
+.instructions[data-lang="zh"] :global(dialog.v15-dialog) h2 { padding-inline: 49px 39px; }
+
+.instructions :global(dialog.v15-dialog) h3 { font-size: 18px; margin: 0 0 8px; text-align: inherit; }
+
+.instructionScroll {
+  --instruction-space: 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  padding: 0 clamp(16px, 5vw, 22px);
+}
+
+.instructionStep {
+  display: grid;
+  justify-self: center;
+  width: min(100%, 268px);
+  gap: var(--instruction-space);
+  text-align: left;
+}
+
+.instructionStep + .instructionStep {
+  margin-top: var(--instruction-space);
+  padding-top: var(--instruction-space);
+  border-top: 1px solid rgb(99 57 31 / 22%);
+}
+
+.instructionStep img { justify-self: center; width: auto; max-width: 100%; object-fit: contain; }
+/* Compensate for transparent rows beneath the visible artwork. */
+.instructionStep:first-child img { margin-bottom: -2px; }
+.instructionStep:last-child img { margin-bottom: -10px; }
+.instructions :global(dialog.v15-dialog) .instructionStep h3,
+.instructions .instructionStep p { margin: 0; }
+.instructions[data-lang="en"] .instructionStep p { text-wrap: pretty; }
+
+.instructions footer { display: grid; justify-content: center; grid-template-columns: minmax(0, 184px); padding-block: 32px 16px; }
+.instructions :global(.v15-dialog) footer button:global(.v15-action) { margin: 0; }
 
 @media (max-height: 500px) {
   /* Landscape and high zoom can scroll the scene without moving the frame. */
@@ -495,6 +548,5 @@ html:has(.shell), body:has(.shell) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hint { animation-duration: 1ms; }
   .house .marks[data-knocking="true"] { animation: none; }
 }

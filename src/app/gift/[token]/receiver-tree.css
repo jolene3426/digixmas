@@ -87,7 +87,7 @@
 }
 .r06-shell:lang(zh) dialog.v15-tree-gift { font-family: "Calendar Huninn", sans-serif; }
 .studio dialog.v15-tree-gift button.v15-close { position: relative; z-index: 2; font-size: 24px; }
-.studio .v15-tree-gift h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.studio .v15-tree-gift:not(.v15-sender-gift-preview) h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* The stage reserves layout space. Artwork is centered against the modal itself,
    independently of the close row, interaction prompt, or playback status. */
 .v15-tree-gift .r07-pop-stage { height: calc(var(--reopened-art-height) + 12px); }
@@ -183,3 +183,28 @@
 @media(prefers-reduced-motion:reduce){.r07-ornament.fresh .r07-visible{animation:none}}
 body:has(.r07-room[lang="zh-Hant"]) .studio-controls button:first-child,
 body:has(.r07-room) .studio-controls button[aria-pressed=false] { background:#f8f6f1;color:#63391f; }
+
+/* The sender preview adds a visible heading above the shared artwork stage. */
+.studio .v15-sender-gift-preview .r07-pop-stage {
+  position: relative;
+  height: calc(var(--reopened-art-height) + 28px);
+}
+.r06-shell:lang(zh) dialog.v15-sender-gift-preview h2 {
+  font-family: "Workshop Marker", sans-serif;
+}
+.studio .v15-sender-gift-preview .r07-gift-prompt {
+  font-family: "Workshop Manrope", sans-serif;
+}
+.r06-shell:lang(zh) .v15-sender-gift-preview .r07-gift-prompt {
+  font-family: "Workshop Huninn", sans-serif;
+}
+
+.studio .v15-sender-gift-preview button.r07-poke-prompt {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}

@@ -60,12 +60,30 @@ function animateGift(button: HTMLElement, kind: keyof typeof giftMotion) {
   ], { duration });
 }
 
-export default function GiftReveal({ gift, angle, art, onClose, onHang, onShare, onArtworkChange, shareBusy, notice, treeGift }: {
-  gift: Gift; angle: number; art: RefObject<HTMLDivElement | null>; onClose?: () => void; onHang: () => void;
-  onShare: () => void; onArtworkChange: () => void; shareBusy: boolean; notice: string; treeGift?: boolean;
-}) {
+type GiftRevealProps = {
+  gift: Gift;
+  angle: number;
+  art?: RefObject<HTMLDivElement | null>;
+  onClose?: () => void;
+} & ({
+  mode: "sender-preview" | "tree";
+} | {
+  mode?: "receiver";
+  onHang: () => void;
+  onShare: () => void;
+  onArtworkChange: () => void;
+  shareBusy: boolean;
+  notice: string;
+});
+
+export default function GiftReveal(props: GiftRevealProps) {
+  const { gift, angle, art, onClose, mode } = props;
+  const preview = mode === "sender-preview";
+  const receiver = "onHang" in props ? props : undefined;
+  const reopened = !receiver;
+  const onArtworkChange = receiver?.onArtworkChange;
   const { lang, w } = useWords();
-  const effects = usePreparedEditorEffects(gift.type, treeGift);
+  const effects = usePreparedEditorEffects(gift.type, reopened);
   const [step, setStep] = useState(1);
   const [snow, setSnow] = useState(0);
   const [linkNotice, setLinkNotice] = useState("");
@@ -74,6 +92,7 @@ export default function GiftReveal({ gift, angle, art, onClose, onHang, onShare,
   const audio = useRef<HTMLAudioElement>(null);
   const playing = useRef<number>(0);
   const globe = useRef<HTMLButtonElement>(null);
+  const gingerbread = useRef<HTMLButtonElement>(null);
   const motion = useRef<Animation | undefined>(undefined);
   useEffect(() => () => motion.current?.cancel(), []);
 
@@ -90,7 +109,7 @@ export default function GiftReveal({ gift, angle, art, onClose, onHang, onShare,
       const { x, y, z } = event.acceleration ?? {};
       if (!x && !y && !z || Math.hypot(x ?? 0, y ?? 0, z ?? 0) < 12 || event.timeStamp - lastShake < 650) return;
       lastShake = event.timeStamp;
-      onArtworkChange();
+      onArtworkChange?.();
       motion.current?.cancel();
       if (globe.current) motion.current = animateGift(globe.current, "snow");
       setSnow(value => value + 1);
@@ -101,7 +120,7 @@ export default function GiftReveal({ gift, angle, art, onClose, onHang, onShare,
   }, [effects, gift.type, onArtworkChange]);
   const [zh, en, zhSub, enSub] = copy[gift.type];
   function interact(event: React.MouseEvent<HTMLButtonElement>) {
-    onArtworkChange();
+    onArtworkChange?.();
     if (gift.type === "bear" && audio.current) {
       if (senderMuted()) {
         clearTimeout(audioHintTimer.current);
@@ -124,12 +143,12 @@ export default function GiftReveal({ gift, angle, art, onClose, onHang, onShare,
       setSnow(value => value + 1);
       playEditorEffect("sfx-snowglobe-shake", effects.current);
     }
-    if (gift.type === "ginger" && treeGift) {
+    if (gift.type === "ginger" && reopened) {
       motion.current?.cancel();
       motion.current = animateGift(event.currentTarget, "ginger");
       playEditorEffect("sfx-clay-1", effects.current);
     }
-    if (gift.type === "ginger" && !treeGift && step < 4) {
+    if (gift.type === "ginger" && !reopened && step < 4) {
       if (playing.current === step) return;
       playing.current = step;
       playEditorEffect(step === 3 ? "sfx-oven-ding" : `sfx-clay-${step}`, effects.current);
@@ -138,26 +157,28 @@ export default function GiftReveal({ gift, angle, art, onClose, onHang, onShare,
   }
   const kind = gift.type;
   const interactive = kind === "bear" || kind === "ginger" || kind === "snow";
-  const prompt = interactive && treeGift ? w(reopenedPrompts[kind][0], reopenedPrompts[kind][1]) : "";
+  const prompt = interactive && reopened ? w(reopenedPrompts[kind][0], reopenedPrompts[kind][1]) : "";
   const snowflakes = gift.type === "snow" && snow > 0 && <span className="falling-snow" key={snow} aria-hidden="true">{Array.from({ length: 12 }, (_, index) => <i key={index} style={{ left: `${24 + (index * 17) % 53}%`, top: `${20 + (index * 11) % 30}%` }} />)}</span>;
-  const reopenedArtwork = treeGift && <div className="r07-pop-viewport">
+  const previewGingerbread = preview && kind === "ginger";
+  const reopenedArtwork = reopened && <div className="r07-pop-viewport">
     <div className="r07-pop-art">
       <GiftArt gift={gift} thumbnail={interactive} hideAudio captionInFrame accessibleLetter />
       {snowflakes}
     </div>
   </div>;
   return <div className="studio r06-shell" data-lang={lang} lang={lang === "zh" ? "zh-Hant" : "en"}>
-    <GiftDialog title={w(zh, en)} variant={treeGift ? "receiver-reveal v15-tree-gift" : "receiver-reveal"} onClose={onClose} dismissOutside={!!onClose}>
-        {enSub && !treeGift && <p className="r06-subtitle" aria-live={kind === "bear" ? "polite" : undefined}>{kind === "bear" && showAudioHint ? w("記得打開右上角的聲音喔", "Turn on sound in the top right") : w(zhSub, enSub)}</p>}
-        {treeGift ? <>
+    <GiftDialog title={w(zh, en)} variant={preview ? "receiver-reveal v15-tree-gift v15-sender-gift-preview" : reopened ? "receiver-reveal v15-tree-gift" : "receiver-reveal"} onClose={onClose} dismissOutside={!!onClose}>
+        {enSub && !reopened && <p className="r06-subtitle" aria-live={kind === "bear" ? "polite" : undefined}>{kind === "bear" && showAudioHint ? w("記得打開右上角的聲音喔", "Turn on sound in the top right") : w(zhSub, enSub)}</p>}
+        {reopened ? <>
           <div className="r07-pop-stage">
             <div className="r06-art" ref={art} style={{ ...reopenedArtworkStyle(gift), rotate: angle + "deg" }} data-gift={gift.type}>
-              {interactive ? <button className="r06-interactive" type="button" ref={gift.type === "snow" ? globe : undefined} onClick={interact} aria-label={prompt} disabled={gift.type === "bear" && !gift.audio}>
+              {interactive ? <button className="r06-interactive" type="button" ref={kind === "snow" ? globe : previewGingerbread ? gingerbread : undefined} onClick={interact} aria-label={prompt} disabled={gift.type === "bear" && !gift.audio}>
                 {reopenedArtwork}
               </button> : reopenedArtwork}
             </div>
           </div>
-          {prompt && <p className="r07-gift-prompt" aria-live="polite">
+          {previewGingerbread ? <button type="button" className="r07-gift-prompt r07-poke-prompt"
+            onClick={() => gingerbread.current?.click()}>{prompt}</button> : prompt && <p className="r07-gift-prompt" aria-live="polite">
             {kind === "bear" && showAudioHint ? w("記得打開右上角的聲音喔", "Turn on sound in the top right") : prompt}
           </p>}
         </> : <div className="r06-art" ref={art} style={{ rotate: angle + "deg" }} data-gift={gift.type}>
@@ -169,12 +190,12 @@ export default function GiftReveal({ gift, angle, art, onClose, onHang, onShare,
             {snowflakes}
           </button> : <GiftArt gift={gift} hideAudio captionInFrame />}
         </div>}
-        {gift.audio && <audio ref={audio} src={gift.audio} onEnded={() => pauseForPreview(false)} onPause={() => pauseForPreview(false)} preload={treeGift ? "metadata" : "none"} />}
-        {!treeGift && <div className="r06-actions">
-          <StitchedButton onClick={onHang}>{w("把禮物掛到樹上", "Hang the gift on the tree")}</StitchedButton>
-          <button type="button" className="r06-secondary" disabled={shareBusy || (gift.type === "photo" && !gift.photo)} onClick={onShare}>{shareBusy ? w("準備分享圖片中…", "Preparing image…") : w("分享", "Share")}</button>
+        {gift.audio && <audio ref={audio} src={gift.audio} onEnded={() => pauseForPreview(false)} onPause={() => pauseForPreview(false)} preload={reopened ? "metadata" : "none"} />}
+        {receiver && <div className="r06-actions">
+          <StitchedButton onClick={receiver.onHang}>{w("把禮物掛到樹上", "Hang the gift on the tree")}</StitchedButton>
+          <button type="button" className="r06-secondary" disabled={receiver.shareBusy || (gift.type === "photo" && !gift.photo)} onClick={receiver.onShare}>{receiver.shareBusy ? w("準備分享圖片中…", "Preparing image…") : w("分享", "Share")}</button>
         </div>}
-      {(notice || linkNotice) && <p className={treeGift ? "r07-gift-status" : undefined} role="status">{notice || linkNotice}</p>}
+      {(receiver?.notice || linkNotice) && <p className={reopened ? "r07-gift-status" : undefined} role="status">{receiver?.notice || linkNotice}</p>}
     </GiftDialog>
   </div>;
 }

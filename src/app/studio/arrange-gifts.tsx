@@ -1,7 +1,6 @@
 "use client";
 
 import CountdownOptions from "./countdown-options";
-import { countdownLabel } from "@/lib/countdown";
 import { useState } from "react";
 import { useWords } from "./controls";
 import { DragHandle } from "./drag-handle";
@@ -35,8 +34,8 @@ export default function ArrangeGifts({ startEarly, onStartEarly, gifts, names, o
         <h1>{w("調整送禮順序", "Arrange Gifts")}</h1>
         <p>{w("決定對方每天會\n拆開哪一份禮物", "Decide which surprise\nthey'll unwrap each day")}</p>
       </header>
-      <div className="s05-board">
-        <h2>{startEarly ? w("七天倒數", "Countdown") : "DECEMBER"}</h2>
+      <div className="s05-board" data-start-early={startEarly === true}>
+        {!startEarly && <h2>DECEMBER</h2>}
         <p className="s05-hint">{w("拖曳以調整順序", "Drag to reorder")}</p>
         <p id="s05-keyboard-hint" className="sr-only">
           {w("聚焦禮物後，按左鍵或右鍵調整順序。", "Focus a gift and press Left or Right Arrow to reorder it.")}
@@ -46,7 +45,7 @@ export default function ArrangeGifts({ startEarly, onStartEarly, gifts, names, o
             {gifts.slice(start, start === 0 ? 3 : 7).map((gift, offset) => {
               const index = start + offset;
               const date = 19 + index;
-              const day = startEarly ? countdownLabel(index + 1) : w(`12月 ${date} 日`, `December ${date}`);
+              const day = startEarly ? `Day ${index + 1}` : w(`12月 ${date} 日`, `December ${date}`);
               return <div key={date} className={`s05-cell ${date === 25 ? "s05-christmas" : ""}`}
                 data-drop-target={gift ? `order-${index}` : undefined}>
                 {gift && <DragHandle dropKind="order" className="s05-gift" label={`${day} · ${names[gift.type]}`}
@@ -68,7 +67,7 @@ export default function ArrangeGifts({ startEarly, onStartEarly, gifts, names, o
                     onSwap(index, destination);
                     setSelected(destination);
                   } }}>
-                  <span className="s05-date" aria-hidden="true">{startEarly ? countdownLabel(index + 1) : date}</span>
+                  <span className="s05-date" aria-hidden="true">{startEarly ? day : date}</span>
                   <span className="s05-art" aria-hidden="true">
                     <span className="v15-thumbnail" style={{ transform: thumbnailTransform(gift, index, true) }}>
                       <GiftArt gift={gift} hideAudio thumbnail />

@@ -40,7 +40,7 @@ type PreviewProps = {
   view: View; onView: (view: View) => void;
   recipient: string; onBack: () => void;
 } & ({
-  readOnly: true; onShare: () => void; onOpen: (index: number) => void;
+  readOnly: true; loading?: boolean; onShare: () => void; onOpen: (index: number) => void;
 } | {
   readOnly?: false; onRecipient: (value: string) => void;
   error: string; pending: boolean; retry: boolean;
@@ -49,6 +49,7 @@ type PreviewProps = {
 
 export default function SenderPreview(props: PreviewProps) {
   const { gifts, names, view, onView, recipient, onBack } = props;
+  const loading = props.readOnly && props.loading;
   const pending = !props.readOnly && props.pending;
   const retry = !props.readOnly && props.retry;
   const { w } = useWords();
@@ -68,9 +69,13 @@ export default function SenderPreview(props: PreviewProps) {
       <header>
         <h1>{w("預覽", "Preview")}</h1>
         <p>{view === "calendar" ? w("點點日期，看看裡面的禮物！", "Tap a date to peek inside!")
-          : w("25 號時聖誕樹會掛滿禮物！", "This is the tree on Christmas Day!")}</p>
+          : <>
+            <span className="s06-tree-subtitle-line">{w("你做的禮物會變成掛飾讓收件者掛到樹上", "Your gifts become tree ornaments")}</span>
+            <span className="s06-tree-subtitle-line">{w("這是7天後掛滿的樣子～", "Here's their Christmas tree on day 7")}</span>
+          </>}</p>
       </header>
-      <div className="s06-stage">
+      <div className="s06-stage" aria-busy={loading}>
+        {loading && <span className="s06-loading" role="status"><span className="sr-only">{w("載入中…", "Loading…")}</span></span>}
         <div className="s06-house" hidden={view !== "calendar"} onKeyDown={event => { if (event.key === "Escape") setDay(null); }}>
           <Image src="/v14/final-art/house-closed.webp" className="s06-base" alt={w("薑餅屋倒數日曆", "Gingerbread advent calendar")}
             width={1800} height={2250} sizes="88vw" preload />
@@ -78,7 +83,7 @@ export default function SenderPreview(props: PreviewProps) {
             const position = { left: `${item.x}%`, top: `${item.y}%`, width: `${item.w}%`, height: `${item.h}%` };
             return <div key={item.day}>
               {day === item.day && <img className="s06-open-drawer" src={`/v14/final-art/drawer-${item.day}.webp`} alt="" style={position} />}
-              <button type="button" className="s06-drawer" aria-label={w(`12 月 ${item.day} 日`, `December ${item.day}`)}
+              <button type="button" disabled={loading} className="s06-drawer" aria-label={w(`12 月 ${item.day} 日`, `December ${item.day}`)}
                 aria-pressed={day === item.day} onClick={() => props.readOnly ? props.onOpen(item.day - 19) : setDay(day === item.day ? null : item.day)} style={position} />
             </div>;
           })}
@@ -104,13 +109,15 @@ export default function SenderPreview(props: PreviewProps) {
           })}
         </div>
       </div>
-      <div className="s06-tabs" role="group" aria-label={w("預覽模式", "Preview view")}>
+      <div inert={loading} className="s06-tabs" role="group" aria-label={w("預覽模式", "Preview view")}>
         <button type="button" aria-pressed={view === "calendar"} onClick={() => onView("calendar")}>{w("倒數日曆", "Calendar")}</button>
         <button type="button" aria-pressed={view === "tree"} onClick={() => onView("tree")}>{w("聖誕樹", "Christmas Tree")}</button>
       </div>
-      {props.readOnly ? <div className="s06-form">
-        <label htmlFor="recipient">{w("收件人", "Recipient")}</label>
-        <input id="recipient" value={recipient} readOnly />
+      {props.readOnly ? <div className="s06-form" inert={loading}>
+        {!loading && <dl className="s06-recipient">
+          <dt>{w("收件人", "Recipient")}</dt>
+          <dd>{recipient}</dd>
+        </dl>}
         <StitchedButton standalone type="button" onClick={props.onShare}>{w("分享連結", "Share link")}</StitchedButton>
       </div> : <form className="s06-form" onSubmit={event => {
         event.preventDefault();

@@ -1,9 +1,12 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Language, LanguageToggle, useLanguagePreference } from "../studio/controls";
 import { connectBackgroundMusic } from "../studio/editor-audio";
+import GiftDialog from "../studio/gift-dialog";
+import StitchedButton from "../studio/stitched-button";
+import "../studio/gift-workshop.css";
 import SenderLogin from "./sender-login";
 import { copy } from "./copy";
 import styles from "./sender-landing.module.css";
@@ -14,18 +17,21 @@ const knockAnimationMs = 1150;
 const openDoorHoldMs = 600;
 const titleSizes = "min(66.5vw, 30.7dvh)";
 const pedestalSizes = "min(76.7vw, 35.4dvh)";
-const stepSizes = "min(27vw, 12.5dvh)";
 const houseSizes = "min(79.3vw, 36.7dvh)";
-const steps = [[736, 597], [786, 549], [740, 821]] as const;
+// The third asset has extra transparent space below its artwork.
+const steps = [[736, 597, 122], [786, 549, 120], [740, 821, 130]] as const;
 
-type Phase = "ready" | "starting" | "knocking" | "open" | "login";
+type Phase = "ready" | "starting" | "knocking" | "open" | "login" | "direct-login";
 
 export default function SenderLanding() {
   const { lang, toggleLanguage } = useLanguagePreference();
   const words = copy[lang];
   const [phase, setPhase] = useState<Phase>("ready");
+  const loginOpen = phase === "login" || phase === "direct-login";
   const [loadOpenArt, setLoadOpenArt] = useState(false);
   const [openArtDecoded, setOpenArtDecoded] = useState(false);
+  const [instructionsOpen, setInstructionsOpen] = useState(false);
+  const instructionsButton = useRef<HTMLButtonElement>(null);
   const [muted, setMuted] = useState(false);
   const mutedNow = useRef(false);
   const musicConnection = useRef<ReturnType<typeof connectBackgroundMusic> | null>(null);
@@ -57,17 +63,17 @@ export default function SenderLanding() {
     };
   }, []);
 
-  useEffect(() => {
-    if (phase === "login") {
+  useLayoutEffect(() => {
+    if (loginOpen) {
       login.current?.showModal();
       login.current?.focus();
     }
-  }, [phase]);
+  }, [loginOpen]);
 
   useEffect(() => {
     const viewport = window.visualViewport;
     const element = stage.current;
-    if (phase !== "login" || !viewport || !element) return;
+    if (!loginOpen || !viewport || !element) return;
 
     function syncViewport() {
       if (!viewport || !element) return;
@@ -85,7 +91,7 @@ export default function SenderLanding() {
       element.style.removeProperty("--sender-visible-top");
       element.style.removeProperty("--sender-visible-height");
     };
-  }, [phase]);
+  }, [loginOpen]);
 
   function after(delay: number, action: () => void) {
     const timer = window.setTimeout(() => {
@@ -108,6 +114,7 @@ export default function SenderLanding() {
   function knockOnDoor() {
     if (phase !== "ready" || knocking.current) return;
     knocking.current = true;
+    setInstructionsOpen(false);
     setLoadOpenArt(true);
 
     const sound = knock.current;
@@ -132,6 +139,12 @@ export default function SenderLanding() {
     // start deadline silenced the effect on phones where play() settles late.
     animateKnock();
     void sound.play().catch(() => {});
+  }
+
+  function startFromInstructions() {
+    if (phase !== "ready") return;
+    setInstructionsOpen(false);
+    setPhase("direct-login");
   }
 
   function closeLogin() {
@@ -168,16 +181,15 @@ export default function SenderLanding() {
               <p className={styles.subtitle}>{words.subtitle}</p>
               <Image className={styles.pedestal} src={`/v14/final-art/pedestal.webp`} alt="" width={1424} height={667} sizes={pedestalSizes} />
               <div className={styles.house}>
-                <Image src="/v14/final-art/house-closed.webp" alt="" width={1800} height={2250}
+                <Image src="/v14/sender-landing/gingerbread-house-closed.webp" alt="" width={1800} height={2250}
                   sizes={houseSizes} preload hidden={open} />
-                {loadOpenArt && <Image src="/v14/final-art/house-door-open.webp" alt="" width={1800} height={2250}
+                {loadOpenArt && <Image src="/v14/sender-landing/gingerbread-house-door-open.webp" alt="" width={1800} height={2250}
                   sizes={houseSizes} loading="eager" fetchPriority={phase === "ready" ? "low" : "high"} hidden={!open}
                   onLoad={event => {
                     void event.currentTarget.decode().then(() => setOpenArtDecoded(true), () => {});
                   }} />}
-                <p className={styles.hint}>{words.hint}</p>
                 <button className={styles.door} ref={door} type="button" disabled={phase !== "ready"}
-                  data-starting={phase === "starting"} aria-label={words.hint.replace("\n", " ")}
+                  data-starting={phase === "starting"} aria-label={words.houseLabel}
                   onPointerEnter={event => { if (event.pointerType === "mouse") setLoadOpenArt(true); }}
                   onFocus={() => setLoadOpenArt(true)} onClick={knockOnDoor} />
                 <Image className={styles.marks} data-knocking={phase === "knocking"}
@@ -185,21 +197,39 @@ export default function SenderLanding() {
                   src={`${artwork}/knock-marks.png`} alt="" width={60} height={65}
                   unoptimized loading="eager" fetchPriority="low" />
               </div>
-              <ol className={styles.steps}>
-                {[words.step1, words.step2, words.step3].map((caption, index) => (
-                  <li key={index}>
-                    <Image src={`/v14/final-art/landing-step-${index + 1}.webp`} alt=""
-                      width={steps[index][0]} height={steps[index][1]} sizes={stepSizes} />
-                    <span>{caption}</span>
-                  </li>
-                ))}
-              </ol>
+              <div className={`studio ${styles.actions}`}>
+                <StitchedButton standalone className="v15-action" disabled={phase !== "ready"} onClick={knockOnDoor}>{words.start}</StitchedButton>
+                <button ref={instructionsButton} type="button" className="v15-outline"
+                  disabled={phase !== "ready"} aria-haspopup="dialog" onClick={() => setInstructionsOpen(true)}>
+                  {words.instructions}
+                </button>
+              </div>
             </div>
           </div>
           {/* The tracks convey atmosphere and interaction feedback. The artwork conveys the same state. */}
           <audio ref={bgm} src="/audio/bgm-main.m4a" loop preload="none" />
           <audio ref={knock} src="/audio/sfx-door-knock-boost.flac" preload="auto" />
-          <SenderLogin dialog={login} open={phase === "login"} onClose={closeLogin} />
+          {instructionsOpen && <div className={`studio ${styles.instructions}`} data-lang={lang}>
+            <GiftDialog title={words.instructions} variant="landing-instructions" dismissOutside onClose={() => {
+              setInstructionsOpen(false);
+              after(0, () => instructionsButton.current?.focus());
+            }}>
+              <div className={styles.instructionScroll} tabIndex={0} role="region" aria-label={words.instructions}>
+                {words.steps.map(([heading, description], index) => (
+                  <section className={styles.instructionStep} key={index}>
+                    <h3>#{index + 1} {heading}</h3>
+                    <Image src={`/v14/final-art/landing-step-${index + 1}.webp`} alt=""
+                      width={steps[index][0]} height={steps[index][1]}
+                      sizes={`${Math.ceil(steps[index][0] * steps[index][2] / steps[index][1])}px`}
+                      style={{ height: steps[index][2] }} />
+                    <p>{description}</p>
+                  </section>
+                ))}
+              </div>
+              <footer><StitchedButton standalone className="v15-action" onClick={startFromInstructions}>{words.start}</StitchedButton></footer>
+            </GiftDialog>
+          </div>}
+          <SenderLogin dialog={login} open={loginOpen} onClose={closeLogin} />
         </div>
       </main>
     </Language.Provider>

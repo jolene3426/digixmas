@@ -167,6 +167,32 @@ html:has(.gift-workshop), body:has(.gift-workshop) { overflow: hidden; backgroun
   box-shadow: 0 3px 5px rgb(99 57 31 / 24%);
   font-size: 16px;
 }
+/* Content-sized standalone actions and the lightweight outline pill. */
+.studio button.v15-primary.v15-action {
+  min-height: 48px;
+  font-family: inherit;
+  font-size: 16px;
+}
+
+.studio button.v15-outline {
+  display: inline-grid;
+  place-items: center;
+  width: fit-content;
+  min-height: 44px;
+  margin: 0;
+  padding: 6px 18px;
+  border: 1px solid var(--v15-ink, #63391f);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--v15-ink, #63391f);
+  box-shadow: none;
+  font-weight: 400;
+  line-height: 1.2;
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
 .studio button.v15-primary:disabled { opacity: .45; box-shadow: none; }
 .v15-primary svg {
   position: absolute;
