@@ -155,3 +155,19 @@
 }
 .studio .s06-preview :is(button, input):focus-visible { outline: 2px solid #63391f; outline-offset: 2px; }
 .s06-retry { display: grid; gap: 8px; margin-top: 8px; }
+
+.s06-preview .s06-stage { position: relative; }
+.s06-preview .s06-loading {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  z-index: 5;
+  width: 42px;
+  height: 42px;
+  border: 5px solid #fff6df;
+  border-top-color: #9b352e;
+  border-radius: 50%;
+  filter: drop-shadow(0 1px 3px #48200a66);
+  animation: s06-spin .85s linear infinite;
+}
+@keyframes s06-spin { to { transform: rotate(360deg); } }

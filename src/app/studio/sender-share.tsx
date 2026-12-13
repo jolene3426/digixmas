@@ -67,7 +67,7 @@ export function WrapConfirmation({ onCancel, onConfirm, onBack, sending, wrapped
   </GiftDialog>;
 }
 
-export function ShareCalendar({ url, onBack, returnAfterCopy }: { url: string; returnAfterCopy?: boolean; onBack: () => void }) {
+export function ShareCalendar({ url, onBack, fromSent }: { url: string; fromSent?: boolean; onBack: () => void }) {
   const { lang, w } = useWords();
   const shareUrl = withPreviewLanguage(url, lang);
   const link = useRef<HTMLInputElement>(null);
@@ -103,16 +103,27 @@ export function ShareCalendar({ url, onBack, returnAfterCopy }: { url: string; r
   }
   const [hasCopied, setHasCopied] = useState(false);
   const copyLabel = w("複製連結", "Copy link");
-  const copiedLabel = w("已複製！", "Link copied!");
+  const copiedLabel = w("快去發給你朋友！", "Send it to your friend!");
   async function copy() {
     if (copying.current) return;
     copying.current = true;
     try {
-      await navigator.clipboard.writeText(shareUrl);
-      if (returnAfterCopy) return onBack();
+      // Start both operations inside the tap, before awaiting clipboard permissions.
+      const clipboard = navigator.clipboard?.writeText(shareUrl);
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const data = { url: shareUrl };
+      const sharing = (async () => {
+        if (ios && navigator.share && (!navigator.canShare || navigator.canShare(data))) {
+          await navigator.share(data);
+        }
+      })().catch(() => undefined);
+      if (!clipboard) throw new Error("Clipboard unavailable");
+      await clipboard;
       setCopied(true);
       setHasCopied(true);
       setCopyError(false);
+      await sharing;
     } catch {
       setCopied(false);
       link.current?.focus();
@@ -146,7 +157,7 @@ export function ShareCalendar({ url, onBack, returnAfterCopy }: { url: string; r
         <p id="coffee-prompt">{w("喜歡這次製作的小驚喜嗎？", "Enjoyed making your surprise?")}</p>
         <a className="secondary share-coffee-button" href="https://ko-fi.com/digixmas" target="_blank" rel="noreferrer">{w("請我們喝杯咖啡！", "Buy us a coffee!")}</a>
       </section>}
-      {!returnAfterCopy && <section className="share-feedback" aria-labelledby="share-note-title">
+      {!fromSent && <section className="share-feedback" aria-labelledby="share-note-title">
         <h2 id="share-note-title">{w("留言給開發者", "Leave us a note")}</h2>
         <p>{w("給我們一點建議，或打聲招呼！", "A suggestion or just a hello")}</p>
         <form onSubmit={sendNote} onInput={event => {

@@ -50,10 +50,12 @@ export default function SentCalendar({ code, names, onBack }: {
     reload(value => value + 1);
   }
 
-  if (sharing) return <ShareCalendar returnAfterCopy onBack={onBack}
+  if (sharing) return <ShareCalendar fromSent onBack={onBack}
     url={new URL(`/gift/${encodeURIComponent(code)}`, window.location.origin).toString()} />;
 
   const close = () => { select(null); setMediaError(false); };
+  if (!preview && !failed) return <SenderPreview readOnly loading gifts={[]} names={names} recipient=""
+    view={view} onView={setView} onBack={onBack} onShare={() => {}} onOpen={() => {}} />;
   if (!preview) return <GiftDialog variant="sent-status" title={w("預覽", "Preview")} onClose={selected === null ? onBack : close}>
     <p role="status">{failed ? w("無法載入日曆。", "Could not load the calendar.") : w("載入中…", "Loading…")}</p>
     {failed && <StitchedButton standalone onClick={retry}>{w("重試", "Retry")}</StitchedButton>}

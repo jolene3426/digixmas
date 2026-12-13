@@ -440,7 +440,18 @@ async function verifySentCalendar(browser, base) {
   await page.locator(".s06-tabs button").last().click();
   assert.equal(await page.locator(".s06-ornament:visible").count(), 7);
   await page.locator(".s06-form button").click();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "userAgent", { value: "iPhone" });
+    Object.defineProperty(navigator, "canShare", { value: () => true });
+    Object.defineProperty(navigator, "share", { value: async ({ url }) => {
+      window.sharedLink = url;
+      throw new DOMException("Cancelled", "AbortError");
+    } });
+  });
   await page.locator(".share-link-group button.v15-primary").click();
+  await page.locator(".share-copy-current").filter({ hasText: /快去發給你朋友！|Send it to your friend!/ }).waitFor();
+  assert.equal(await page.evaluate(() => window.sharedLink === window.copiedLink), true);
+  await page.getByRole("button", { name: /回到我的工作坊|Back to my workshop/ }).click();
   await card.click();
   await recipient.waitFor();
   assert.equal(await page.evaluate(() => new URL(window.copiedLink).pathname), "/gift/" + code);
