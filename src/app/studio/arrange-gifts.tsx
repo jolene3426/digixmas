@@ -34,8 +34,8 @@ export default function ArrangeGifts({ startEarly, onStartEarly, gifts, names, o
         <h1>{w("調整送禮順序", "Arrange Gifts")}</h1>
         <p>{w("決定對方每天會\n拆開哪一份禮物", "Decide which surprise\nthey'll unwrap each day")}</p>
       </header>
-      <div className="s05-board">
-        <h2 className={startEarly ? "s05-order-heading" : undefined}>{startEarly ? w("禮物順序", "Gift order") : "DECEMBER"}</h2>
+      <div className="s05-board" data-start-early={startEarly === true}>
+        {!startEarly && <h2>DECEMBER</h2>}
         <p className="s05-hint">{w("拖曳以調整順序", "Drag to reorder")}</p>
         <p id="s05-keyboard-hint" className="sr-only">
           {w("聚焦禮物後，按左鍵或右鍵調整順序。", "Focus a gift and press Left or Right Arrow to reorder it.")}

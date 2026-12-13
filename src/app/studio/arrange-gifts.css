@@ -29,9 +29,12 @@
   font-weight: 400;
   line-height: 1.1;
 }
-.studio[data-lang=zh] .s05-board .s05-order-heading { font-family: "Workshop Marker", sans-serif; }
 .studio .s05-hint { margin: 0 0 calc(16 * var(--s05-unit)); color: #795b46; font-size: max(13px, calc(15 * var(--s05-unit))); }
 .s05-dates { display: grid; gap: calc(8 * var(--s05-unit)); padding-bottom: max(26px, calc(32 * var(--s05-unit))); }
+.s05-board[data-start-early="true"] .s05-dates { gap: calc(12 * var(--s05-unit)); }
+.gift-workshop .s05-board[data-start-early="true"] .countdown-options {
+  margin-top: calc(16px + 6 * var(--s05-unit));
+}
 .s05-row { display: flex; justify-content: center; gap: var(--s05-gap); }
 .s05-cell { position: relative; width: calc((100% - 3 * var(--s05-gap)) / 4); height: var(--s05-tile); }
 .studio .s05-cell button.s05-gift {
