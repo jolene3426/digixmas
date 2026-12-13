@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import { useWords } from "./controls";
 import styles from "./workshop-dashboard.module.css";
-import { QuotaLine, type QuotaInfo } from "./quota-display";
+import { isCreationLocked, QuotaLine, type QuotaInfo } from "./quota-display";
 
 export type DashboardData = {
   sent: {
@@ -32,7 +32,6 @@ type Props = {
   inviteInput: string;
   inviteError: string;
   onCreate: () => void;
-  onUnlock: () => void;
   onPreview: (key: string) => void;
   onInviteChange: (value: string) => void;
   onClaim: (event: FormEvent<HTMLFormElement>) => void;
@@ -101,7 +100,7 @@ function WorkshopTitle({ title, lang }: { title: string; lang: "zh" | "en" }) {
 
 export default function WorkshopDashboard({
   name, accountEmail, signOutControl, profileSetup, notices, dashboard, dashboardError, canCreate, quota,
-  inviteInput, inviteError, onCreate, onUnlock, onPreview, onInviteChange, onClaim,
+  inviteInput, inviteError, onCreate, onPreview, onInviteChange, onClaim,
 }: Props) {
   const { w, lang } = useWords();
   const sent = dashboard?.sent.filter(item => item.status === "shared");
@@ -146,13 +145,13 @@ export default function WorkshopDashboard({
                 // Locked only when we know the exact remaining count is zero.
                 // While the counter is still loading (or unlimited) the card
                 // keeps working, and the server re-checks quota on send anyway.
-                const locked = Boolean(quota && !quota.exempt && quota.remaining !== null && quota.remaining <= 0);
+                const locked = isCreationLocked(quota);
                 // A locked entry must stay clickable so it can open the unlock
                 // dialog; the plus entry only needs the create flag.
                 return <>
                   <button type="button" className={styles.newCard} disabled={!locked && !canCreate}
                     data-locked={locked ? "true" : undefined}
-                    onClick={locked ? onUnlock : onCreate}>
+                    onClick={onCreate}>
                     <Stitch color="#63391f" />
                     {locked
                       ? <span className={styles.lock} aria-hidden="true">

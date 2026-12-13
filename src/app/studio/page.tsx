@@ -16,7 +16,7 @@ async function returnToLanding() {
   await signOut({ redirectTo: "/" });
 }
 
-async function RequestStudio() {
+async function RequestStudio({ searchParams }: Pick<PageProps<"/studio">, "searchParams">) {
   await connection();
   const session = await auth();
   const user = session?.user;
@@ -24,7 +24,7 @@ async function RequestStudio() {
   return (
     <RequestLanguage>
       <Studio environment={displayEnvironment(process.env.VERCEL_ENV)} signedIn
-        billingEnabled={isBillingEnabled()}
+        billingEnabled={isBillingEnabled()} startCreation={(await searchParams).create === "1"}
         accountEmail={user.email}
         signOutControl={(
           <form action={returnToLanding}>
@@ -38,6 +38,6 @@ async function RequestStudio() {
   );
 }
 
-export default function Page() {
-  return <Suspense fallback={<p>載入中…</p>}><RequestStudio /></Suspense>;
+export default function Page({ searchParams }: PageProps<"/studio">) {
+  return <Suspense fallback={<p>載入中…</p>}><RequestStudio searchParams={searchParams} /></Suspense>;
 }
