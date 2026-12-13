@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import GiftReveal from "../gift/[token]/gift-reveal";
+import { ornamentRotation } from "../gift/[token]/tree-state";
 import "../gift/[token]/receiver-tree.css";
 import { useWords } from "./controls";
 import GiftDialog from "./gift-dialog";
@@ -11,7 +12,6 @@ import { ShareCalendar } from "./sender-share";
 import StitchedButton from "./stitched-button";
 
 type Preview = { recipient: string; gifts: Gift[]; expired: boolean };
-const noop = () => {};
 
 export default function SentCalendar({ code, names, onBack }: {
   code: string; names: Record<Kind, string>; onBack: () => void;
@@ -24,7 +24,6 @@ export default function SentCalendar({ code, names, onBack }: {
   const [attempt, reload] = useState(0);
   const [failed, setFailed] = useState(false);
   const [mediaError, setMediaError] = useState(false);
-  const art = useRef<HTMLDivElement>(null);
   const refreshAt = useRef(0);
 
   useEffect(() => {
@@ -70,15 +69,14 @@ export default function SentCalendar({ code, names, onBack }: {
         const type = preview.gifts[index].type;
         if ((type === "photo" || type === "bear") && Date.now() >= refreshAt.current && !preview.expired) retry();
       }} />
-    {gift && <div className="sent-reveal" onErrorCapture={event => {
+    {selected !== null && gift && <div onErrorCapture={event => {
       const target = event.target;
-      if (target instanceof HTMLAudioElement || (target instanceof HTMLImageElement && target.src === gift.photo)) setMediaError(true);
+      if (target instanceof HTMLAudioElement || (target instanceof HTMLImageElement && target.matches(".v15-photo-window"))) setMediaError(true);
     }}>
-      {unavailable ? <GiftDialog variant="sent-status" title={names[gift.type]} onClose={close}>
+      {unavailable ? <GiftDialog variant="sent-status" title={names[gift.type]} onClose={close} dismissOutside>
         <p role="alert">{preview.expired ? w("媒體保存期限已過。", "This media has expired.") : w("無法載入媒體。", "Could not load media.")}</p>
         {!preview.expired && <StitchedButton standalone onClick={retry}>{w("重試", "Retry")}</StitchedButton>}
-      </GiftDialog> : <GiftReveal treeGift gift={gift} angle={0} art={art} onClose={close}
-        onHang={noop} onShare={noop} onArtworkChange={noop} shareBusy={false} notice="" />}
+      </GiftDialog> : <GiftReveal mode="sender-preview" gift={gift} angle={ornamentRotation(selected)} onClose={close} />}
     </div>}
   </>;
 }

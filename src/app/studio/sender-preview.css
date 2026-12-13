@@ -126,6 +126,9 @@
 }
 .s06-form { display: grid; width: min(100%, 296px); gap: 3px; }
 .studio .s06-form label { margin: 0; text-align: left; font-size: 13px; font-weight: 600; }
+.s06-recipient { display: grid; gap: 3px; margin: 0; text-align: center; cursor: default; }
+.s06-recipient dt { font-size: 13px; font-weight: 600; }
+.s06-recipient dd { margin: 0; overflow-wrap: anywhere; }
 .studio .s06-form input {
   width: 100%;
   min-height: 44px;
@@ -152,16 +155,3 @@
 }
 .studio .s06-preview :is(button, input):focus-visible { outline: 2px solid #63391f; outline-offset: 2px; }
 .s06-retry { display: grid; gap: 8px; margin-top: 8px; }
-
-.studio .sent-reveal dialog.v15-tree-gift {
-  width: 100vw;
-  height: 100dvh;
-  max-width: none;
-  max-height: none;
-  border-radius: 0;
-  padding-top: max(16px, env(safe-area-inset-top));
-  --reopened-art-height: min(420px, 60dvh, 96cqw);
-}
-.studio .sent-reveal .v15-tree-gift .r07-pop-stage {
-  height: 68dvh;
-}

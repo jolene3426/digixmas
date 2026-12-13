@@ -109,8 +109,10 @@ export default function SenderPreview(props: PreviewProps) {
         <button type="button" aria-pressed={view === "tree"} onClick={() => onView("tree")}>{w("聖誕樹", "Christmas Tree")}</button>
       </div>
       {props.readOnly ? <div className="s06-form">
-        <label htmlFor="recipient">{w("收件人", "Recipient")}</label>
-        <input id="recipient" value={recipient} readOnly />
+        <dl className="s06-recipient">
+          <dt>{w("收件人", "Recipient")}</dt>
+          <dd>{recipient}</dd>
+        </dl>
         <StitchedButton standalone type="button" onClick={props.onShare}>{w("分享連結", "Share link")}</StitchedButton>
       </div> : <form className="s06-form" onSubmit={event => {
         event.preventDefault();

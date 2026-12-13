@@ -372,24 +372,70 @@ async function verifySentCalendar(browser, base) {
   await page.goto(base + "/studio");
   const card = page.getByRole("button", { name: /Mia/ });
   await card.click();
-  const recipient = page.locator("#recipient");
-  assert.equal(await recipient.inputValue(), "Mia");
-  assert.equal(await recipient.isEditable(), false);
-  assert.equal(await page.locator(".s06-preview form").count(), 0);
-  await page.locator(".language-toggle:visible").click();
-  await page.getByRole("button", { name: "分享連結" }).waitFor();
-  for (const [index, gift] of gifts.entries()) {
-    await page.locator(".s06-drawer").nth(index).click();
-    const dialog = page.locator("dialog[open]");
-    await dialog.locator(`[data-gift="${gift.type}"]`).waitFor();
-    assert.equal(Math.round((await dialog.boundingBox()).width), 375);
-    if (gift.type === "letter") assert.match(await dialog.innerText(), /December letter/);
-    if (gift.type === "photo") await dialog.locator(".v15-photo-window").evaluate(img => img.decode());
-    if (gift.type === "bear") {
-      await dialog.locator(".r06-interactive").click();
-      await page.waitForFunction(() => document.querySelector("dialog audio")?.currentTime > 0);
+  const recipient = page.locator(".s06-recipient");
+  assert.equal(await recipient.locator("dd").innerText(), "Mia");
+  assert.equal(await page.locator(".s06-preview :is(form, input, [contenteditable])").count(), 0);
+  const titles = {
+    letter: ["Ooh, a letter!", "哇，是一封信！"],
+    photo: ["Aww, a photo!", "是一張照片！"],
+    bear: ["Eep, a teddy bear!", "是 teddy 耶！"],
+    snow: ["Wow, a snow globe!", "哇，是雪花球！"],
+    ginger: ["Yum, gingerbread!", "是薑餅人！"],
+  };
+  const prompts = {
+    bear: ["Tap to listen", "點一下，聽聽看"],
+    snow: ["Tap to shake", "點一下，搖一搖"],
+    ginger: ["Tap to poke", "點一下，戳戳看"],
+  };
+  for (const language of [0, 1]) {
+    if (language) await page.locator(".language-toggle:visible").click();
+    const share = page.getByRole("button", { name: language ? "分享連結" : "Share link" });
+    await share.waitFor();
+    assert.equal(await recipient.locator("dt").innerText(), language ? "收件人" : "Recipient");
+    await recipient.locator("dd").click();
+    assert.equal(await recipient.evaluate(element => element.contains(document.activeElement)), false);
+    await page.keyboard.type("New recipient");
+    assert.equal(await recipient.locator("dd").innerText(), "Mia");
+    for (const [index, gift] of gifts.entries()) {
+      const drawer = page.locator(".s06-drawer").nth(index);
+      await drawer.click();
+      const dialog = page.getByRole("dialog", { name: titles[gift.type][language], exact: true });
+      const art = dialog.locator(`[data-gift="${gift.type}"]`);
+      await art.waitFor();
+      const heading = await dialog.getByRole("heading").boundingBox();
+      const panel = await dialog.boundingBox();
+      assert(panel.width >= 320 && panel.width <= 343);
+      assert(heading.width > 1 && heading.height > 1);
+      assert.equal(await art.evaluate(element => getComputedStyle(element).rotate), index % 2 ? "9deg" : "-9deg");
+      assert.equal(await dialog.locator(".r06-actions").count(), 0);
+      if (gift.type === "letter") assert.match(await dialog.innerText(), /December letter/);
+      if (gift.type === "photo") await dialog.locator(".v15-photo-window").evaluate(img => img.decode());
+      if (prompts[gift.type]) {
+        const interact = dialog.locator(".r06-interactive");
+        assert.equal(await interact.getAttribute("aria-label"), prompts[gift.type][language]);
+        await interact.click();
+        assert(await dialog.isVisible());
+        if (gift.type === "bear") {
+          await page.waitForFunction(() => document.querySelector("dialog[open] audio")?.currentTime > 0);
+        } else {
+          assert(await interact.evaluate(button => button.getAnimations().length > 0));
+          if (gift.type === "ginger") {
+            await dialog.locator(".r07-poke-prompt").click();
+            assert(await interact.evaluate(button => button.getAnimations().length > 0));
+          }
+        }
+      } else {
+        await page.mouse.click(panel.x + panel.width / 2, panel.y + panel.height / 2);
+        assert(await dialog.isVisible());
+      }
+      await page.mouse.click(panel.x / 2, panel.y + panel.height / 2);
+      await dialog.waitFor({ state: "hidden" });
+      assert.equal(await recipient.locator("dd").innerText(), "Mia");
+      await drawer.click();
+      await dialog.waitFor();
+      await dialog.locator(".v15-close").click();
+      await dialog.waitFor({ state: "hidden" });
     }
-    await dialog.locator(".v15-close").click();
   }
   await page.locator(".s06-tabs button").last().click();
   assert.equal(await page.locator(".s06-ornament:visible").count(), 7);
