@@ -188,7 +188,7 @@ export default function WorkshopDashboard({
                         ? `${item.recipientName}\n${refundedLabel}`
                         : refundedLabel
                       : item.recipientName
-                        ? w(`${item.recipientName}的\n聖誕倒數日曆`, `${item.recipientName}’s Christmas\nCountdown`)
+                        ? w(`給 ${item.recipientName} 的驚喜`, `A Surprise for ${item.recipientName}`)
                         : w("聖誕倒數日曆", "Christmas Countdown")}</span>
                   </button>
                 </li>
@@ -209,12 +209,14 @@ export default function WorkshopDashboard({
               <li key={item.id}>
                 <a className={styles.receivedCard} data-unopened={item.todayUnopened}
                   href={`/received/${encodeURIComponent(item.id)}`}>
-                  <span className={styles.cardIcon}>
-                    <Image src="/v14/sender-workshop/received-present.png" alt="" width={48} height={48} />
+                  <span className={styles.receivedArt}>
+                    {item.todayUnopened && <small className={styles.cardStatus}>{w("今天有禮物可以打開！", "A gift is ready today!")}</small>}
+                    <span className={styles.cardIcon}>
+                      <Image src="/v14/sender-workshop/received-present.png" alt="" width={48} height={48} />
+                    </span>
                   </span>
                   <span className={styles.caption}>
-                    {item.senderName ? w(`來自 ${item.senderName}\n的驚喜`, `A Surprise\nfrom ${item.senderName}`) : w("收到的日曆", "Received calendar")}
-                    {item.todayUnopened && <small>{w("今天有禮物可以打開", "A gift is ready today")}</small>}
+                    {item.senderName ? w(`來自 ${item.senderName} 的驚喜`, `A Surprise from ${item.senderName}`) : w("收到的日曆", "Received calendar")}
                   </span>
                 </a>
               </li>

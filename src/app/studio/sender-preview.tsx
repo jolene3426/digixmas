@@ -69,7 +69,10 @@ export default function SenderPreview(props: PreviewProps) {
       <header>
         <h1>{w("預覽", "Preview")}</h1>
         <p>{view === "calendar" ? w("點點日期，看看裡面的禮物！", "Tap a date to peek inside!")
-          : w("25 號時聖誕樹會掛滿禮物！", "This is the tree on Christmas Day!")}</p>
+          : <>
+            <span className="s06-tree-subtitle-line">{w("你做的禮物會變成掛飾讓收件者掛到樹上", "Your gifts become tree ornaments")}</span>
+            <span className="s06-tree-subtitle-line">{w("這是7天後掛滿的樣子～", "Here's their Christmas tree on day 7")}</span>
+          </>}</p>
       </header>
       <div className="s06-stage" aria-busy={loading}>
         {loading && <span className="s06-loading" role="status"><span className="sr-only">{w("載入中…", "Loading…")}</span></span>}

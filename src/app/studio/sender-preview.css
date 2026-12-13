@@ -21,6 +21,7 @@
   font-size: 15px;
   line-height: 1.4;
 }
+.s06-tree-subtitle-line { display: block; text-wrap: balance; }
 .s06-stage {
   display: grid;
   place-items: end center;
