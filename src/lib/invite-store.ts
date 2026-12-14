@@ -10,11 +10,11 @@ async function findInvite(db:SubmissionDatabase,token:string,legacySecret:string
   if (!token || token.length>128) return {status:400 as const,error:'invalid-token'};
   let rows:Record<string,unknown>[];
   if (isGiftCode(token)) {
-    rows=await db.query('SELECT gift_code,sender_email,recipient_email,sender_name FROM digixmas.gifts WHERE gift_code=$1 AND completed_at IS NOT NULL',[token]);
+    rows=await db.query("SELECT gift_code,sender_email,recipient_email,sender_name,to_jsonb(gifts)->>'allow_early_start' AS start_early FROM digixmas.gifts WHERE gift_code=$1 AND completed_at IS NOT NULL",[token]);
   } else {
     if (!legacySecret || !/^[A-Za-z0-9_-]{32,128}$/.test(token)) return {status:404 as const,error:'not-found'};
     const digest=createHmac('sha256',legacySecret).update(`share:${token}`).digest('base64url');
-    rows=await db.query('SELECT g.gift_code,g.sender_email,g.recipient_email,g.sender_name FROM digixmas.legacy_share_aliases a JOIN digixmas.gifts g ON g.gift_code=a.gift_code WHERE a.share_digest=$1 AND g.completed_at IS NOT NULL',[digest]);
+    rows=await db.query("SELECT g.gift_code,g.sender_email,g.recipient_email,g.sender_name,to_jsonb(g)->>'allow_early_start' AS start_early FROM digixmas.legacy_share_aliases a JOIN digixmas.gifts g ON g.gift_code=a.gift_code WHERE a.share_digest=$1 AND g.completed_at IS NOT NULL",[digest]);
   }
   const row=rows[0];
   if (!row || typeof row.gift_code!=='string') return {status:404 as const,error:'not-found'};
@@ -22,12 +22,14 @@ async function findInvite(db:SubmissionDatabase,token:string,legacySecret:string
 }
 
 // The claim page can display the greeting label on an unclaimed share link.
-export async function unclaimedInviteSender(db:SubmissionDatabase,token:string,legacySecret:string|undefined) {
+export async function unclaimedInviteGreeting(db:SubmissionDatabase,token:string,legacySecret:string|undefined) {
   const result=await findInvite(db,token,legacySecret);
   if (result.status!==200 || result.row.recipient_email) return null;
   if (await isUnlockDisabled(db,result.calendarId)) return null;
-  if (typeof result.row.sender_name==='string' && result.row.sender_name.trim()) return result.row.sender_name;
-  return typeof result.row.sender_email==='string' ? getProfile(db,result.row.sender_email) : null;
+  const { sender_name, sender_email, start_early } = result.row;
+  const sender = typeof sender_name === 'string' && sender_name.trim() ? sender_name
+    : typeof sender_email === 'string' ? await getProfile(db, sender_email) : null;
+  return { sender, startEarly: start_early === 'true' };
 }
 
 /** Resolving a link never binds it or returns gift content. */

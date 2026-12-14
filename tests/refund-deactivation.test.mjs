@@ -132,7 +132,7 @@ test('全額退款停用、重新付款恢復、再次全額退款再停用；�
   // Import after stubServer so modules that reach `@/lib/db` through
   // progress/account-store get the in-memory client, not the real Neon one.
   const { dashboard } = await import('../src/lib/account-store.ts');
-  const { resolveInvite, unclaimedInviteSender } = await import('../src/lib/invite-store.ts');
+  const { resolveInvite, unclaimedInviteGreeting } = await import('../src/lib/invite-store.ts');
   const { authorizedMediaPath, authorizedMediaPaths } = await import('../src/lib/media-access.ts');
   const { bindUnlockForCalendar, handlePolarEvent } = await import('../src/lib/polar-store.ts');
 
@@ -141,6 +141,11 @@ test('全額退款停用、重新付款恢復、再次全額退款再停用；�
   await handlePolarEvent(client, CONFIG, paidEvent('order-1', 'checkout-1'), 'evt_paid_1');
   await seedCalendar(db, PAID_CODE, 'Paid Friend', null, PAID_MEDIA);
   assert.equal(await bindUnlockForCalendar(client, SENDER, PAID_CODE), 'order-1');
+  assert.equal((await unclaimedInviteGreeting(client, PAID_CODE, undefined))?.startEarly, false);
+  await db.exec('ALTER TABLE digixmas.gifts ADD COLUMN IF NOT EXISTS allow_early_start boolean NOT NULL DEFAULT false');
+  await db.query('UPDATE digixmas.gifts SET allow_early_start=true WHERE gift_code=$1', [PAID_CODE]);
+  assert.equal((await unclaimedInviteGreeting(client, PAID_CODE, undefined))?.startEarly, true);
+
 
   const recipientRoute = await loadRoute('gift/recipient');
   const openRoute = await loadRoute('gift/open');
@@ -168,7 +173,7 @@ test('全額退款停用、重新付款恢復、再次全額退款再停用；�
   );
   assert.equal((await resolveInvite(client, PAID_CODE, SENDER, 'Asia/Taipei', undefined)).status, 404);
   assert.equal((await resolveInvite(client, PAID_CODE, RECIPIENT, 'Asia/Taipei', undefined)).status, 404);
-  assert.equal(await unclaimedInviteSender(client, PAID_CODE, undefined), null);
+  assert.equal(await unclaimedInviteGreeting(client, PAID_CODE, undefined), null);
   assert.equal((await resolveInvite(client, FREE_CODE, SENDER, 'Asia/Taipei', undefined)).action, 'preview');
 
   await db.query('UPDATE digixmas.gifts SET recipient_email=$1 WHERE gift_code=$2', [RECIPIENT, PAID_CODE]);
