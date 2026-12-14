@@ -23,7 +23,7 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
   const [loaded, setLoaded] = useState(false);
   const [artFailed, setArtFailed] = useState(false);
   const [locked, setLocked] = useState<{ id: number; attempt: number } | null>(null);
-  const early = slots[0]?.date < FIXED_START;
+  const early = !!slots[0] && slots[0].date !== FIXED_START;
   const state = calendarState(date, slots);
 
   useEffect(() => {

@@ -4,18 +4,16 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { useWords } from "../../studio/controls";
 import { appleReminderIcs } from "@/lib/calendar-reminder";
-import CountdownOptions from "../../studio/countdown-options";
 import StitchedButton from "../../studio/stitched-button";
 import GiftDialog from "../../studio/gift-dialog";
 import "./early-arrival.css";
 
-export default function EarlyArrival({ start, onChoose, busy, days, emailConsent, onEmail, notice, giftLink }: {
-  start: string; onChoose?: (early: boolean) => Promise<void>; busy: boolean;
+export default function EarlyArrival({ start, days, emailConsent, onEmail, notice, giftLink }: {
+  start: string;
   days: number; emailConsent: boolean; onEmail: (enabled: boolean) => Promise<string | undefined>; notice: string; giftLink?: string | null;
 }) {
   const router = useRouter();
   const { w, lang } = useWords();
-  const [choice, setChoice] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [exported, setExported] = useState(false);
   const [exportError, setExportError] = useState(false);
@@ -35,16 +33,6 @@ export default function EarlyArrival({ start, onChoose, busy, days, emailConsent
       setExportError(false);
     } catch { setExportError(true); }
   }
-  if (onChoose) return <main className="gift-workshop r04-early r04-choice" lang={lang === "zh" ? "zh-Hant" : "en"}>
-    <div className="v15-frame" aria-hidden="true"><i /><i /><i /><i /></div>
-    <header><h1 className="r04-choice-title">{w("這是你的倒數禮物，\n是否選擇現在開啟？", "This is your countdown gift.\nStart opening it now?")}</h1></header>
-    <CountdownOptions recipient value={choice} onChange={setChoice} disabled={busy} />
-    <p>{w("選擇後就不能更改囉！", "You won’t be able to change this later.")}</p>
-    {notice && <p role="alert">{notice}</p>}
-    <div className="studio r04-action"><StitchedButton standalone disabled={choice === null || busy} onClick={() => {
-      if (choice !== null) void onChoose(choice);
-    }}>{w("確認選擇", "Confirm")}</StitchedButton></div>
-  </main>;
   return <><main className="gift-workshop r04-early" lang={lang === "zh" ? "zh-Hant" : "en"}>
     <div className="v15-frame" aria-hidden="true"><i /><i /><i /><i /></div>
     <a className="r04-back" href="/studio"><span aria-hidden="true">‹</span>{w("回到我的工作坊", "Back to my workshop")}</a>

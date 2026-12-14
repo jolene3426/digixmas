@@ -411,30 +411,10 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
     </main>;
   }
 
-  async function chooseStart(early: boolean) {
-    if (!calendar || busy) return;
-    setBusy(true);
-    setMessage("");
-    try {
-      const response = await fetch("/api/gift/start", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ giftCode: calendar.id, choice: early ? "now" : "christmas" }),
-      });
-      // Another tab may have chosen first, or midnight passed while deciding.
-      if (!response.ok && response.status !== 404) throw new Error();
-      const result = await readRecipientProgress(calendar.id, zone());
-      if (result.canChooseStart && result.days.every(day => !day.unlocked)) throw new Error();
-      setCalendar(recipientCalendar(calendar.id, result, zone()));
-    } catch {
-      setMessage("無法儲存進度，請再試一次。");
-    } finally { setBusy(false); }
-  }
-
   const start = calendar?.slots[0]?.date ?? FIXED_START;
   const earlyDays = calendar ? daysUntilFirstGift(calendar.timezone, previewTestDate ? new Date(previewTestDate) : new Date(), start) : 0;
   if (calendar && !slot && !tree && start === FIXED_START && earlyDays > 0) {
-    return <EarlyArrival days={earlyDays} start={start} busy={busy}
-      onChoose={calendar.canChooseStart && earlyDays > 0 ? chooseStart : undefined}
+    return <EarlyArrival days={earlyDays} start={start}
       emailConsent={emailConsent === true} giftLink={calendarUrl}
       onEmail={enabled => changeConsent(enabled, true)} notice={message ? text(message) : ""} />;
   }
