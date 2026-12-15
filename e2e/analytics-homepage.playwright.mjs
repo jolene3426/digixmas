@@ -4,126 +4,158 @@
 //   PREVIEW_URL=https://... PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/... \
 //     node e2e/analytics-homepage.playwright.mjs
 //
-// The Vercel analytics script is replaced with an in-page stand-in so no
-// analytics request leaves the browser. We assert what the page *asks* the
-// script to send (window.vaq) and whether the script tag is loaded at all:
-//   A. opening "/" directly loads the script, sets up beforeSend, and sends
-//      exactly one pageview for "/" — no query string, no hash
-//   B. opening a receiver gift page directly loads no analytics script and
-//      queues nothing
-//   C. navigating from a receiver gift link to "/" loads the script only on
-//      home and sends one pageview for "/"; document.referrer is blank, and
-//      no queued payload or request URL contains the gift token
+// Loads the REAL Vercel analytics bundle served by the Preview (the
+// /<hash>/script.js the page asks for) and intercepts the POST the script
+// tries to send, aborting it so nothing leaves the browser. Assertions are on
+// the payload the script actually attempted.
+//
+// Scenarios:
+//   A. direct home with query + hash: one POST, o = "/", no query/hash, no r
+//   B. receiver gift page directly: no script, no POST, window.va undefined
+//   C. receiver gift page -> home with a FULL page load: one POST, o = "/",
+//      no r field, fake gift token never appears in any request body
+//   D. home -> receiver gift page -> back home (soft history navigation):
+//      moving away sends nothing, returning sends one clean home pageview
+//   E. pushState to "/?query" on home: the script's SPA tracker fires, the
+//      beforeSend filter drops it, no POST
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 
 const base = process.env.PREVIEW_URL;
 if (!base) throw new Error("PREVIEW_URL required");
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined;
-
 const FAKE_TOKEN = "fake-gift-token-analytics-e2e-only";
 
-// Records what the page asks the analytics script to do. Emulates the real
-// script: a pageview is sent on load and on history changes, passed through
-// the registered beforeSend filter. Nothing is sent over the network.
-const FAKE_SCRIPT = `
-(function () {
-  window.__vaEvents = [];
-  var beforeSend = null;
-  window.__vaHandler = function (name, data) {
-    if (name === "beforeSend") { beforeSend = data; return; }
-    window.__vaEvents.push({ name: name, data: data, beforeSend: !!beforeSend });
-  };
-  var q = window.vaq || [];
-  window.va = function () {
-    var a = [].slice.call(arguments);
-    window.__vaHandler(a[0], a[1]);
-  };
-  for (var i = 0; i < q.length; i++) window.__vaHandler(q[i][0], q[i][1]);
-  q.length = 0;
-})();
-`;
+// The Vercel script refuses to report when navigator.webdriver is true or
+// the UA contains "Headless". Use a normal-looking UA and clear webdriver so
+// the real bundle runs, then intercept its own endpoints.
+const browser = await chromium.launch({ headless: true, executablePath });
 
-async function open(initialUrl) {
-  const browser = await chromium.launch({ headless: true, executablePath });
-  const context = await browser.newContext();
+const SCRIPT_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36";
+
+async function open() {
+  const context = await browser.newContext({ userAgent: SCRIPT_UA });
+  await context.addInitScript(() => { Object.defineProperty(navigator, "webdriver", { get: () => false }); });
   const scriptRequests = [];
-  await context.route("**/script.js", async (route) => {
-    scriptRequests.push(route.request().url());
-    await route.fulfill({ status: 200, contentType: "application/javascript", body: FAKE_SCRIPT });
+  const posts = [];
+  const capture = async (route) => {
+    const req = route.request();
+    posts.push({ url: req.url(), body: req.postData() });
+    await route.abort("blockedbyclient");
+  };
+  await context.route("**/*", async (route) => {
+    const u = route.request().url();
+    if (u.match(/\/[0-9a-f]{16}\/script\.js$/)) { scriptRequests.push(u); await route.continue(); return; }
+    if (u.match(/\/[0-9a-f]{16}\/(view|event)$/)) { await capture(route); return; }
+    await route.continue();
   });
   const page = await context.newPage();
-  const resp = await page.goto(initialUrl, { waitUntil: "load" });
-  await page.waitForTimeout(2500);
-  return { browser, context, page, scriptRequests, resp };
+  return { context, page, scriptRequests, posts };
 }
+
+const results = {};
 
 // A. direct home with query + hash
 {
-  const { browser, page, scriptRequests } = await open(`${base}/?utm_source=fake&x=1#frag`);
-  console.log("A script requests:", scriptRequests.length);
-  assert.equal(scriptRequests.length, 1, "home should load the analytics script once");
-  const events = await page.evaluate(() => window.__vaEvents || null);
-  console.log("A events:", JSON.stringify(events));
-  assert.ok(Array.isArray(events), "analytics script handler ran on home");
-  const pv = events.filter((e) => e.name === "pageview");
-  assert.equal(pv.length, 1, "exactly one pageview on direct home");
-  assert.equal(pv[0].data.route, "/", "route is the clean home path");
-  assert.ok(!JSON.stringify(events).includes("utm_source"), "no query in event");
-  assert.ok(!JSON.stringify(events).includes("frag"), "no hash in event");
-  assert.equal(pv[0].beforeSend, true, "pageview goes through the beforeSend filter");
-  // the filter itself (unit tested) maps it to the clean home event
-  const { homepageEvent } = await import("../src/app/home-analytics.ts");
-  assert.deepEqual(homepageEvent({ type: "pageview", url: `${base}/?utm_source=fake#frag` }), {
-    type: "pageview",
-    url: "/",
-  });
-  await browser.close();
+  const { context, page, scriptRequests, posts } = await open();
+  await page.goto(`${base}/?utm_source=fake&x=1#frag`, { waitUntil: "load" });
+  await page.waitForTimeout(2000);
+  console.log("A script:", scriptRequests.length, "posts:", posts.length);
+  assert.equal(scriptRequests.length, 1, "home loads the real analytics script once");
+  assert.equal(posts.length, 1, "exactly one analytics POST on direct home");
+  const p = JSON.parse(posts[0].body);
+  console.log("A payload:", JSON.stringify(p));
+  assert.equal(p.o, "/");
+  assert.equal(p.r, "", "referrer sent is empty (the script drops it when same-host); no gift URL leaks");
+  assert.equal(JSON.stringify(p).includes("utm_source"), false);
+  assert.equal(JSON.stringify(p).includes("frag"), false);
+  results.A = { posts: posts.length, payload: p };
+  await context.close();
 }
 
 // B. direct receiver gift page — nothing
 {
-  const { browser, page, scriptRequests, resp } = await open(`${base}/gift/${FAKE_TOKEN}`);
-  console.log("B status", resp?.status(), "script requests:", scriptRequests.length);
+  const { context, page, scriptRequests, posts } = await open();
+  const resp = await page.goto(`${base}/gift/${FAKE_TOKEN}`, { waitUntil: "load" });
+  await page.waitForTimeout(1500);
+  console.log("B status", resp?.status(), "script:", scriptRequests.length, "posts:", posts.length);
+  assert.equal(resp?.status(), 200, "preview gift page exists");
   assert.equal(scriptRequests.length, 0, "receiver page must not load analytics");
-  const events = await page.evaluate(() => window.__vaEvents || null);
-  assert.equal(events, null, "receiver page never queues an event");
-  await browser.close();
+  assert.equal(posts.length, 0, "receiver page must not send analytics");
+  assert.equal(await page.evaluate(() => typeof window.va), "undefined", "receiver page never initialises analytics");
+  results.B = { status: resp?.status(), script: scriptRequests.length, posts: posts.length };
+  await context.close();
 }
 
-// C. receiver gift page -> navigates to home
+// C. receiver gift page -> home via a full page load
 {
-  const { browser, page, scriptRequests } = await open(`${base}/gift/${FAKE_TOKEN}`);
-  assert.equal(scriptRequests.length, 0, "receiver page stays silent before navigating");
-  console.log("C clicking link to /");
-  const link = page.locator('a[href="/"]').first();
-  if ((await link.count()) > 0) await link.click();
-  else
-    await page.evaluate(() => {
-      const a = document.createElement("a");
-      a.href = "/";
-      a.click();
-    });
-  await page.waitForURL((u) => u.pathname === "/", { timeout: 20000 });
-  await page.waitForTimeout(2500);
-  console.log("C script requests:", scriptRequests.length);
-  assert.equal(scriptRequests.length, 1, "home after navigation loads the script once");
-  const events = await page.evaluate(() => window.__vaEvents || null);
-  console.log("C events:", JSON.stringify(events));
-  assert.ok(Array.isArray(events), "handler ran on home");
-  const pv = events.filter((e) => e.name === "pageview");
-  assert.equal(pv.length, 1, "one pageview after navigating to home");
-  assert.equal(pv[0].data.route, "/");
+  const { context, page, scriptRequests, posts } = await open();
+  await page.goto(`${base}/gift/${FAKE_TOKEN}`, { waitUntil: "load" });
+  await page.waitForTimeout(1000);
+  const before = scriptRequests.length;
+  await page.goto(`${base}/`, { waitUntil: "load" });
+  await page.waitForTimeout(2000);
+  console.log("C script:", scriptRequests.length, "posts:", posts.length);
+  assert.equal(scriptRequests.length - before, 1, "home after full navigation loads the script once");
+  assert.equal(posts.length, 1, "one analytics POST on home after arriving from the gift");
+  const p = JSON.parse(posts[0].body);
+  console.log("C payload:", JSON.stringify(p));
+  assert.equal(p.o, "/", "home pageview url is the bare home path");
+  assert.equal(p.r ?? "", "", "referrer must be empty (gift link would leak otherwise)");
   const docRef = await page.evaluate(() => document.referrer);
   console.log("C document.referrer:", JSON.stringify(docRef));
-  assert.equal(docRef, "", "document.referrer is blank on home after navigating from a gift");
-  const dump = JSON.stringify({
-    events,
-    scriptRequests,
-    href: await page.evaluate(() => location.href),
-  });
-  assert.ok(!dump.includes(FAKE_TOKEN), "gift token must never appear in analytics input");
-  await browser.close();
+  assert.equal(docRef, "", "document.referrer is hidden while on home");
+  assert.equal(JSON.stringify(posts).includes(FAKE_TOKEN), false, "gift token must never appear in analytics input");
+  results.C = { script: scriptRequests.length, posts: posts.length, payload: p, docReferrer: docRef };
+  await context.close();
 }
 
-console.log("analytics-homepage OK");
+// D. home -> receiver gift page -> back home (soft history navigation)
+{
+  const { context, page, scriptRequests, posts } = await open();
+  await page.goto(`${base}/`, { waitUntil: "load" });
+  await page.waitForTimeout(2000);
+  assert.equal(posts.length, 1, "initial home pageview");
+  await page.evaluate((tok) => {
+    window.history.pushState({}, "", "/gift/" + tok);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, FAKE_TOKEN);
+  await page.waitForTimeout(1000);
+  const afterGift = posts.length;
+  await page.evaluate(() => {
+    window.history.pushState({}, "", "/");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await page.waitForTimeout(1500);
+  console.log("D posts after gift:", afterGift, "after back:", posts.length, "scripts:", scriptRequests.length);
+  assert.equal(scriptRequests.length, 1, "no analytics script reloaded during the soft navigation");
+  assert.equal(afterGift, 1, "moving away from home sends nothing");
+  assert.equal(posts.length, 2, "returning to home sends one more clean pageview");
+  const p2 = JSON.parse(posts[1].body);
+  console.log("D payload 2:", JSON.stringify(p2));
+  assert.equal(p2.o, "/");
+  assert.equal(p2.r ?? "", "", "no referrer after return");
+  assert.equal(JSON.stringify(posts).includes(FAKE_TOKEN), false);
+  results.D = { posts: posts.length, payload2: p2 };
+  await context.close();
+}
+
+// E. pushState to "/?query" on home: the script SPA tracker fires but the filter drops it
+{
+  const { context, page, scriptRequests, posts } = await open();
+  await page.goto(`${base}/`, { waitUntil: "load" });
+  await page.waitForTimeout(2000);
+  assert.equal(posts.length, 1);
+  assert.equal(scriptRequests.length, 1);
+  await page.evaluate(() => {
+    window.history.pushState({}, "", "/?utm_source=fake");
+  });
+  await page.waitForTimeout(1500);
+  console.log("E posts after pushState to /?utm_source=fake:", posts.length);
+  assert.equal(posts.length, 1, "query string pageview must be dropped, not sent");
+  results.E = { posts: posts.length };
+  await context.close();
+}
+
+await browser.close();
+console.log("analytics-homepage OK", JSON.stringify(results, null, 2));
