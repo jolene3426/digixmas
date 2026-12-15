@@ -38,26 +38,31 @@ export async function POST(request: Request) {
   const countryHeader = request.headers.get("x-vercel-ip-country");
   const country = countryHeader && /^[A-Z]{2}$/.test(countryHeader) ? countryHeader : null;
 
-  const result = await resolveLogin(code, email, country);
+  const now = giftNow(code);
+  const result = await resolveLogin(code, email, country, { timezone, now });
   if (result.action === "missing") return Response.json({ error: "找不到這份禮物。" }, { status: 404 });
   if (result.action === "blocked") return Response.json({ error: "這份禮物已經有收件人了。" }, { status: 403 });
-  if (result.action !== "preview" && !settings?.timezone) settings = await saveSettings(code, { timezone });
+  if (result.action !== "preview") {
+    settings = await getSettings(code);
+    if (!settings?.timezone) {
+      const saved = await saveSettings(code, { timezone });
+      if (saved) settings = { ...saved, start_date: settings?.start_date };
+    }
+  }
 
   const [days, contents, progress] = await Promise.all([
     getDays(code), getContents(code), getProgress(code),
   ]);
   const preview = result.action === "preview";
-  const now = giftNow(code);
   const senderName = result.gift.sender_name || await getProfile(sql() as unknown as SubmissionDatabase, result.gift.sender_email);
 
   return Response.json({
     action: result.action,
+    startEarly: result.gift.allow_early_start === true,
     recipientName: result.gift.recipient_name,
     senderName,
     calendarUrl: giftUrl(result.gift.gift_code, process.env.APP_ORIGIN, process.env.NODE_ENV),
     previewTestDate: process.env.VERCEL_ENV === 'preview' && code === process.env.DIGIXMAS_PREVIEW_CLOCK_GIFT && process.env.DIGIXMAS_PREVIEW_CLOCK_TIME ? now.toISOString() : null,
-    startEarly: result.gift.allow_early_start === true,
-    canChooseStart: !preview && result.gift.allow_early_start === true && !settings?.start_date,
     days: recipientDays(days, contents, progress, now, settings?.timezone ?? timezone, preview, settings?.start_date ?? undefined),
     settings: preview ? null : settings,
   });

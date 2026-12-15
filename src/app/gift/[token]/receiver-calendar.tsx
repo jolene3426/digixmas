@@ -24,14 +24,13 @@ export default function ReceiverCalendar({ startEarly, slots, date, busy, openin
   const [loaded, setLoaded] = useState(false);
   const [artFailed, setArtFailed] = useState(false);
   const [locked, setLocked] = useState<{ id: number; attempt: number } | null>(null);
-  const early = slots[0]?.date < FIXED_START;
-  const flexibleArt = startEarly ?? early;
+  const early = startEarly ?? (!!slots[0] && slots[0].date !== FIXED_START);
   const state = calendarState(date, slots);
 
   useEffect(() => {
     let active = true;
     // The canvas draws both layers into the 1100 × 1375 artwork coordinate space.
-    const sources = flexibleArt
+    const sources = early
       ? ["/v14/receiver-calendar/house-countdown-closed.webp", "/v14/receiver-calendar/house-countdown-open.webp"]
       : ["/v14/receiver-calendar/house-closed.webp", "/v14/receiver-calendar/house-drawers-open.webp"];
     void Promise.all(sources.map(async src => {
@@ -43,7 +42,7 @@ export default function ReceiverCalendar({ startEarly, slots, date, busy, openin
       if (active) { images.current = result; setLoaded(true); }
     }).catch(() => { if (active) setArtFailed(true); });
     return () => { active = false; window.clearTimeout(timer.current); };
-  }, [flexibleArt]);
+  }, [early]);
 
   useLayoutEffect(() => {
     const ctx = canvas.current?.getContext("2d");
@@ -128,10 +127,10 @@ export default function ReceiverCalendar({ startEarly, slots, date, busy, openin
             const opened = !!slot.progress.openedAt || opening === slot.id;
             const label = opened ? w("已開啟", "opened") : slot.content ? w("可開啟", "available") : w("未解鎖", "locked");
             return <button key={day} type="button" disabled={busy} onClick={event => choose(slot, event.currentTarget)}
-              aria-label={flexibleArt ? `${countdownLabel(slot.id)} · ${label}` : w(`12月${day}日 ${label}`, `December ${day}, ${label}`)}
+              aria-label={early ? `${countdownLabel(slot.id)} · ${label}` : w(`12月${day}日 ${label}`, `December ${day}, ${label}`)}
               style={{left: `${(x + width / 2 + (opened ? dx : 0) - 133) / 834 * 100}%`, top: `${(y + height / 2 + (opened ? dy : 0) - 89) / 1189 * 100}%`,
                 width: `${width / 834 * 100}%`, height: `${height / 1189 * 100}%`}}>
-              {artFailed && (flexibleArt ? countdownLabel(slot.id) : day)}
+              {artFailed && (early ? countdownLabel(slot.id) : day)}
             </button>;
           })}
         </div>
