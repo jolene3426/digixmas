@@ -10,6 +10,7 @@ import { photoApertures } from "./photo-apertures";
 import { pauseForRecording, playEditorEffect } from "./editor-audio";
 import { usePreparedEditorEffects } from "./prepared-editor-effects";
 import { useCappedText } from "./use-capped-text";
+import { photoDataUrl, rejectPhoto } from "./photo-intake";
 
 export type Kind = "letter" | "photo" | "bear" | "snow" | "ginger";
 export type Gift = { type: Kind; text: string; signature: string; photo?: string; caption?: string; frame?: number; paper?: number; dough?: string; recorded?: boolean; audio?: string };
@@ -129,35 +130,21 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
   function choose(file?: File) {
     if (!file) return;
     const request = ++imageRequest.current;
-    if (!file.type.startsWith("image/") || file.size > 10 * 1024 * 1024) {
-      setError(w("請選擇 10 MB 以內的圖片。", "Choose an image up to 10 MB."));
+    const rejection = rejectPhoto(file);
+    if (rejection) {
+      setError(rejection === "size" ? w("請選擇 10 MB 以內的圖片。", "Choose an image up to 10 MB.")
+        : w("請選擇圖片檔案。", "Choose an image file."));
       return;
     }
+    setError("");
     const unreadable = () => {
-      if (request === imageRequest.current) setError(w("無法讀取圖片。", "Could not read this image."));
+      if (request === imageRequest.current) setError(w("這張照片讀不出來。如果是 iPhone 的 HEIC 照片，請在照片設定把相機格式改成「最相容」，或改用 JPG/PNG。", "Could not read this image. For iPhone HEIC photos, switch Camera → Formats to “Most Compatible”, or use a JPG or PNG instead."));
     };
-    const reader = new FileReader();
-    reader.onerror = unreadable;
-    reader.onload = () => {
-      const value = reader.result;
-      if (typeof value !== "string" || request !== imageRequest.current) return;
-      const image = new Image();
-      image.onerror = unreadable;
-      image.onload = () => {
-        if (request !== imageRequest.current) return;
-        const canvas = document.createElement("canvas");
-        const scale = Math.min(1, 2048 / Math.max(image.naturalWidth, image.naturalHeight));
-        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-        const context = canvas.getContext("2d");
-        if (!context) { unreadable(); return; }
-        context.drawImage(image, 0, 0, canvas.width, canvas.height);
-        setDraft(current => ({...current, photo:canvas.toDataURL("image/jpeg", .85)}));
-        setError("");
-      };
-      image.src = value;
-    };
-    reader.readAsDataURL(file);
+    photoDataUrl(file).then(photo => {
+      if (request !== imageRequest.current) return;
+      setDraft(current => ({...current, photo}));
+      setError("");
+    }, unreadable);
   }
 
   function poke() {
@@ -189,7 +176,7 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
       <Carousel type="photo" value={frame} onChange={i => setDraft({...draft,frame:i})}>
         <Polaroid gift={draft} showCaption />
       </Carousel>
-      <input ref={upload} type="file" accept="image/*" hidden
+      <input ref={upload} type="file" accept="image/*,image/heic,image/heif,.heic,.heif" hidden
         onChange={event => { choose(event.target.files?.[0]); event.target.value = ""; }} />
       <button type="button" className="v15-upload" onClick={() => upload.current?.click()}>{w("＋ 上傳照片", "+ Upload photo")}</button>
       <p className="v15-limit">{w("單張最多 10 MB", "Max file size 10MB")}</p>
