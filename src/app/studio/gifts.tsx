@@ -110,6 +110,7 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
   const [snowfall, setSnowfall] = useState(0);
   const [doughStep, setDoughStep] = useState(1);
   const upload = useRef<HTMLInputElement>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const imageRequest = useRef(0);
   const frame = draft.frame ?? 0;
   const paper = draft.paper ?? 0;
@@ -127,24 +128,28 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
     onCancel();
   }
 
-  function choose(file?: File) {
+  async function choose(file?: File) {
     if (!file) return;
     const request = ++imageRequest.current;
     const rejection = rejectPhoto(file);
     if (rejection) {
+      setPhotoBusy(false);
       setError(rejection === "size" ? w("請選擇 10 MB 以內的圖片。", "Choose an image up to 10 MB.")
         : w("請選擇圖片檔案。", "Choose an image file."));
       return;
     }
     setError("");
-    const unreadable = () => {
-      if (request === imageRequest.current) setError(w("這張照片讀不出來。如果是 iPhone 的 HEIC 照片，請在照片設定把相機格式改成「最相容」，或改用 JPG/PNG。", "Could not read this image. For iPhone HEIC photos, switch Camera → Formats to “Most Compatible”, or use a JPG or PNG instead."));
-    };
-    photoDataUrl(file).then(photo => {
-      if (request !== imageRequest.current) return;
-      setDraft(current => ({...current, photo}));
-      setError("");
-    }, unreadable);
+    setPhotoBusy(true);
+    try {
+      const photo = await photoDataUrl(file);
+      if (request === imageRequest.current) setDraft(current => ({ ...current, photo }));
+    } catch {
+      if (request === imageRequest.current) {
+        setError(w("這張照片無法讀取，請換一張或使用 JPG、PNG 格式。", "We couldn't read this photo. Try another one or use JPG or PNG."));
+      }
+    } finally {
+      if (request === imageRequest.current) setPhotoBusy(false);
+    }
   }
 
   function poke() {
@@ -184,7 +189,9 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
       <input className="v15-caption-input" aria-label={w("照片留言（選填）", "Photo caption (optional)")}
         placeholder={w("留個言吧～", "Write a little note")} {...captionInput} />
       <p className="v15-count">{count(draft.caption ?? "")}/{captionLimit}</p>
-      <StitchedButton disabled={!draft.photo} onClick={() => onSave(draft)}>{done}</StitchedButton>
+      <StitchedButton disabled={photoBusy || !draft.photo} onClick={() => onSave(draft)}>
+        <span aria-live="polite">{photoBusy ? w("處理中…", "Processing…") : done}</span>
+      </StitchedButton>
     </> : draft.type === "letter" ? <>
       <Carousel type="letter" value={paper} onChange={i => setDraft({...draft,paper:i})}>
         <img src={`${assetPath}/letter-0${paper+1}.webp`} alt={w("信紙預覽", "Stationery preview")} />

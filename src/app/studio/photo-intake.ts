@@ -99,15 +99,7 @@ export function encodeImageToJpeg(image: { naturalWidth: number; naturalHeight: 
   return canvas.toDataURL("image/jpeg", PHOTO_JPEG_QUALITY);
 }
 
-/**
- * Turn any accepted photo file into a JPEG data URL (max side 2048, EXIF
- * orientation applied). HEIC goes through heic2any first because most
- * browsers cannot decode it natively.
- */
-export async function photoDataUrl(file: File): Promise<string> {
-  const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
-  let source: Blob = file;
-  if (needsHeicDecode(file, head)) source = await decodeHeic(file);
+async function renderPhoto(source: Blob): Promise<string> {
   const url = URL.createObjectURL(source);
   try {
     const image = await loadImage(url);
@@ -116,5 +108,16 @@ export async function photoDataUrl(file: File): Promise<string> {
     });
   } finally {
     URL.revokeObjectURL(url);
+  }
+}
+
+// Prefer the browser's decoder. Load the HEIC converter only when needed.
+export async function photoDataUrl(file: File): Promise<string> {
+  try {
+    return await renderPhoto(file);
+  } catch (error) {
+    const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+    if (!needsHeicDecode(file, head)) throw error;
+    return renderPhoto(await decodeHeic(file));
   }
 }
