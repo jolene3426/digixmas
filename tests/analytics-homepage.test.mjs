@@ -103,3 +103,10 @@ test('analytics is mounted only inside the sender landing page, not the root lay
   assert.equal(component.includes('beforeSend={beforeSend}'), true);
   assert.equal(component.includes('homepageEvent(event'), true);
 });
+
+test('rejects a gift referrer even when the event URL itself is clean', () => {
+  assert.equal(homepageEvent({type:'pageview', url:'/'}, {
+    currentOrigin:'https://digi-xmas.com', withReferrer:true,
+    referrer:'https://digi-xmas.com/gift/fake'
+  }), null);
+});

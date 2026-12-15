@@ -10,10 +10,9 @@
 // the payload the script actually attempted.
 //
 // Scenarios:
-//   A. direct home with query + hash: one POST, o = "/", no query/hash, no r
+//   A. direct clean home: one POST, o = "/", no query/hash, no r
 //   B. receiver gift page directly: no script, no POST, window.va undefined
-//   C. receiver gift page -> home with a FULL page load: one POST, o = "/",
-//      no r field, fake gift token never appears in any request body
+//   C. full navigation with a gift referrer: unchanged referrer, no POST
 //   D. home -> receiver gift page -> back home (soft history navigation):
 //      moving away sends nothing, returning sends one clean home pageview
 //   E. pushState to "/?query" on home: the script's SPA tracker fires, the
@@ -45,8 +44,9 @@ async function open() {
   };
   await context.route("**/*", async (route) => {
     const u = route.request().url();
-    if (u.match(/\/[0-9a-f]{16}\/script\.js$/)) { scriptRequests.push(u); await route.continue(); return; }
-    if (u.match(/\/[0-9a-f]{16}\/(view|event)$/)) { await capture(route); return; }
+    const path = new URL(u).pathname;
+    if (route.request().method() === "POST" && /\/(view|event)\/?$/.test(path)) return capture(route);
+    if (/\/(?:[0-9a-f]{16}|_vercel\/insights|v1)\/script\.js$/.test(path) || new URL(u).hostname === "va.vercel-scripts.com") scriptRequests.push(u);
     await route.continue();
   });
   const page = await context.newPage();
@@ -55,10 +55,10 @@ async function open() {
 
 const results = {};
 
-// A. direct home with query + hash
+// A. direct clean home
 {
   const { context, page, scriptRequests, posts } = await open();
-  await page.goto(`${base}/?utm_source=fake&x=1#frag`, { waitUntil: "load" });
+  await page.goto(`${base}/`, { waitUntil: "load" });
   await page.waitForTimeout(2000);
   console.log("A script:", scriptRequests.length, "posts:", posts.length);
   assert.equal(scriptRequests.length, 1, "home loads the real analytics script once");
@@ -66,7 +66,7 @@ const results = {};
   const p = JSON.parse(posts[0].body);
   console.log("A payload:", JSON.stringify(p));
   assert.equal(p.o, "/");
-  assert.equal(p.r, "", "referrer sent is empty (the script drops it when same-host); no gift URL leaks");
+  assert.equal(p.r ?? "", "", "referrer sent is empty (the script drops it when same-host); no gift URL leaks");
   assert.equal(JSON.stringify(p).includes("utm_source"), false);
   assert.equal(JSON.stringify(p).includes("frag"), false);
   results.A = { posts: posts.length, payload: p };
@@ -92,21 +92,13 @@ const results = {};
   const { context, page, scriptRequests, posts } = await open();
   await page.goto(`${base}/gift/${FAKE_TOKEN}`, { waitUntil: "load" });
   await page.waitForTimeout(1000);
-  const before = scriptRequests.length;
-  await page.goto(`${base}/`, { waitUntil: "load" });
+  const ref = new URL("/gift/" + FAKE_TOKEN, base).href;
+  await page.goto(new URL("/", base).href, { referer: ref, waitUntil: "load" });
   await page.waitForTimeout(2000);
-  console.log("C script:", scriptRequests.length, "posts:", posts.length);
-  assert.equal(scriptRequests.length - before, 1, "home after full navigation loads the script once");
-  assert.equal(posts.length, 1, "one analytics POST on home after arriving from the gift");
-  const p = JSON.parse(posts[0].body);
-  console.log("C payload:", JSON.stringify(p));
-  assert.equal(p.o, "/", "home pageview url is the bare home path");
-  assert.equal(p.r ?? "", "", "referrer must be empty (gift link would leak otherwise)");
-  const docRef = await page.evaluate(() => document.referrer);
-  console.log("C document.referrer:", JSON.stringify(docRef));
-  assert.equal(docRef, "", "document.referrer is hidden while on home");
-  assert.equal(JSON.stringify(posts).includes(FAKE_TOKEN), false, "gift token must never appear in analytics input");
-  results.C = { script: scriptRequests.length, posts: posts.length, payload: p, docReferrer: docRef };
+  assert.equal(scriptRequests.length, 1);
+  assert.equal(await page.evaluate(() => document.referrer), ref);
+  assert.equal(posts.length, 0, "referrer-bearing landing must be dropped");
+  results.C = { posts: posts.length };
   await context.close();
 }
 
@@ -157,5 +149,12 @@ const results = {};
   await context.close();
 }
 
+for (const suffix of ["?utm_source=fake", "#frag"]) {
+  const { context, page, posts } = await open();
+  await page.goto(new URL("/" + suffix, base).href, { waitUntil: "load" });
+  await page.waitForTimeout(2000);
+  assert.equal(posts.length, 0, "direct query/hash must be dropped");
+  await context.close();
+}
 await browser.close();
 console.log("analytics-homepage OK", JSON.stringify(results, null, 2));
