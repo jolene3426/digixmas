@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { homepageEvent, isHomeAnalyticsPath, HOME_ANALYTICS_PATH } from '../src/app/home-analytics.ts';
+import {
+  eventPathname,
+  homepageEvent,
+  isHomeAnalyticsPath,
+  referrerIsProvablyEmpty,
+  HOME_ANALYTICS_PATH,
+} from '../src/app/home-analytics.ts';
 
 test('analytics is enabled only for the home pathname', () => {
   assert.equal(isHomeAnalyticsPath('/'), true);
@@ -10,16 +16,77 @@ test('analytics is enabled only for the home pathname', () => {
   }
 });
 
-test('homepage pageview is replaced with a bare url and other events are dropped', () => {
+test('a clean home pageview with an empty referrer is sent as the bare home url', () => {
+  const event = { type: 'pageview', url: 'https://digi-xmas.com/', payload: { withReferrer: false } };
+  assert.deepEqual(homepageEvent(event, { currentOrigin: 'https://digi-xmas.com', referrer: '', withReferrer: true }), {
+    type: 'pageview',
+    url: HOME_ANALYTICS_PATH,
+  });
+});
+
+test('non-home events are dropped, never rewritten to the home page', () => {
   for (const url of [
-    'https://digi-xmas.com/?ref=x#top',
+    'https://digi-xmas.com/gift/secret-token',
     'https://digi-xmas.com/gift/secret-token?from=email#day-3',
     'http://localhost:3000/workshop?previewLang=en',
-    '',
+    'https://digi-xmas.com/promo/tok',
+    'https://digi-xmas.com/login',
+    'not a url ::',
   ]) {
-    assert.deepEqual(homepageEvent({ type: 'pageview', url }), { type: 'pageview', url: HOME_ANALYTICS_PATH });
+    assert.equal(
+      homepageEvent({ type: 'pageview', url }, { currentOrigin: 'https://digi-xmas.com', referrer: '', withReferrer: true }),
+      null,
+      url,
+    );
   }
-  assert.equal(homepageEvent({ type: 'event', url: '/x' }), null);
+  assert.equal(homepageEvent({ type: 'event', url: 'https://digi-xmas.com/' }, { referrer: '', withReferrer: true }), null);
+});
+
+test('home pageview with query or hash is dropped, not normalised', () => {
+  for (const url of [
+    'https://digi-xmas.com/?utm_source=fake&x=1',
+    'https://digi-xmas.com/?ref=x#frag',
+    'https://digi-xmas.com/#frag',
+    'https://digi-xmas.com/?x=1#frag',
+  ]) {
+    assert.equal(
+      homepageEvent({ type: 'pageview', url }, { currentOrigin: 'https://digi-xmas.com', referrer: '', withReferrer: true }),
+      null,
+      url,
+    );
+  }
+});
+
+test('a pageview whose referrer cannot be proven empty is dropped', () => {
+  const event = { type: 'pageview', url: 'https://digi-xmas.com/' };
+  const unprovable = ['https://digi-xmas.com/gift/secret-token', 'https://digi-xmas.com/', 'null', undefined, null, 42];
+  for (const referrer of unprovable) {
+    assert.equal(
+      homepageEvent(event, { currentOrigin: 'https://digi-xmas.com', referrer, withReferrer: true }),
+      null,
+      String(referrer),
+    );
+  }
+  assert.equal(referrerIsProvablyEmpty(''), true);
+  assert.equal(referrerIsProvablyEmpty(undefined), false);
+  assert.equal(referrerIsProvablyEmpty(null), false);
+  assert.equal(referrerIsProvablyEmpty('https://x.test/'), false);
+});
+
+test('a pageview without a referrer (script will not attach one) is allowed', () => {
+  const event = { type: 'pageview', url: 'https://digi-xmas.com/' };
+  assert.deepEqual(homepageEvent(event, { currentOrigin: 'https://digi-xmas.com', referrer: 'https://x.test/y', withReferrer: false }), {
+    type: 'pageview',
+    url: HOME_ANALYTICS_PATH,
+  });
+});
+
+test('eventPathname resolves relative urls and rejects junk', () => {
+  assert.equal(eventPathname('https://digi-xmas.com/', 'https://digi-xmas.com'), '/');
+  assert.equal(eventPathname('/', 'https://digi-xmas.com'), '/');
+  assert.equal(eventPathname('https://digi-xmas.com/gift/a', 'https://digi-xmas.com'), '/gift/a');
+  assert.equal(eventPathname('', 'https://digi-xmas.com'), '/');
+  assert.equal(eventPathname('http://[::bad'), null);
 });
 
 test('analytics is mounted only inside the sender landing page, not the root layout', async () => {
@@ -31,5 +98,6 @@ test('analytics is mounted only inside the sender landing page, not the root lay
   assert.equal(landing.includes('from "./home-analytics"'), true);
   const component = await readFile(new URL('../src/app/sender-landing/home-analytics.tsx', import.meta.url), 'utf8');
   assert.equal(component.includes('isHomeAnalyticsPath'), true);
-  assert.equal(component.includes('beforeSend={homepageEvent}'), true);
+  assert.equal(component.includes('beforeSend={beforeSend}'), true);
+  assert.equal(component.includes('homepageEvent(event'), true);
 });
