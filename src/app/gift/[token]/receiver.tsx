@@ -55,11 +55,11 @@ async function requestHanging(id: string, day: number, timezone: string) {
   if (!response.ok || result?.ok !== true) throw new Error("無法儲存進度，請再試一次。");
 }
 
-type Props = { sender?: string | null; token?: string; calendarId?: string; environment: DisplayEnvironment };
+type Props = { startEarly?: boolean; sender?: string | null; token?: string; calendarId?: string; environment: DisplayEnvironment };
 export default function GiftReceiver(props: Props) {
   return <Controls workshopIcons><GiftReceiverContent {...props}/></Controls>;
 }
-function GiftReceiverContent({ token, calendarId, environment, sender }: Props) {
+function GiftReceiverContent({ token, calendarId, environment, sender, startEarly }: Props) {
   const { w, lang } = useWords();
   const text = (message: string) => w(message, messages[message] ?? "Something went wrong. Please try again.");
   const [calendar, setCalendar] = useState<ReceiverView | null>(null);
@@ -388,7 +388,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   const gift: Gift | null = content?.kind ? { type: content.kind, text: content.note, signature: content.signature, caption: content.caption, frame: content.frame, paper: content.paper, dough: content.dough, photo: content.image ? mediaUrl : undefined, audio: content.audio ? mediaUrl : undefined } : null;
 
   if ((token || calendarId) && !calendar && !needsName && !switchAccount && !senderPreview && (login || claimCalendarId)) {
-    return <ClaimLanding sender={sender ?? null} token={(token ?? calendarId)!} accountEmail={claimCalendarId ? accountEmail : undefined} busy={busy}
+    return <ClaimLanding startEarly={startEarly === true} sender={sender ?? null} token={(token ?? calendarId)!} accountEmail={claimCalendarId ? accountEmail : undefined} busy={busy}
       message={claimCalendarId && message ? text(message) : undefined} onClaim={() => void claimGift()} />;
   }
 
@@ -420,7 +420,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender }: Props) 
   }
   const today = calendar ? receiverDate(calendar.timezone, previewTestDate ? new Date(previewTestDate) : new Date()) : "";
   if (calendar && !tree && today >= start) {
-    return <><ReceiverCalendar slots={calendar.slots} date={today} busy={busy} opening={opening}
+    return <><ReceiverCalendar startEarly={calendar.startEarly} slots={calendar.slots} date={today} busy={busy} opening={opening}
       notice={message ? text(message) : ""} onOpen={selectDay} onTree={goToTree} />
       {slot && gift && <GiftReveal angle={revealAngle} key={slot.id} gift={gift} art={giftRef}
         onClose={slot.progress.hangingAt ? () => { pendingShare.current = null; setSelected(null); } : undefined}

@@ -9,7 +9,6 @@ import shell from "../../sender-landing/sender-landing.module.css";
 import "../../studio/gift-workshop.css";
 import "./claim-landing.css";
 
-const house = "/v14/final-art/house-closed.webp";
 const drawers = [
   [374, 414, 138, 126, -23, 44, 0, 1], [587, 414, 138, 126, -22, 44, 55, .96],
   [303, 653, 138, 126, -23, 44, 28, 1.04], [662, 653, 138, 126, -22, 44, 82, .93],
@@ -17,7 +16,7 @@ const drawers = [
   [477, 603, 143, 137, -22, 44, 18, 1.06],
 ];
 
-function ClaimHouse() {
+function ClaimHouse({ startEarly }: { startEarly: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { w } = useWords();
   useEffect(() => {
@@ -65,20 +64,20 @@ function ClaimHouse() {
       frame = window.requestAnimationFrame(animate);
     }
     image.onload = start;
-    image.src = house;
+    image.src = startEarly ? "/v14/receiver-calendar/house-countdown-closed.webp" : "/v14/receiver-calendar/house-closed.webp";
     motion.addEventListener("change", start);
     return () => {
       image.onload = null;
       window.cancelAnimationFrame(frame);
       motion.removeEventListener("change", start);
     };
-  }, []);
+  }, [startEarly]);
   return <canvas ref={canvas} width={834} height={1189} role="img"
     aria-label={w("薑餅屋倒數日曆", "Gingerbread house advent calendar")} />;
 }
 
-export default function ClaimLanding({ sender, token, accountEmail, busy, message, onClaim }: {
-  sender: string | null; token: string; accountEmail?: string; busy: boolean;
+export default function ClaimLanding({ sender, startEarly, token, accountEmail, busy, message, onClaim }: {
+  sender: string | null; startEarly: boolean; token: string; accountEmail?: string; busy: boolean;
   message?: string; onClaim: () => void;
 }) {
   const { lang, w } = useWords();
@@ -151,7 +150,7 @@ export default function ClaimLanding({ sender, token, accountEmail, busy, messag
         </h1></div>
         <p>{w("是一個倒數日曆喲", "Looks like a Christmas countdown...")}</p>
       </header>
-      <div className="r01-house"><ClaimHouse /></div>
+      <div className="r01-house"><ClaimHouse startEarly={startEarly} /></div>
       {message && !accountEmail && <p className="r01-status" role="status">{message}</p>}
       <StitchedButton disabled={busy} onClick={() => accountEmail ? openConfirmation() : setOpen(true)}>
         {accountEmail ? w("領取吧！", "Claim it!") : w("登入以領取！", "Sign in to claim!")}

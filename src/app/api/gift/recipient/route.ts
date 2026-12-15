@@ -58,6 +58,7 @@ export async function POST(request: Request) {
 
   return Response.json({
     action: result.action,
+    startEarly: result.gift.allow_early_start === true,
     recipientName: result.gift.recipient_name,
     senderName,
     calendarUrl: giftUrl(result.gift.gift_code, process.env.APP_ORIGIN, process.env.NODE_ENV),

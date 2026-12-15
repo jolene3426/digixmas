@@ -11,7 +11,8 @@ import "./receiver-calendar.css";
 
 type Slot = ReceiverView["slots"][number];
 
-export default function ReceiverCalendar({ slots, date, busy, opening, notice, onOpen, onTree }: {
+export default function ReceiverCalendar({ startEarly, slots, date, busy, opening, notice, onOpen, onTree }: {
+  startEarly?: boolean;
   slots: Slot[]; date: string; busy: boolean; opening: number | null; notice: string;
   onOpen: (slot: Slot, drawer: HTMLButtonElement) => void; onTree: () => void;
 }) {
@@ -23,7 +24,7 @@ export default function ReceiverCalendar({ slots, date, busy, opening, notice, o
   const [loaded, setLoaded] = useState(false);
   const [artFailed, setArtFailed] = useState(false);
   const [locked, setLocked] = useState<{ id: number; attempt: number } | null>(null);
-  const early = !!slots[0] && slots[0].date !== FIXED_START;
+  const early = startEarly ?? (!!slots[0] && slots[0].date !== FIXED_START);
   const state = calendarState(date, slots);
 
   useEffect(() => {

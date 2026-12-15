@@ -6,6 +6,7 @@ type UnifiedDay = {
   mediaAvailable: boolean; openedAt: string | null; hangingAt: string | null;
 };
 export type UnifiedRecipient = {
+  startEarly?: boolean;
   action: "preview" | "bound" | "enter";
   recipientName: string;
   senderName?: string | null;
@@ -19,7 +20,7 @@ export type UnifiedRecipient = {
 export function recipientCalendar(id: string, result: UnifiedRecipient, timezone: string): ReceiverView {
   const kinds = new Set(["letter", "photo", "bear", "snow", "ginger"]);
   return {
-    id, status: "shared", timezone: result.settings?.timezone ?? timezone, createdAt: "", recipientName: result.recipientName, shareKey: "",
+    id, startEarly: result.startEarly, status: "shared", timezone: result.settings?.timezone ?? timezone, createdAt: "", recipientName: result.recipientName, shareKey: "",
     slots: result.days.map(day => {
       const details = day.details ?? {};
       const kind = day.unlocked && day.type && kinds.has(day.type) ? day.type as GiftContent["kind"] : "";

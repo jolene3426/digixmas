@@ -16,9 +16,11 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: safe center;
   gap: clamp(6px, 1.7dvh, 12px);
-  padding: max(clamp(54px, 10.9dvh, 76px), calc(env(safe-area-inset-top, 0px) + 48px))
-    clamp(20px, 6.87vw, 27px) max(20px, calc(var(--v15-edge) + 4px), env(safe-area-inset-bottom, 0px));
+  padding-block: calc(max(12px, env(safe-area-inset-top, 0px)) + 44px)
+    calc(max(var(--v15-edge), env(safe-area-inset-bottom, 0px)) + 24px);
+  padding-inline: clamp(20px, 6.87vw, 27px);
   text-align: center;
 }
 .r01-content header { flex: 0 0 121.6px; width: 100%; display: flex; flex-direction: column; justify-content: center; }
@@ -43,8 +45,15 @@
   font-size: 15px;
   line-height: 1.4;
 }
-.r01-house { flex: 1 1 auto; min-height: 0; width: 100%; display: grid; place-items: center; container-type: size; margin-bottom: clamp(6px, 1.3dvh, 10px); }
-.r01-house canvas { display: block; width: min(100%, 286px, calc(100cqh * 834 / 1189)); height: auto; }
+.r01-house {
+  flex: 0 1 calc(324px * 1189 / 834);
+  min-height: 0;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+.r01-house canvas { display: block; width: min(100%, 324px, calc(100cqh * 834 / 1189)); height: auto; }
 .studio.r01-content button.v15-primary {
   width: fit-content;
   min-height: 48px;
