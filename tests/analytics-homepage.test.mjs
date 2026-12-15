@@ -75,10 +75,12 @@ test('a pageview whose referrer cannot be proven empty is dropped', () => {
 
 test('a pageview without a referrer (script will not attach one) is allowed', () => {
   const event = { type: 'pageview', url: 'https://digi-xmas.com/' };
+  // Not asked to send a referrer, so a stale document.referrer is irrelevant.
   assert.deepEqual(homepageEvent(event, { currentOrigin: 'https://digi-xmas.com', referrer: 'https://x.test/y', withReferrer: false }), {
     type: 'pageview',
-    url: HOME_ANALYTICS_PATH,
+    url: '/',
   });
+  assert.equal(homepageEvent(event, { currentOrigin: 'https://digi-xmas.com', withReferrer: true }), null);
 });
 
 test('eventPathname resolves relative urls and rejects junk', () => {
