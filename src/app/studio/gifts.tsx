@@ -10,6 +10,7 @@ import { photoApertures } from "./photo-apertures";
 import { pauseForRecording, playEditorEffect } from "./editor-audio";
 import { usePreparedEditorEffects } from "./prepared-editor-effects";
 import { useCappedText } from "./use-capped-text";
+import { photoDataUrl, rejectPhoto } from "./photo-intake";
 
 export type Kind = "letter" | "photo" | "bear" | "snow" | "ginger";
 export type Gift = { type: Kind; text: string; signature: string; photo?: string; caption?: string; frame?: number; paper?: number; dough?: string; recorded?: boolean; audio?: string };
@@ -109,6 +110,7 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
   const [snowfall, setSnowfall] = useState(0);
   const [doughStep, setDoughStep] = useState(1);
   const upload = useRef<HTMLInputElement>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const imageRequest = useRef(0);
   const frame = draft.frame ?? 0;
   const paper = draft.paper ?? 0;
@@ -126,38 +128,28 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
     onCancel();
   }
 
-  function choose(file?: File) {
+  async function choose(file?: File) {
     if (!file) return;
     const request = ++imageRequest.current;
-    if (!file.type.startsWith("image/") || file.size > 10 * 1024 * 1024) {
-      setError(w("請選擇 10 MB 以內的圖片。", "Choose an image up to 10 MB."));
+    const rejection = rejectPhoto(file);
+    if (rejection) {
+      setPhotoBusy(false);
+      setError(rejection === "size" ? w("請選擇 10 MB 以內的圖片。", "Choose an image up to 10 MB.")
+        : w("請選擇圖片檔案。", "Choose an image file."));
       return;
     }
-    const unreadable = () => {
-      if (request === imageRequest.current) setError(w("無法讀取圖片。", "Could not read this image."));
-    };
-    const reader = new FileReader();
-    reader.onerror = unreadable;
-    reader.onload = () => {
-      const value = reader.result;
-      if (typeof value !== "string" || request !== imageRequest.current) return;
-      const image = new Image();
-      image.onerror = unreadable;
-      image.onload = () => {
-        if (request !== imageRequest.current) return;
-        const canvas = document.createElement("canvas");
-        const scale = Math.min(1, 2048 / Math.max(image.naturalWidth, image.naturalHeight));
-        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-        const context = canvas.getContext("2d");
-        if (!context) { unreadable(); return; }
-        context.drawImage(image, 0, 0, canvas.width, canvas.height);
-        setDraft(current => ({...current, photo:canvas.toDataURL("image/jpeg", .85)}));
-        setError("");
-      };
-      image.src = value;
-    };
-    reader.readAsDataURL(file);
+    setError("");
+    setPhotoBusy(true);
+    try {
+      const photo = await photoDataUrl(file);
+      if (request === imageRequest.current) setDraft(current => ({ ...current, photo }));
+    } catch {
+      if (request === imageRequest.current) {
+        setError(w("這張照片無法讀取，請換一張或使用 JPG、PNG 格式。", "We couldn't read this photo. Try another one or use JPG or PNG."));
+      }
+    } finally {
+      if (request === imageRequest.current) setPhotoBusy(false);
+    }
   }
 
   function poke() {
@@ -189,7 +181,7 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
       <Carousel type="photo" value={frame} onChange={i => setDraft({...draft,frame:i})}>
         <Polaroid gift={draft} showCaption />
       </Carousel>
-      <input ref={upload} type="file" accept="image/*" hidden
+      <input ref={upload} type="file" accept="image/*,image/heic,image/heif,.heic,.heif" hidden
         onChange={event => { choose(event.target.files?.[0]); event.target.value = ""; }} />
       <button type="button" className="v15-upload" onClick={() => upload.current?.click()}>{w("＋ 上傳照片", "+ Upload photo")}</button>
       <p className="v15-limit">{w("單張最多 10 MB", "Max file size 10MB")}</p>
@@ -197,7 +189,9 @@ export function GiftEditor({ initial, onCancel, onSave, onDelete, testMode }: {
       <input className="v15-caption-input" aria-label={w("照片留言（選填）", "Photo caption (optional)")}
         placeholder={w("留個言吧～", "Write a little note")} {...captionInput} />
       <p className="v15-count">{count(draft.caption ?? "")}/{captionLimit}</p>
-      <StitchedButton disabled={!draft.photo} onClick={() => onSave(draft)}>{done}</StitchedButton>
+      <StitchedButton disabled={photoBusy || !draft.photo} onClick={() => onSave(draft)}>
+        <span aria-live="polite">{photoBusy ? w("處理中…", "Processing…") : done}</span>
+      </StitchedButton>
     </> : draft.type === "letter" ? <>
       <Carousel type="letter" value={paper} onChange={i => setDraft({...draft,paper:i})}>
         <img src={`${assetPath}/letter-0${paper+1}.webp`} alt={w("信紙預覽", "Stationery preview")} />
