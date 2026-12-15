@@ -58,7 +58,6 @@ export type SenderView = {
 };
 
 export type ReceiverView = {
-  canChooseStart?: boolean;
   id: string;
   status: "draft" | "shared";
   timezone: string;

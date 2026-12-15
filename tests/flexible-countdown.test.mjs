@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { loadRoute, post, stubServer } from './fixtures/route-stubs.mjs';
+import { readFileSync } from 'node:fs';
+import { createBindingStore, resolveLoginWithStore } from '../src/lib/access.ts';
+import { loadRoute } from './fixtures/route-stubs.mjs';
 import { giftDate, giftNumber, countdownLabel } from '../src/lib/countdown.ts';
 import { recipientDays } from '../src/lib/recipient-view.ts';
 import { isDayOpen } from '../src/lib/progress.ts';
@@ -42,46 +44,43 @@ test('only a boolean permission may be submitted, never a sender-selected early 
   assert.equal(validateFinalize({...data, startDate:start}).ok, false);
 });
 
-test('only bound recipient can choose once before Dec 19. Media follows the saved date', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now });
+test('claim sets the flexible start once, preserves stored schedules and leaves fixed calendars alone', async t => {
   const db = new PGlite();
   t.after(() => db.close());
-  // Standalone test tables, never run the pending migration.
   await db.exec(`CREATE SCHEMA digixmas;
-    CREATE TABLE digixmas.gifts(gift_code text PRIMARY KEY, recipient_email text, completed_at timestamptz, allow_early_start boolean);
-    CREATE TABLE digixmas.recipient_settings(gift_code text PRIMARY KEY, timezone text, start_date date);
+    CREATE TABLE digixmas.gifts(gift_code text PRIMARY KEY, sender_email text, recipient_email text, completed_at timestamptz, bound_date date, recipient_country text);
+    CREATE TABLE digixmas.recipient_settings(gift_code text PRIMARY KEY, timezone text);
     CREATE TABLE digixmas.gift_content(gift_code text, day int, media_url text);
     CREATE TABLE digixmas.submission_media(gift_code text, media_id text, status text, sha256 text, retired_at timestamptz);`);
-  const client = { query: async (sql, params) => (await db.query(sql, params)).rows };
-  const owner = 'recipient@example.test';
-  for (const key of [code,'abcdefghijk3','abcdefghijk4','abcdefghijk5']) {
-    await client.query('INSERT INTO digixmas.gifts VALUES ($1,$2,now(),$3)',[key,owner,key!=='abcdefghijk3']);
-    await client.query('INSERT INTO digixmas.recipient_settings VALUES ($1,$2,NULL)',[key,zone]);
+  for (const name of ['026_flexible_countdown','027_claim_based_countdown']) {
+    await db.exec(readFileSync(new URL(`../db/migrations/${name}.sql`, import.meta.url),'utf8'));
   }
-  const login = email => stubServer(t,{email,client});
-  login(null);
-  const route = await loadRoute('gift/start');
-  const choose = async (choice, giftCode=code) => (await route.POST(post({giftCode, choice}))).status;
-  assert.equal(await choose('now'),404);
-  login('other@example.test');
-  assert.equal(await choose('now'),404);
-  login(owner);
-  assert.equal(await choose('now','abcdefghijk3'),404);
-  assert.equal(await choose(start),400);
-  assert.equal(await choose('christmas','abcdefghijk4'),200);
-  assert.deepEqual(await Promise.all([choose('now'),choose('now')]).then(r=>r.sort()),[200,404]);
-  assert.equal(await choose('christmas'),404);
-  const saved = await client.query('SELECT start_date::text AS date FROM digixmas.recipient_settings ORDER BY gift_code');
-  assert.deepEqual(saved.map(r=>r.date),[start,null,'2026-12-19',null]);
-  for (const day of [1,2]) {
-    const id = 'private_media_000' + day;
-    await client.query('INSERT INTO digixmas.gift_content VALUES ($1,$2,$3)',[code,day,'media:'+id]);
-    await client.query("INSERT INTO digixmas.submission_media VALUES ($1,$2,'ready','digest',null)",[code,id]);
+  const query = async (sql, params) => (await db.query(sql, params)).rows;
+  const owner = 'recipient@example.test', sender = 'sender@example.test';
+  const fixed='abcdefghijk3', existing='abcdefghijk4', late='abcdefghijk5', legacy='abcdefghijk6';
+  for (const key of [code,fixed,existing,late,legacy]) {
+    await query('INSERT INTO digixmas.gifts(gift_code,sender_email,recipient_email,completed_at,allow_early_start) VALUES ($1,$2,$3,now(),$4)',
+      [key,sender,key===existing||key===legacy?owner:null,key!==fixed]);
   }
-  assert.deepEqual([...(await authorizedMediaPaths(client,code,[1,2],owner,now)).keys()],[1]);
-  assert.equal((await authorizedMediaPaths(client,code,[1,2],'other@example.test',now)).size,0);
-  t.mock.timers.setTime(Date.parse('2026-12-18T16:00:00Z'));
-  assert.equal(await choose('now','abcdefghijk5'),404);
+  await query("INSERT INTO digixmas.recipient_settings VALUES ($1,$2,'2026-12-19')",[existing,zone]);
+  const resolve = (key,email,instant=now,timezone=zone) => resolveLoginWithStore(key,email,null,createBindingStore(query,{now:instant,timezone}));
+  assert.equal((await resolve(code,sender)).action,'preview');
+  assert.deepEqual((await Promise.all([resolve(code,owner),resolve(code,'another@example.test')])).map(r=>r.action),['bound','blocked']);
+  assert.equal((await resolve(code,owner,new Date('2027-01-04'),'UTC')).action,'enter');
+  assert.equal((await resolve(existing,owner)).action,'enter');
+  assert.equal((await resolve(legacy,owner)).action,'enter');
+  assert.equal((await resolve(fixed,owner)).action,'bound');
+  assert.equal((await resolve(late,owner,new Date('2026-12-22T16:00:00Z'))).action,'bound');
+  const schedules=await query('SELECT gift_code, timezone, start_date::text AS date FROM digixmas.recipient_settings ORDER BY gift_code');
+  assert.deepEqual(schedules.map(r=>[r.gift_code,r.timezone,r.date]),[[code,zone,start],[existing,zone,'2026-12-19'],[late,zone,'2026-12-23']]);
+  for(const day of [1,2]){
+    const id='private_media_000'+day;
+    await query('INSERT INTO digixmas.gift_content VALUES ($1,$2,$3)',[code,day,'media:'+id]);
+    await query("INSERT INTO digixmas.submission_media VALUES ($1,$2,'ready','digest',null)",[code,id]);
+  }
+  assert.deepEqual([...(await authorizedMediaPaths({query},code,[1,2],owner,now)).keys()],[1]);
+  const route=await loadRoute('gift/start');
+  assert.equal((await route.POST()).status,410);
 });
 
 test('reminder and calendar dates follow the selected week', () => {

@@ -459,57 +459,66 @@ async function verifySentCalendar(browser, base) {
   await context.close();
 }
 
-async function verifyFlexibleCountdown(browser, base) {
-  for (const [width, height] of [[375,667], [393,696], [393,852], [430,932]]) {
-    for (const lang of ["zh", "en"]) {
-      const context = await browser.newContext({ viewport: { width, height }, timezoneId: "Asia/Taipei" });
+async function verifyAutomaticCountdown(browser, base) {
+  for (const lang of ["en", "zh"]) {
+    for (const flexible of [true, false]) {
+      const context = await browser.newContext({ viewport: { width: 393, height: 852 }, timezoneId: "Asia/Taipei" });
       const page = await context.newPage();
-      await page.clock.setFixedTime(new Date("2026-12-13T03:00:00Z"));
+      page.setDefaultTimeout(12_000);
       await page.addInitScript(value => localStorage.setItem("digixmas-lang", value), lang);
-      let choice = null;
+      let claimed = false;
+      let confirmations = 0;
+      let selectionRequests = 0;
       const code = "abcdefghijk2";
-      await page.route("**/api/invites", route => route.fulfill({ json: { calendarId: code, action: "enter" } }));
+      await page.route("**/api/invites", route => route.fulfill({ json: {
+        calendarId: code, action: claimed ? "enter" : "claim", accountEmail: "recipient@example.invalid",
+      } }));
       await page.route("**/api/profile", route => route.fulfill({ json: { name: "Mia" } }));
       await page.route("**/api/gift/start", route => {
-        choice = route.request().postDataJSON().choice;
-        return route.fulfill({ json: { ok: true } });
+        selectionRequests++;
+        return route.fulfill({ status: 410 });
       });
-      await page.route("**/api/gift/recipient", route => route.fulfill({ json: {
-        action: "enter", canChooseStart: !choice, recipientName: "Mia",
-        settings: { email_consent: false, timezone: "Asia/Taipei" },
-        days: Array.from({length:7}, (_, i) => ({
-          day: i + 1, date: "2026-12-" + ((choice === "now" ? 13 : 19) + i),
-          type: i === 0 ? "letter" : "snow", text: "A warm winter wish", details: { signature: "Sam" },
-          unlocked: choice === "now" && i === 0, openedAt: choice === "now" && i === 0 ? "2026-12-13T03:00:00Z" : null, hangingAt: choice === "now" && i === 0 ? "2026-12-13T03:00:00Z" : null,
-        })),
-      } }));
+      await page.route("**/api/gift/recipient", route => {
+        const request = route.request().postDataJSON();
+        if (request.expectedAccountEmail) {
+          assert.equal(request.expectedAccountEmail, "recipient@example.invalid");
+          confirmations++;
+        }
+        claimed = true;
+        return route.fulfill({ json: {
+          action: "enter", startEarly: flexible, recipientName: "Mia", previewTestDate: "2026-12-14T04:00:00Z",
+          settings: { email_consent: false, timezone: "Asia/Taipei" },
+          days: Array.from({ length: 7 }, (_, i) => ({
+            day: i + 1, date: "2026-12-" + ((flexible ? 14 : 19) + i),
+            type: "letter", text: flexible && i === 0 ? "A warm winter wish" : null,
+            unlocked: flexible && i === 0, openedAt: null, hangingAt: null,
+          })),
+        } });
+      });
       await page.goto(base + "/gift/" + code);
-      const options = page.locator(".countdown-options");
-      await options.waitFor();
-      assert.equal(await options.locator(":checked").count(), 0);
-      assert.equal(await page.locator(".r04-action button").isDisabled(), true);
-      assert.ok(await options.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
-      await page.screenshot({ path: join(screenshots, `start-${lang}-${width}-${height}.png`) });
-      await options.locator("label").first().click();
-      await page.locator(".r04-action button").click();
-      assert.equal(choice, "now");
-      await page.locator(".r05-house").waitFor();
-      assert.equal(await page.locator(".r04-reminders").count(), 0);
-      assert.equal(await page.locator(".r05-calendar h1").innerText(), "Day 1");
-      assert.equal(await page.locator(".r05-house button").count(), 7);
-      await page.getByRole("button", { name: /^D-Day/ }).waitFor();
-      await page.locator(".r05-house button").first().click();
-      await page.locator("dialog[open]").waitFor();
-      const download = page.waitForEvent("download", { timeout: 30000 });
-      await page.locator("dialog .r06-secondary").click();
-      assert.equal((await download).suggestedFilename(), "digixmas-gift.jpg");
-      await page.locator("dialog .v15-close").click();
+      await page.getByRole("button", { name: lang === "zh" ? "確認領取" : "Confirm & claim" }).click();
+      const destination = page.locator(flexible ? ".r05-calendar" : ".r04-early");
+      async function verifyDestination() {
+        await destination.waitFor();
+        assert.equal(await page.locator(".countdown-options").count(), 0);
+        if (flexible) {
+          const drawers = destination.locator(".r05-house button");
+          assert.equal(await drawers.count(), 7);
+          assert.match(await drawers.first().getAttribute("aria-label"), lang === "zh" ? /可開啟/ : /available/);
+          assert.match(await drawers.nth(1).getAttribute("aria-label"), lang === "zh" ? /未解鎖/ : /locked/);
+        } else {
+          assert.equal(await destination.locator(".r04-reminders button").count(), 2);
+        }
+      }
+      await verifyDestination();
       await page.reload();
-      await page.locator(".r05-house").waitFor();
-      assert.equal(await options.count(), 0);
+      await verifyDestination();
+      assert.equal(confirmations, 1);
+      assert.equal(selectionRequests, 0);
       await context.close();
     }
   }
+  console.log("PASS automatic claim countdown, both modes and languages");
 }
 
 let browser;
@@ -517,7 +526,7 @@ try {
   const base = await serverOrigin();
   browser = await chromium.launch({ executablePath: process.env.UI_CHROMIUM_EXECUTABLE });
   await verifySentCalendar(browser, base);
-  await verifyFlexibleCountdown(browser, base);
+  await verifyAutomaticCountdown(browser, base);
   for (const input of ["mouse", "touch"]) {
     const context = await browser.newContext({
       viewport: { width: 393, height: input === "mouse" ? 852 : 696 },
