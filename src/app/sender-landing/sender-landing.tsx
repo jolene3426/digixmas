@@ -7,6 +7,7 @@ import { connectBackgroundMusic } from "../studio/editor-audio";
 import GiftDialog from "../studio/gift-dialog";
 import StitchedButton from "../studio/stitched-button";
 import "../studio/gift-workshop.css";
+import HomeAnalytics from "./home-analytics";
 import SenderLogin from "./sender-login";
 import { copy } from "./copy";
 import styles from "./sender-landing.module.css";
@@ -230,6 +231,7 @@ export default function SenderLanding() {
             </GiftDialog>
           </div>}
           <SenderLogin dialog={login} open={loginOpen} onClose={closeLogin} />
+          <HomeAnalytics />
         </div>
       </main>
     </Language.Provider>
