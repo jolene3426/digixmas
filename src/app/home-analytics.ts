@@ -3,17 +3,19 @@
 // (receiver gift links, promo, sign-in, studio, workshop) never renders the
 // analytics component, so it injects no script and sends no event at all.
 //
-// The filter below is deliberately lossy, never rewrites:
+// The filter below only ever emits the public home page:
 //   - an event that is not a pageview for the home path is dropped (null)
-//   - a pageview whose URL is not the bare home path (query string, hash,
-//     another route) is dropped (null) instead of being turned into "/"
-//   - the Vercel script attaches `r` (the referrer) to the first pageview.
-//     A receiver gift link has the gift token in its path, so if we cannot
-//     prove the referrer is empty, the whole event is dropped.
+//   - a home pageview is sent as the full home URL `${origin}/` — the Vercel
+//     collector rejects a bare "/" in `o` (it must start with http(s)://).
+//     Query strings, hashes and the referrer are intentionally discarded so
+//     the emitted url is always exactly the public home page.
+//   - a pageview for another route is dropped (null), never rewritten to "/".
 //
-// Vercel's script drops the request when beforeSend returns null:
-//   `h && (d = h.url, r = h.payload ?? r)` ... `if (!1 === h || null === h) return`
-// and a falsy `r` makes the `r` field disappear from the POST body.
+// Why the referrer is no longer a filter input: the Vercel script itself
+// omits `r` when the referrer contains this host (same-site), so a gift link
+// on this site never leaks a token through `r`. `beforeSend` cannot edit `r`
+// (only `url`), and the only other option would be to drop the event, which
+// erases legitimate arrivals from Threads / Google / utm links.
 
 export const HOME_ANALYTICS_PATH = "/";
 
@@ -28,40 +30,34 @@ export function isHomeAnalyticsPath(pathname: string | null | undefined): boolea
   return pathname === HOME_ANALYTICS_PATH;
 }
 
+// An origin we can safely build an absolute URL from: http:// or https:// only.
+export function isUsableOrigin(origin: unknown): origin is string {
+  return typeof origin === "string" && /^https?:\/\/[^/\s]+/i.test(origin);
+}
+
 // Parses the event URL against the current page origin (if any). Returns null
-// when the URL cannot be parsed or carries a query string or hash.
+// when the URL cannot be parsed. Query string and hash are ignored here.
 export function eventPathname(url: string, origin?: string): string | null {
   try {
-    const base = origin && /^https?:\/\//.test(origin) ? origin : "https://placeholder.invalid";
-    const parsed = new URL(url, base);
-    if (parsed.search !== "" || parsed.hash !== "") return null;
-    return parsed.pathname;
+    const base = isUsableOrigin(origin) ? origin : "https://placeholder.invalid";
+    return new URL(url, base).pathname;
   } catch {
     return null;
   }
 }
 
-// Reads a stable "can the referrer be proven empty?" answer from the document.
-// A non-empty referrer is unreadable (opaque), so we cannot prove anything.
-export function referrerIsProvablyEmpty(ref: unknown): boolean {
-  return typeof ref === "string" && ref === "";
-}
-
 // Filter handed to Vercel Analytics as `beforeSend`.
 //
 // `currentOrigin` is location.origin of the page where the event was created.
-// `referrer` is the referrer value the event would carry: when `withReferrer`
-// is set, the script reads document.referrer; otherwise the referrer is not
-// sent at all (and the first-pageview flag only applies once).
+// Every accepted event is rewritten to `${currentOrigin}/` — no query, no
+// hash, no other path, no token.
 export function homepageEvent(
   event: AnalyticsEvent,
-  reference: { currentOrigin?: string; referrer?: unknown; withReferrer?: boolean } = {},
+  reference: { currentOrigin?: string } = {},
 ): AnalyticsEvent | null {
   if (!event || event.type !== "pageview") return null;
+  if (!isUsableOrigin(reference.currentOrigin)) return null;
   const path = eventPathname(event.url, reference.currentOrigin);
   if (path !== HOME_ANALYTICS_PATH) return null;
-  // If the script would attach a referrer and we cannot prove it is empty,
-  // drop the whole event rather than risk sending a gift link upstream.
-  if (reference.withReferrer === true && !referrerIsProvablyEmpty(reference.referrer)) return null;
-  return { type: "pageview", url: HOME_ANALYTICS_PATH };
+  return { type: "pageview", url: `${reference.currentOrigin}/` };
 }

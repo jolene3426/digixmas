@@ -10,15 +10,14 @@ export default function HomeAnalytics() {
   const pathname = usePathname();
   const onHome = isHomeAnalyticsPath(pathname);
 
-  // Read the browser's unmodified referrer for every event, including soft navigation.
+  // Only the pathname decides eligibility: a home pageview carrying a query
+  // string, a hash or a cross-site referrer is still a home pageview and is
+  // sent as `${origin}/` (the filter strips query, hash and path).
   const beforeSend = useMemo(
     () => (event: AnalyticsEvent) =>
-      typeof location === "undefined" || location.pathname !== "/" || location.search || location.hash ? null :
-      homepageEvent(event, {
-        currentOrigin: typeof location === "undefined" ? undefined : location.origin,
-        referrer: typeof document === "undefined" ? undefined : document.referrer,
-        withReferrer: true,
-      }),
+      typeof location === "undefined" || location.pathname !== "/"
+        ? null
+        : homepageEvent(event, { currentOrigin: location.origin }),
     [],
   );
 

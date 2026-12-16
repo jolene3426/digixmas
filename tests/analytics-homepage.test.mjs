@@ -5,9 +5,12 @@ import {
   eventPathname,
   homepageEvent,
   isHomeAnalyticsPath,
-  referrerIsProvablyEmpty,
+  isUsableOrigin,
   HOME_ANALYTICS_PATH,
 } from '../src/app/home-analytics.ts';
+
+const ORIGIN = 'https://digi-xmas.com';
+const HOME_URL = 'https://digi-xmas.com/';
 
 test('analytics is enabled only for the home pathname', () => {
   assert.equal(isHomeAnalyticsPath('/'), true);
@@ -16,76 +19,89 @@ test('analytics is enabled only for the home pathname', () => {
   }
 });
 
-test('a clean home pageview with an empty referrer is sent as the bare home url', () => {
-  const event = { type: 'pageview', url: 'https://digi-xmas.com/', payload: { withReferrer: false } };
-  assert.deepEqual(homepageEvent(event, { currentOrigin: 'https://digi-xmas.com', referrer: '', withReferrer: true }), {
+test('a clean home pageview is sent as the full home url', () => {
+  const event = { type: 'pageview', url: 'https://digi-xmas.com/', payload: { withReferrer: true } };
+  assert.deepEqual(homepageEvent(event, { currentOrigin: ORIGIN }), {
     type: 'pageview',
-    url: HOME_ANALYTICS_PATH,
+    url: HOME_URL,
   });
+  assert.notEqual(homepageEvent(event, { currentOrigin: ORIGIN }).url, HOME_ANALYTICS_PATH);
 });
 
-test('non-home events are dropped, never rewritten to the home page', () => {
+test('home pageview with query or hash is still sent as the bare full home url', () => {
   for (const url of [
-    'https://digi-xmas.com/gift/secret-token',
-    'https://digi-xmas.com/gift/secret-token?from=email#day-3',
-    'http://localhost:3000/workshop?previewLang=en',
-    'https://digi-xmas.com/promo/tok',
-    'https://digi-xmas.com/login',
-    'not a url ::',
-  ]) {
-    assert.equal(
-      homepageEvent({ type: 'pageview', url }, { currentOrigin: 'https://digi-xmas.com', referrer: '', withReferrer: true }),
-      null,
-      url,
-    );
-  }
-  assert.equal(homepageEvent({ type: 'event', url: 'https://digi-xmas.com/' }, { referrer: '', withReferrer: true }), null);
-});
-
-test('home pageview with query or hash is dropped, not normalised', () => {
-  for (const url of [
+    'https://digi-xmas.com/?utm_source=ig',
     'https://digi-xmas.com/?utm_source=fake&x=1',
     'https://digi-xmas.com/?ref=x#frag',
     'https://digi-xmas.com/#frag',
     'https://digi-xmas.com/?x=1#frag',
   ]) {
+    const out = homepageEvent({ type: 'pageview', url }, { currentOrigin: ORIGIN });
+    assert.deepEqual(out, { type: 'pageview', url: HOME_URL }, url);
+  }
+});
+
+test('a home pageview with a non-empty referrer is still sent', () => {
+  for (const referrer of [
+    'https://www.threads.net/',
+    'https://www.google.com/',
+    'https://digi-xmas.com/gift/secret-token',
+    'https://digi-xmas.com/',
+  ]) {
+    const out = homepageEvent(
+      { type: 'pageview', url: 'https://digi-xmas.com/', payload: { withReferrer: true } },
+      { currentOrigin: ORIGIN, referrer },
+    );
+    assert.deepEqual(out, { type: 'pageview', url: HOME_URL }, referrer);
+  }
+});
+
+test('the emitted url never carries query, hash, a token or another path', () => {
+  const event = { type: 'pageview', url: 'https://digi-xmas.com/?utm_source=ig#frag' };
+  const out = homepageEvent(event, { currentOrigin: ORIGIN });
+  assert.ok(out);
+  assert.equal(out.url, HOME_URL);
+  assert.equal(out.url.includes('?'), false);
+  assert.equal(out.url.includes('#'), false);
+  assert.equal(out.url.includes('utm_source'), false);
+  assert.equal(new URL(out.url).pathname, '/');
+});
+
+test('non-home pageviews and non-pageview events are dropped, never rewritten', () => {
+  for (const url of [
+    'https://digi-xmas.com/gift/secret-token',
+    'https://digi-xmas.com/gift/secret-token?from=email#day-3',
+    'http://localhost:3000/gift/secret-token',
+    'http://localhost:3000/workshop?previewLang=en',
+    'https://digi-xmas.com/promo/tok',
+    'https://digi-xmas.com/login',
+    'https://digi-xmas.com/studio',
+    'https://digi-xmas.com/workshop',
+    'not a url ::',
+  ]) {
     assert.equal(
-      homepageEvent({ type: 'pageview', url }, { currentOrigin: 'https://digi-xmas.com', referrer: '', withReferrer: true }),
+      homepageEvent({ type: 'pageview', url }, { currentOrigin: ORIGIN }),
       null,
       url,
     );
   }
+  assert.equal(homepageEvent({ type: 'event', url: 'https://digi-xmas.com/' }, { currentOrigin: ORIGIN }), null);
 });
 
-test('a pageview whose referrer cannot be proven empty is dropped', () => {
-  const event = { type: 'pageview', url: 'https://digi-xmas.com/' };
-  const unprovable = ['https://digi-xmas.com/gift/secret-token', 'https://digi-xmas.com/', 'null', undefined, null, 42];
-  for (const referrer of unprovable) {
-    assert.equal(
-      homepageEvent(event, { currentOrigin: 'https://digi-xmas.com', referrer, withReferrer: true }),
-      null,
-      String(referrer),
-    );
+test('an origin that is not http(s) yields no event', () => {
+  const event = { type: 'pageview', url: '/' };
+  for (const origin of [undefined, null, '', '/', 'javascript:alert(1)', 'ftp://digi-xmas.com', 'digi-xmas.com', 42]) {
+    assert.equal(homepageEvent(event, { currentOrigin: origin }), null, String(origin));
   }
-  assert.equal(referrerIsProvablyEmpty(''), true);
-  assert.equal(referrerIsProvablyEmpty(undefined), false);
-  assert.equal(referrerIsProvablyEmpty(null), false);
-  assert.equal(referrerIsProvablyEmpty('https://x.test/'), false);
-});
-
-test('a pageview without a referrer (script will not attach one) is allowed', () => {
-  const event = { type: 'pageview', url: 'https://digi-xmas.com/' };
-  // Not asked to send a referrer, so a stale document.referrer is irrelevant.
-  assert.deepEqual(homepageEvent(event, { currentOrigin: 'https://digi-xmas.com', referrer: 'https://x.test/y', withReferrer: false }), {
-    type: 'pageview',
-    url: '/',
-  });
-  assert.equal(homepageEvent(event, { currentOrigin: 'https://digi-xmas.com', withReferrer: true }), null);
+  assert.equal(isUsableOrigin('https://digi-xmas.com'), true);
+  assert.equal(isUsableOrigin('http://localhost:3000'), true);
+  assert.equal(isUsableOrigin('ftp://digi-xmas.com'), false);
 });
 
 test('eventPathname resolves relative urls and rejects junk', () => {
   assert.equal(eventPathname('https://digi-xmas.com/', 'https://digi-xmas.com'), '/');
   assert.equal(eventPathname('/', 'https://digi-xmas.com'), '/');
+  assert.equal(eventPathname('/?utm_source=ig', 'https://digi-xmas.com'), '/');
   assert.equal(eventPathname('https://digi-xmas.com/gift/a', 'https://digi-xmas.com'), '/gift/a');
   assert.equal(eventPathname('', 'https://digi-xmas.com'), '/');
   assert.equal(eventPathname('http://[::bad'), null);
@@ -102,11 +118,8 @@ test('analytics is mounted only inside the sender landing page, not the root lay
   assert.equal(component.includes('isHomeAnalyticsPath'), true);
   assert.equal(component.includes('beforeSend={beforeSend}'), true);
   assert.equal(component.includes('homepageEvent(event'), true);
+  assert.equal(component.includes('location.search'), false, 'query string must not drop the event');
+  assert.equal(component.includes('location.hash'), false, 'hash must not drop the event');
+  assert.equal(component.includes('document.referrer'), false, 'a non-empty referrer must not drop the event');
 });
 
-test('rejects a gift referrer even when the event URL itself is clean', () => {
-  assert.equal(homepageEvent({type:'pageview', url:'/'}, {
-    currentOrigin:'https://digi-xmas.com', withReferrer:true,
-    referrer:'https://digi-xmas.com/gift/fake'
-  }), null);
-});
