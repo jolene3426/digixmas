@@ -41,7 +41,7 @@ test('home pageview with query or hash is still sent as the bare full home url',
   }
 });
 
-test('a home pageview with a non-empty referrer is still sent', () => {
+test('a home pageview with a same-site or origin-only referrer is still sent', () => {
   for (const referrer of [
     'https://www.threads.net/',
     'https://www.google.com/',
@@ -120,6 +120,20 @@ test('analytics is mounted only inside the sender landing page, not the root lay
   assert.equal(component.includes('homepageEvent(event'), true);
   assert.equal(component.includes('location.search'), false, 'query string must not drop the event');
   assert.equal(component.includes('location.hash'), false, 'hash must not drop the event');
-  assert.equal(component.includes('document.referrer'), false, 'a non-empty referrer must not drop the event');
+  assert.equal(component.includes('document.referrer'), true);
 });
 
+test('private cross-site referrers are blocked even without a payload flag', () => {
+  for (const referrer of [
+    'https://preview.test/gift/secret-token',
+    'https://preview.test/received/secret-token',
+    'https://preview.test/promo/secret-token',
+    'https://example.test/?next=%2Fgift%2Fsecret-token',
+    'https://example.test/#secret-token',
+    'invalid',
+  ]) {
+    assert.equal(homepageEvent({ type: 'pageview', url: HOME_URL }, {
+      currentOrigin: ORIGIN, referrer,
+    }), null, referrer);
+  }
+});

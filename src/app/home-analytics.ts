@@ -7,16 +7,10 @@
 //   - an event that is not a pageview for the home path is dropped (null)
 //   - a home pageview is sent as the full home URL `${origin}/` — the Vercel
 //     collector rejects a bare "/" in `o` (it must start with http(s)://).
-//     Query strings, hashes and the referrer are intentionally discarded so
+//     Query strings and hashes are intentionally discarded so
 //     the emitted url is always exactly the public home page.
 //   - a pageview for another route is dropped (null), never rewritten to "/".
 //
-// Why the referrer is no longer a filter input: the Vercel script itself
-// omits `r` when the referrer contains this host (same-site), so a gift link
-// on this site never leaks a token through `r`. `beforeSend` cannot edit `r`
-// (only `url`), and the only other option would be to drop the event, which
-// erases legitimate arrivals from Threads / Google / utm links.
-
 export const HOME_ANALYTICS_PATH = "/";
 
 export type AnalyticsEvent = {
@@ -53,11 +47,25 @@ export function eventPathname(url: string, origin?: string): string | null {
 // hash, no other path, no token.
 export function homepageEvent(
   event: AnalyticsEvent,
-  reference: { currentOrigin?: string } = {},
+  reference: { currentOrigin?: string; referrer?: string } = {},
 ): AnalyticsEvent | null {
   if (!event || event.type !== "pageview") return null;
   if (!isUsableOrigin(reference.currentOrigin)) return null;
   const path = eventPathname(event.url, reference.currentOrigin);
   if (path !== HOME_ANALYTICS_PATH) return null;
+  // Vercel reads document.referrer separately, even without event.payload.
+  // It suppresses same-host refs. Only allow bare origins across sites,
+  // since beforeSend cannot redact a private path or query in the r field.
+  if (reference.referrer) {
+    try {
+      const source = new URL(reference.referrer);
+      if (source.origin !== reference.currentOrigin &&
+          (!isUsableOrigin(source.origin) || reference.referrer !== source.origin + "/")) {
+        return null;
+      }
+    } catch {
+      return null;
+    }
+  }
   return { type: "pageview", url: `${reference.currentOrigin}/` };
 }

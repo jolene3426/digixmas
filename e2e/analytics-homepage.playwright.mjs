@@ -140,6 +140,25 @@ for (const suffix of ["?utm_source=ig", "?utm_source=fake&x=1", "#frag", "?x=1#f
   await context.close();
 }
 
+// Cross-site full referrer from a different deployment must stay private.
+{
+  const { context, page, scriptRequests, posts } = await open();
+  const source = `https://preview.test/gift/${FAKE_TOKEN}`;
+  await page.route(source, (route) => route.fulfill({
+    contentType: "text/html",
+    headers: { "Referrer-Policy": "unsafe-url" },
+    body: `<a id="go" href="${HOME}">go</a>`,
+  }));
+  await page.goto(source);
+  await page.click("#go");
+  await page.waitForURL(HOME);
+  await page.waitForTimeout(2000);
+  assert.equal(await page.evaluate(() => document.referrer), source);
+  assert.equal(scriptRequests.length, 1);
+  assert.equal(posts.length, 0);
+  await context.close();
+}
+
 // D. direct receiver gift page — nothing
 {
   const { context, page, scriptRequests, posts } = await open();
