@@ -9,7 +9,7 @@ export async function readSenderPreview(db: SubmissionDatabase, code: string, em
   sign: (path: string) => Promise<string>, now = new Date()) {
   if (!email || !isGiftCode(code)) return null;
   const rows = await db.query(`
-    SELECT g.recipient_name, d.day, d.type, c.text, c.details, m.media_id
+    SELECT g.recipient_name, to_jsonb(g)->>'allow_early_start' AS flexible, d.day, d.type, c.text, c.details, m.media_id
     FROM digixmas.gifts g
     JOIN digixmas.gift_days d ON d.gift_code=g.gift_code
     JOIN digixmas.gift_content c ON c.gift_code=g.gift_code AND c.day=d.day
@@ -37,5 +37,5 @@ export async function readSenderPreview(db: SubmissionDatabase, code: string, em
       ...(field && url ? { [field]: url } : {}),
     };
   }));
-  return { recipient: rows[0].recipient_name, gifts, expired };
+  return { recipient: rows[0].recipient_name, gifts, expired, startEarly: rows[0].flexible === "true" };
 }

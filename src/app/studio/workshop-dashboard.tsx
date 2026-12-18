@@ -29,6 +29,7 @@ type Props = {
   dashboard: DashboardData | null;
   dashboardError: string;
   canCreate: boolean;
+  creationClosed?: boolean;
   inviteInput: string;
   inviteError: string;
   onCreate: () => void;
@@ -99,7 +100,7 @@ function WorkshopTitle({ title, lang }: { title: string; lang: "zh" | "en" }) {
 }
 
 export default function WorkshopDashboard({
-  name, accountEmail, signOutControl, profileSetup, notices, dashboard, dashboardError, canCreate, quota,
+  name, accountEmail, signOutControl, profileSetup, notices, dashboard, dashboardError, canCreate, creationClosed, quota,
   inviteInput, inviteError, onCreate, onPreview, onInviteChange, onClaim,
 }: Props) {
   const { w, lang } = useWords();
@@ -140,7 +141,7 @@ export default function WorkshopDashboard({
             {quota && <QuotaLine quota={quota} />}
           </div>
           <ul className={styles.rail}>
-            <li>
+            {!creationClosed && <li>
               {(() => {
                 // Locked only when we know the exact remaining count is zero.
                 // While the counter is still loading (or unlimited) the card
@@ -168,7 +169,7 @@ export default function WorkshopDashboard({
                   </button>
                 </>;
               })()}
-            </li>
+            </li>}
             {sent?.map(item => {
               const refunded = item.refunded || item.deactivated;
               const refundedLabel = w("已退款，無法打開", "Refunded — locked");

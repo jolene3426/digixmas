@@ -39,8 +39,15 @@ export function createBindingStore(query: (text: string, values?: unknown[]) => 
             SELECT gift_code, $5, ($4::timestamptz AT TIME ZONE $5)::date FROM claimed
             ON CONFLICT (gift_code) DO UPDATE SET
               timezone=COALESCE(digixmas.recipient_settings.timezone, EXCLUDED.timezone),
-              start_date=COALESCE(digixmas.recipient_settings.start_date,
-                ($4::timestamptz AT TIME ZONE COALESCE(digixmas.recipient_settings.timezone, EXCLUDED.timezone))::date)
+              -- An unbound packed calendar has a start date but no recipient zone yet.
+              -- Translate the packing instant once. Later visits never execute this claim.
+              start_date=CASE
+                WHEN digixmas.recipient_settings.start_date > DATE '2026-12-19'
+                  AND digixmas.recipient_settings.timezone IS NULL
+                THEN (SELECT (completed_at AT TIME ZONE $5)::date FROM claimed)
+                ELSE COALESCE(digixmas.recipient_settings.start_date,
+                  ($4::timestamptz AT TIME ZONE COALESCE(digixmas.recipient_settings.timezone, EXCLUDED.timezone))::date)
+              END
           ) SELECT * FROM claimed`, [giftCode, recipientEmail, recipientCountry, schedule.now.toISOString(), schedule.timezone]);
         return (rows[0] as Gift) ?? null;
       }

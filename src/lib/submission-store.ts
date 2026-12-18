@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHmac } from "node:crypto";
 import { isGiftCode } from "./gift-code";
+import { localDay, packingMode } from "./countdown";
 import { validateFinalize } from "./finalize-validation";
 import { paidUnlockBindStatement } from "./polar-store";
 
@@ -126,6 +127,10 @@ async function finalizeCore(
   if (!before) return { status: 404 as const, error: "not-found" };
   if (before.status === "succeeded") return before.payloadHmac === hash ? { status: 201 as const, giftCode: data.idempotencyKey } : { status: 409 as const, error: "idempotency-conflict" };
   if (before.status === "failed") return { status: 422 as const, error: before.failureReason ?? "submission-expired" };
+  // Decide once on the server, after successful retries have returned their original link.
+  const completedAt = new Date();
+  const mode = packingMode(completedAt, data.timezone);
+  if (mode === "closed") return { status: 410 as const, error: "season-closed" };
   const quota = await readQuota();
   const media = data.gifts.flatMap(gift => gift.content.kind === "photo" ? [{ id: gift.content.image, kind: "photo" }] : gift.content.kind === "bear" ? [{ id: gift.content.audio, kind: "audio" }] : []);
   // Promo quotas live in a table added after the original schema; when it is
@@ -145,10 +150,16 @@ async function finalizeCore(
       values: [owner, Math.max(0, Math.floor(quota.baseLimit))],
     }]),
     ...media.map(item => ({ text: "SELECT 1 / ((EXISTS (SELECT 1 FROM digixmas.submission_media WHERE media_id=$1 AND gift_code=$2 AND sender_email=$3 AND kind=$4 AND status='ready' AND sha256 IS NOT NULL AND now() < timestamptz '2027-01-31 16:00:00+00'))::int)", values: [item.id, data.idempotencyKey, owner, item.kind] })),
-    { text: "INSERT INTO digixmas.gifts (gift_code, sender_email, recipient_name, completed_at, sender_timezone, sender_language) VALUES ($1, $2, $3, now(), $4, $5)", values: [data.idempotencyKey, owner, data.recipientName, data.timezone, data.language] },
-    ...(data.allowEarlyStart ? [{
+    { text: "INSERT INTO digixmas.gifts (gift_code, sender_email, recipient_name, completed_at, sender_timezone, sender_language) VALUES ($1, $2, $3, $6, $4, $5)", values: [data.idempotencyKey, owner, data.recipientName, data.timezone, data.language, completedAt.toISOString()] },
+    ...(mode === "packed" || data.allowEarlyStart ? [{
       text: "UPDATE digixmas.gifts SET allow_early_start=true WHERE gift_code=$1 AND sender_email=$2",
       values: [data.idempotencyKey, owner],
+    }] : []),
+    // Mark a packed calendar before claim. At binding, localize completed_at to the recipient.
+    // No consent, address or recipient identity is created by this insert.
+    ...(mode === "packed" ? [{
+      text: "INSERT INTO digixmas.recipient_settings (gift_code, start_date) VALUES ($1, $2)",
+      values: [data.idempotencyKey, localDay(completedAt, data.timezone)],
     }] : []),
     // 付費綁定和打包成功寫在同一筆交易裡：這條語句只在「這份日曆
     // 超出免費／親友額度」時才寫入 calendar_unlocks，而且一定在

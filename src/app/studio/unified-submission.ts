@@ -18,7 +18,7 @@ export type Attempt = {
   closeUncertain: boolean;
   closing: Promise<"failed" | "succeeded" | "missing"> | null;
 };
-export type SubmissionErrorKind = "connection" | "login" | "media" | "recording" | "rejected" | "closed" | "missing-media" | "unconfirmed" | "quota" | "not-found" | "other";
+export type SubmissionErrorKind = "season-closed" | "connection" | "login" | "media" | "recording" | "rejected" | "closed" | "missing-media" | "unconfirmed" | "quota" | "not-found" | "other";
 export class SubmissionError extends Error {
   kind: SubmissionErrorKind;
   /** True when the server provably never created the submission row, so there
@@ -43,6 +43,7 @@ export class SubmissionError extends Error {
  */
 export function submissionErrorKind(status: number, error: unknown): SubmissionErrorKind {
   if (status === 401) return "login";
+  if (error === "season-closed") return "season-closed";
   if (status === 402 || error === "quota-exceeded") return "quota";
   if (error === "media-not-ready") return "media";
   if (error === "recording-too-long") return "recording";
@@ -357,7 +358,7 @@ export async function submitAttempt(attempt: Attempt, uploadFile: typeof upload 
     return result.shareUrl;
   } catch (error) {
     if (error instanceof SubmissionError && error.responseReceived &&
-      (["quota", "login", "closed", "not-found", "other", "rejected", "recording", "missing-media"].includes(error.kind) ||
+      (["season-closed", "quota", "login", "closed", "not-found", "other", "rejected", "recording", "missing-media"].includes(error.kind) ||
         error.serverError === "media-not-ready")) {
       // The server answered and did not commit this finalize. The same
       // attempt may be corrected/retried, but it is no longer uncertain.
