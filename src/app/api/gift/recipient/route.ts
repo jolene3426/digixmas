@@ -7,6 +7,7 @@ import { earlyConfirmationLanguage, getSettings, saveSettings, settingsTimeZone 
 import { recipientDays } from "@/lib/recipient-view";
 import { giftNow } from "@/lib/preview-clock";
 import { getProfile } from "@/lib/account-store";
+import { displayName } from "@/lib/display-name";
 import { sql } from "@/lib/db";
 import type { SubmissionDatabase } from "@/lib/submission-store";
 import { configuredReminderProvider } from "@/lib/reminder-provider-config";
@@ -54,7 +55,7 @@ export async function POST(request: Request) {
     getDays(code), getContents(code), getProgress(code),
   ]);
   const preview = result.action === "preview";
-  const senderName = result.gift.sender_name || await getProfile(sql() as unknown as SubmissionDatabase, result.gift.sender_email);
+  const senderName = displayName(result.gift.sender_name) ?? await getProfile(sql() as unknown as SubmissionDatabase, result.gift.sender_email);
 
   return Response.json({
     action: result.action,

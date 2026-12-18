@@ -19,8 +19,8 @@
 
 ## 工作台介面
 
-- `GET /api/profile` 回 `{name: string|null}`；`POST /api/profile` 傳 `{name}`，以目前登入帳號建立首次名字並回 `{name}`，去除首尾空白後必填、最多 80 個 Unicode 字元；名稱一旦建立即保留，重複呼叫回原名稱，400 `invalid-name`。未登入 401、資料庫未設定 503。
-- `GET /api/dashboard?timezone=Asia%2FTaipei` 回 `{sent,received}`：sent 每筆 `{id,status:"shared",recipientName,shareKey}`，僅列此帳號已送出日曆；received 每筆 `{id,recipientName,todayUnopened}`，僅列已永久綁定此帳號的日曆。`todayUnopened` 以伺服器時間及合法 IANA 時區計算當天是否在 12/19–25 且尚未開啟；時區無效為 400 `invalid-timezone`。清單不含未開禮物內容、他人帳號或可續編草稿。送出結果不明仍須另外查詢 submissions，不可憑工作台沒有該日曆就判定失敗。
+- `GET /api/profile` 回 `{name: string|null}`，以目前登入帳號讀取姓名；Google 登入及此端點會以 Google 姓名補齊缺失或誤存為 email 的 profile，保留使用者自行填寫的有效姓名。`POST /api/profile` 傳 `{name}`，以目前登入帳號儲存或更新姓名並回 `{name}`；去除首尾空白後必填、最多 80 個 Unicode 字元，不接受 email 格式，否則回 400 `invalid-name`。未登入 401、資料庫未設定 503。寄件者姓名來源及舊資料處理見 [姓名顯示規則](sender-display-name.md)。
+- `GET /api/dashboard?timezone=Asia%2FTaipei` 回 `{sent,received}`：sent 每筆 `{id,status:"shared",recipientName,shareKey}`，僅列此帳號已送出日曆；received 每筆 `{id,recipientName,senderName,todayUnopened}`，僅列已永久綁定此帳號的日曆。`todayUnopened` 以伺服器時間及合法 IANA 時區計算當天是否在 12/19–25 且尚未開啟；時區無效為 400 `invalid-timezone`。清單不含未開禮物內容、他人帳號或可續編草稿。送出結果不明仍須另外查詢 submissions，不可憑工作台沒有該日曆就判定失敗。
 
 收件介面：`POST /api/gift/recipient` 傳 `{giftCode,timezone}`，寄件人回 `action:"preview"` 且不綁定，首位其他帳號回 `"bound"`，既有收件人回 `"enter"`，已被其他帳號綁定回 403；`days` 每格提供 `day,date,unlocked,opened,openedAt,hung,hangingAt,mediaAvailable`。新開格與掛樹記錄伺服器時間，回傳 `openedAt` 與 `hangingAt`；歷史資料若只有日期，會回傳日期值，不能假設精確時分。到期格才返回 type/style/text/details。`POST /api/gift/open` 傳 `{giftCode,day,timezone,action?,fromEmail?}`；`action:"hang"` 需先開啟，否則為開格；成功回 `{ok:true}` 後可重讀 recipient。媒體用 `GET /api/gift/media/access?code=...&day=...`，不得把舊公開 URL 當私人媒體。
 

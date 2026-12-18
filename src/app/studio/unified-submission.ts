@@ -18,7 +18,7 @@ export type Attempt = {
   closeUncertain: boolean;
   closing: Promise<"failed" | "succeeded" | "missing"> | null;
 };
-export type SubmissionErrorKind = "season-closed" | "connection" | "login" | "media" | "recording" | "rejected" | "closed" | "missing-media" | "unconfirmed" | "quota" | "not-found" | "other";
+export type SubmissionErrorKind = "season-closed" | "connection" | "login" | "name" | "media" | "recording" | "rejected" | "closed" | "missing-media" | "unconfirmed" | "quota" | "not-found" | "other";
 export class SubmissionError extends Error {
   kind: SubmissionErrorKind;
   /** True when the server provably never created the submission row, so there
@@ -44,6 +44,7 @@ export class SubmissionError extends Error {
 export function submissionErrorKind(status: number, error: unknown): SubmissionErrorKind {
   if (status === 401) return "login";
   if (error === "season-closed") return "season-closed";
+  if (error === "sender-name-required") return "name";
   if (status === 402 || error === "quota-exceeded") return "quota";
   if (error === "media-not-ready") return "media";
   if (error === "recording-too-long") return "recording";

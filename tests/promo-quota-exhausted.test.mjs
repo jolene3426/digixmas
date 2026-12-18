@@ -38,6 +38,7 @@ const freeRule = () => async () => ({ baseLimit: DEFAULT_CALENDAR_LIMIT, exempt:
 
 async function setup(t) {
   const { db, client } = await freshPromoDb(t);
+  await client.query("INSERT INTO digixmas.account_profiles (email,name) VALUES ($1,'Alice')", [ALICE]);
   return { client, pglite: db };
 }
 

@@ -32,6 +32,7 @@ test('packing boundaries follow sender civil dates, through New Year', () => {
 
 test('packing fixes the start once, even with stale clients, delayed claims, and retries', async t => {
   const { client, db } = await freshPromoDb(t);
+  await client.query("INSERT INTO digixmas.account_profiles (email,name) VALUES ($1,'Sam')", [sender]);
   // The queue reads each statement's returned rows, just like the Neon driver.
   client.transaction = build => db.transaction(async tx => {
     const results = [];

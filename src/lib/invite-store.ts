@@ -1,6 +1,7 @@
 import 'server-only';
 import {createHmac} from 'node:crypto';
 import {getProfile} from './account-store';
+import {displayName} from './display-name';
 import {isGiftCode} from './gift-code';
 import {isValidTimeZone} from './progress';
 import {isUnlockDisabled} from './polar-store';
@@ -27,8 +28,8 @@ export async function unclaimedInviteGreeting(db:SubmissionDatabase,token:string
   if (result.status!==200 || result.row.recipient_email) return null;
   if (await isUnlockDisabled(db,result.calendarId)) return null;
   const { sender_name, sender_email, start_early } = result.row;
-  const sender = typeof sender_name === 'string' && sender_name.trim() ? sender_name
-    : typeof sender_email === 'string' ? await getProfile(db, sender_email) : null;
+  const sender = displayName(sender_name)
+    ?? (typeof sender_email === 'string' ? await getProfile(db, sender_email) : null);
   return { sender, startEarly: start_early === 'true' };
 }
 

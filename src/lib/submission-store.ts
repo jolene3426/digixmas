@@ -4,6 +4,7 @@ import { isGiftCode } from "./gift-code";
 import { localDay, packingMode } from "./countdown";
 import { validateFinalize } from "./finalize-validation";
 import { paidUnlockBindStatement } from "./polar-store";
+import { getProfile } from "./account-store";
 
 type Row = Record<string, unknown>;
 type Statement = { text: string; values: unknown[] };
@@ -131,6 +132,8 @@ async function finalizeCore(
   const completedAt = new Date();
   const mode = packingMode(completedAt, data.timezone);
   if (mode === "closed") return { status: 410 as const, error: "season-closed" };
+  const senderName = await getProfile(db, owner);
+  if (!senderName) return { status: 422 as const, error: "sender-name-required" };
   const quota = await readQuota();
   const media = data.gifts.flatMap(gift => gift.content.kind === "photo" ? [{ id: gift.content.image, kind: "photo" }] : gift.content.kind === "bear" ? [{ id: gift.content.audio, kind: "audio" }] : []);
   // Promo quotas live in a table added after the original schema; when it is
@@ -150,7 +153,7 @@ async function finalizeCore(
       values: [owner, Math.max(0, Math.floor(quota.baseLimit))],
     }]),
     ...media.map(item => ({ text: "SELECT 1 / ((EXISTS (SELECT 1 FROM digixmas.submission_media WHERE media_id=$1 AND gift_code=$2 AND sender_email=$3 AND kind=$4 AND status='ready' AND sha256 IS NOT NULL AND now() < timestamptz '2027-01-31 16:00:00+00'))::int)", values: [item.id, data.idempotencyKey, owner, item.kind] })),
-    { text: "INSERT INTO digixmas.gifts (gift_code, sender_email, recipient_name, completed_at, sender_timezone, sender_language) VALUES ($1, $2, $3, $6, $4, $5)", values: [data.idempotencyKey, owner, data.recipientName, data.timezone, data.language, completedAt.toISOString()] },
+    { text: "INSERT INTO digixmas.gifts (gift_code, sender_email, recipient_name, completed_at, sender_timezone, sender_language, sender_name) VALUES ($1, $2, $3, $6, $4, $5, $7)", values: [data.idempotencyKey, owner, data.recipientName, data.timezone, data.language, completedAt.toISOString(), senderName] },
     ...(mode === "packed" || data.allowEarlyStart ? [{
       text: "UPDATE digixmas.gifts SET allow_early_start=true WHERE gift_code=$1 AND sender_email=$2",
       values: [data.idempotencyKey, owner],

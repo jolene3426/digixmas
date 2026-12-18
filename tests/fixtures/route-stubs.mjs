@@ -14,15 +14,16 @@ const stubState = { email: null, client: null };
  * Handlers are imported with a cache-busting query so each import re-reads the
  * stubs instead of keeping the ones from a previous test.
  */
-export function stubServer(t, { email, client, env = {} }) {
+export function stubServer(t, { email, name = 'Test sender', client, env = {} }) {
   // Module mocks are process-global and can be registered only once per module
   // path; swapping the session/database for each test is done through these
   // mutable holders instead of re-mocking.
   stubState.email = email ?? null;
+  stubState.name = name;
   stubState.client = client;
   if (!stubState.installed) {
     stubState.installed = true;
-    mock.module('@/auth', { defaultExport: {}, namedExports: { auth: async () => (stubState.email ? { user: { email: stubState.email } } : null) } });
+    mock.module('@/auth', { defaultExport: {}, namedExports: { auth: async () => (stubState.email ? { user: { email: stubState.email, name: stubState.name } } : null) } });
     // Narrow stand-in for `src/lib/db.ts` only: same exports, pointed at the
     // in-memory database. Tests never reach a real connection.
     mock.module('@/lib/db', {
