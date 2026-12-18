@@ -11,7 +11,7 @@ import SenderPreview from "./sender-preview";
 import { ShareCalendar } from "./sender-share";
 import StitchedButton from "./stitched-button";
 
-type Preview = { recipient: string; gifts: Gift[]; expired: boolean };
+type Preview = { startEarly: boolean; recipient: string; gifts: Gift[]; expired: boolean };
 
 export default function SentCalendar({ code, names, onBack }: {
   code: string; names: Record<Kind, string>; onBack: () => void;
@@ -64,7 +64,7 @@ export default function SentCalendar({ code, names, onBack }: {
   const gift = selected === null ? null : preview.gifts[selected];
   const unavailable = mediaError || (gift?.type === "photo" && !gift.photo) || (gift?.type === "bear" && !gift.audio);
   return <>
-    <SenderPreview readOnly gifts={preview.gifts} names={names} recipient={preview.recipient}
+    <SenderPreview readOnly startEarly={preview.startEarly} gifts={preview.gifts} names={names} recipient={preview.recipient}
       view={view} onView={setView} onBack={onBack} onShare={() => setSharing(true)}
       onOpen={index => {
         select(index);

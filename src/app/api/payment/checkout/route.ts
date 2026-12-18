@@ -1,5 +1,7 @@
 import { isDbConfigured, sql } from '@/lib/db';
 import { isBillingEnabled } from '@/lib/billing';
+import { packingMode } from '@/lib/countdown';
+import { isValidTimeZone } from '@/lib/progress';
 import { createCheckout, hashIp, normalizePolarCurrency, readPolarConfig, visitorIp } from '@/lib/polar-store';
 import type { PolarCurrency } from '@/lib/polar-store';
 import { POLAR_PRICES } from '@/lib/polar-store';
@@ -33,14 +35,18 @@ export async function POST(request: Request) {
   // twd、英文介面 US$2.99 送 usd），讓結帳金額跟按鈕上看到的一致。沒送
   // 時沿用舊行為，由 Polar 依訪客 IP 決定。送了不認識的幣別就直接 400，
   // 不能讓一個拼錯的字串悄悄變成別的價格。
-  const body = (await request.json().catch(() => ({}))) as { currency?: unknown };
-  const requested = body.currency;
+  const body = (await request.json().catch(() => ({}))) as { currency?: unknown; timezone?: unknown } | null;
+  const requested = body?.currency;
   const currency: PolarCurrency | undefined = requested === undefined || requested === null
     ? undefined
     : normalizePolarCurrency(requested) ?? undefined;
   if (requested !== undefined && requested !== null && currency === undefined) {
     return reply({ error: 'invalid-currency' }, 400);
   }
+  // Older clients omit the zone; retain the original Taipei season for them.
+  const timezone = body?.timezone ?? 'Asia/Taipei';
+  if (typeof timezone !== 'string' || !isValidTimeZone(timezone)) return reply({ error: 'invalid-timezone' }, 400);
+  if (packingMode(new Date(), timezone) === 'closed') return reply({ error: 'season-closed' }, 410);
 
   // auth 用動態 import：金鑰沒填時不載入 auth 模組（它依賴 next/server），
   // 所以沒設定也能乾淨地回 503；也讓本地測試不靠瀏覽器就能驗這條路。

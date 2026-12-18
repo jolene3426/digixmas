@@ -8,7 +8,15 @@ import { WorkshopBackdrop, giftArtworkHull, thumbnailTransform } from "./gift-wo
 import { GiftArt, type Gift, type Kind } from "./gifts";
 import StitchedButton from "./stitched-button";
 import drawers from "./preview-drawers.json";
+import countdownDrawers from "../gift/[token]/calendar-drawers.json";
+
 import "./sender-preview.css";
+
+// Clip just the selected drawer from the same open artwork as the receiver.
+function drawerClip(day: number) {
+  const [, x, y, width, height] = countdownDrawers[day - 19];
+  return `inset(${100 * y / 1375}% ${100 * (1100 - x - width) / 1100}% ${100 * (1375 - y - height) / 1375}% ${100 * x / 1100}%)`;
+}
 
 const art = "/v14/sender-preview";
 const ornamentPositions = [[40, 26], [60, 41], [33, 49], [53, 62], [27, 75], [74, 77], [50, 87]];
@@ -35,6 +43,7 @@ function ornamentTransform(gift: Gift, index: number) {
 type View = "calendar" | "tree";
 
 type PreviewProps = {
+  startEarly?: boolean;
   gifts: (Gift | null)[];
   names: Record<Kind, string>;
   view: View; onView: (view: View) => void;
@@ -48,7 +57,7 @@ type PreviewProps = {
 });
 
 export default function SenderPreview(props: PreviewProps) {
-  const { gifts, names, view, onView, recipient, onBack } = props;
+  const { gifts, names, view, onView, recipient, onBack, startEarly } = props;
   const loading = props.readOnly && props.loading;
   const pending = !props.readOnly && props.pending;
   const retry = !props.readOnly && props.retry;
@@ -68,7 +77,9 @@ export default function SenderPreview(props: PreviewProps) {
       </button>
       <header>
         <h1>{w("預覽", "Preview")}</h1>
-        <p>{view === "calendar" ? w("點點日期，看看裡面的禮物！", "Tap a date to peek inside!")
+        <p>{view === "calendar" ? (startEarly
+          ? w("點點抽屜，看看裡面的禮物！", "Tap a drawer to peek inside!")
+          : w("點點日期，看看裡面的禮物！", "Tap a date to peek inside!"))
           : <>
             <span className="s06-tree-subtitle-line">{w("你做的禮物會變成掛飾讓收件者掛到樹上", "Your gifts become tree ornaments")}</span>
             <span className="s06-tree-subtitle-line">{w("這是7天後掛滿的樣子～", "Here's their Christmas tree on day 7")}</span>
@@ -76,15 +87,22 @@ export default function SenderPreview(props: PreviewProps) {
       </header>
       <div className="s06-stage" aria-busy={loading}>
         {loading && <span className="s06-loading" role="status"><span className="sr-only">{w("載入中…", "Loading…")}</span></span>}
-        <div className="s06-house" hidden={view !== "calendar"} onKeyDown={event => { if (event.key === "Escape") setDay(null); }}>
-          <Image src="/v14/final-art/house-closed.webp" className="s06-base" alt={w("薑餅屋倒數日曆", "Gingerbread advent calendar")}
-            width={1800} height={2250} sizes="88vw" preload />
+        <div className="s06-house" data-countdown={!!startEarly} hidden={view !== "calendar" || loading} onKeyDown={event => { if (event.key === "Escape") setDay(null); }}>
+          {startEarly ? <>
+            <img src="/v14/receiver-calendar/house-countdown-closed.webp" className="s06-base" alt={w("薑餅屋倒數日曆", "Gingerbread advent calendar")} />
+            {day !== null && <img src="/v14/receiver-calendar/house-countdown-open.webp" className="s06-base" alt="" style={{ clipPath: drawerClip(day) }} />}
+          </> : <Image src="/v14/final-art/house-closed.webp" className="s06-base" alt={w("薑餅屋倒數日曆", "Gingerbread advent calendar")}
+            width={1800} height={2250} sizes="88vw" preload />}
           {drawers.map(item => {
             const position = { left: `${item.x}%`, top: `${item.y}%`, width: `${item.w}%`, height: `${item.h}%` };
+            // Hit the closed drawer face, not the overlapping open-art patch.
+            const [, , , , , x, y, width, height] = countdownDrawers[item.day - 19];
+            const target = { left: `${(x + width / 2 - 133) / 834 * 100}%`, top: `${(y + height / 2 - 89) / 1189 * 100}%`,
+              width: `${width / 834 * 100}%`, height: `${height / 1189 * 100}%` };
             return <div key={item.day}>
-              {day === item.day && <img className="s06-open-drawer" src={`/v14/final-art/drawer-${item.day}.webp`} alt="" style={position} />}
-              <button type="button" disabled={loading} className="s06-drawer" aria-label={w(`12 月 ${item.day} 日`, `December ${item.day}`)}
-                aria-pressed={day === item.day} onClick={() => props.readOnly ? props.onOpen(item.day - 19) : setDay(day === item.day ? null : item.day)} style={position} />
+              {!startEarly && day === item.day && <img className="s06-open-drawer" src={`/v14/final-art/drawer-${item.day}.webp`} alt="" style={position} />}
+              <button type="button" disabled={loading} className="s06-drawer" aria-label={startEarly ? `Day ${item.day - 18}` : w(`12 月 ${item.day} 日`, `December ${item.day}`)}
+                aria-pressed={day === item.day} onClick={() => props.readOnly ? props.onOpen(item.day - 19) : setDay(day === item.day ? null : item.day)} style={target} />
             </div>;
           })}
           {drawer && gift && <div key={drawer.day} className="s06-reveal" role="status" style={{

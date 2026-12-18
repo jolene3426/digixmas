@@ -5,6 +5,76 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { encode } from "next-auth/jwt";
+import drawerGeometry from "../src/app/gift/[token]/calendar-drawers.json" with { type: "json" };
+
+const phoneSizes = [[375,667], [393,696], [393,852], [430,932]];
+
+async function auditDrawerTargets(page, drawers) {
+  const {width, height} = page.viewportSize();
+  const boxes = await drawers.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+  for (const [i, b] of boxes.entries()) {
+    const evidence = JSON.stringify({width, height, drawer:i+1, boxes});
+    assert(b.left >= 0 && b.right <= width && b.top >= 0 && b.bottom <= height, evidence);
+    assert(b.width >= 44 && b.height >= 44, evidence);
+    assert(!boxes.slice(i+1).some(o => b.left < o.right - 0.5 && o.left < b.right - 0.5 && b.top < o.bottom - 0.5 && o.top < b.bottom - 0.5), evidence);
+    assert(await drawers.nth(i).evaluate(node => {
+      const b = node.getBoundingClientRect();
+      return [[2,2],[b.width-2,2],[2,b.height-2],[b.width-2,b.height-2],[b.width/2,b.height/2]]
+        .every(([x,y]) => document.elementFromPoint(b.x+x,b.y+y) === node);
+    }), `Drawer ${i+1} is obstructed: ${evidence}`);
+  }
+}
+
+async function verifyHousePixels(canvas, opened = [], countdown = true) {
+  await canvas.page().waitForFunction(() => {
+    const node=document.querySelector('.r05-house canvas, .r01-house canvas');
+    return node && node.getContext('2d').getImageData(0,0,834,1189).data.some(value => value !== 0);
+  });
+  const matches = await canvas.evaluate(async (node, {drawers, opened, countdown}) => {
+    const closed = new Image(), open = new Image();
+    closed.src = countdown ? '/v14/receiver-calendar/house-countdown-closed.webp' : '/v14/receiver-calendar/house-closed.webp';
+    open.src = countdown ? '/v14/receiver-calendar/house-countdown-open.webp' : '/v14/receiver-calendar/house-drawers-open.webp';
+    await Promise.all([closed.decode(),open.decode()]);
+    const expected = document.createElement('canvas');
+    expected.width=834; expected.height=1189;
+    const ctx=expected.getContext('2d');
+    ctx.translate(-133,-89); ctx.drawImage(closed,0,0,1100,1375);
+    const scale=closed.naturalWidth/1100;
+    for (const [day,x,y,w,h] of drawers) if (opened.includes(day-18)) ctx.drawImage(open,x*scale,y*scale,w*scale,h*scale,x,y,w,h);
+    const actual=node.getContext('2d').getImageData(0,0,834,1189).data;
+    return expected.getContext('2d').getImageData(0,0,834,1189).data.every((value,i) => actual[i]===value);
+  }, {drawers:drawerGeometry,opened,countdown});
+  assert(matches,'House canvas must match the saved artwork version and opened drawer patches');
+}
+
+async function verifyClaimHouseArt(browser, base) {
+  for (const countdown of [false,true]) {
+    const context=await browser.newContext({reducedMotion:'reduce'});
+    const page=await context.newPage();
+    // Simulate only the server greeting prop; its real DB mapping is covered in packed-countdown.test.mjs.
+    await page.route('**/gift/abcdefghijk2',async route => {
+      const response=await route.fetch();
+      const html=await response.text();
+      const replacement=html.replaceAll('\\"startEarly\\":false','\\"startEarly\\":true').replaceAll('"startEarly":false','"startEarly":true');
+      assert.notEqual(html,replacement,'The SSR greeting fixture must target the actual startEarly prop');
+      return route.fulfill({response,body:countdown ? replacement : html});
+    });
+    await page.route('**/api/invites',route => route.fulfill({status:401,json:{error:'unauthenticated'}}));
+    await page.addInitScript(() => localStorage.setItem('digixmas-lang','en'));
+    await page.goto(base+'/gift/abcdefghijk2');
+    for (const lang of ['en','zh']) {
+      if (lang === 'zh') await page.locator('.language-toggle:visible').click();
+      for (const [width,height] of phoneSizes) {
+        await page.setViewportSize({width,height});
+        await page.evaluate(() => document.fonts.ready);
+        await verifyHousePixels(page.locator('.r01-house canvas'),[],countdown);
+        await page.screenshot({path:join(screenshots,`claim-${countdown ? 'countdown' : 'fixed'}-${lang}-${height}.png`),animations:'disabled'});
+      }
+    }
+    await context.close();
+  }
+  console.log('PASS both claim house versions (EN/TC, SSR greeting fixtures)');
+}
 
 const scratch = await mkdtemp(join(tmpdir(), "digixmas-ui-"));
 const screenshots = process.env.UI_SCREENSHOTS || scratch;
@@ -70,11 +140,11 @@ function keyboardFocus(result) {
   assert.equal(result.outlineColor, ink);
 }
 
-async function actualFonts(session, selector) {
+async function actualFonts(session, selector, expected = /^Manrope/) {
   const { root } = await session.send("DOM.getDocument");
   const { nodeId } = await session.send("DOM.querySelector", { nodeId: root.nodeId, selector });
   const { fonts } = await session.send("CSS.getPlatformFontsForNode", { nodeId });
-  assert(fonts.length && fonts.every(font => font.isCustomFont && font.postScriptName.startsWith("Manrope")),
+  assert(fonts.length && fonts.every(font => font.isCustomFont && expected.test(font.postScriptName)),
     JSON.stringify(fonts));
   return fonts;
 }
@@ -351,6 +421,7 @@ async function verifySentCalendar(browser, base) {
     } });
   });
   const code = "abcdefghijk2";
+  let savedFlexible = false;
   const writes = [];
   const gifts = ["letter", "photo", "ginger", "snow", "bear", "letter", "photo"].map(type => ({
     type, text: "December letter", signature: "Sam",
@@ -365,7 +436,7 @@ async function verifySentCalendar(browser, base) {
       "/api/profile": { name: "Sam" },
       "/api/dashboard": { sent: [{ id: "1", recipientName: "Mia", shareKey: code, status: "shared" }], received: [] },
       "/api/account/quota": { limit: 1, used: 1, remaining: 0, exempt: false },
-      "/api/gift/sender-preview": { recipient: "Mia", gifts, expired: false },
+      "/api/gift/sender-preview": { recipient: "Mia", gifts, expired: false, startEarly: savedFlexible },
     };
     return route.fulfill({ json: fixtures[path] ?? {} });
   });
@@ -373,6 +444,7 @@ async function verifySentCalendar(browser, base) {
   const card = page.getByRole("button", { name: /Mia/ });
   await card.click();
   const recipient = page.locator(".s06-recipient");
+  await page.locator('.s06-house img[src*="house-closed.webp"]').waitFor();
   assert.equal(await recipient.locator("dd").innerText(), "Mia");
   assert.equal(await page.locator(".s06-preview :is(form, input, [contenteditable])").count(), 0);
   const titles = {
@@ -391,6 +463,12 @@ async function verifySentCalendar(browser, base) {
     if (language) await page.locator(".language-toggle:visible").click();
     const share = page.getByRole("button", { name: language ? "分享連結" : "Share link" });
     await share.waitFor();
+    for (const [width, height] of phoneSizes) {
+      await page.setViewportSize({width, height});
+      await auditDrawerTargets(page, page.locator('.s06-drawer'));
+      await page.screenshot({path:join(screenshots, `saved-fixed-${language}-${height}.png`), animations:'disabled'});
+    }
+    await page.setViewportSize({width:393, height:852});
     assert.equal(await recipient.locator("dt").innerText(), language ? "收件人" : "Recipient");
     await recipient.locator("dd").click();
     assert.equal(await recipient.evaluate(element => element.contains(document.activeElement)), false);
@@ -452,24 +530,155 @@ async function verifySentCalendar(browser, base) {
   await page.locator(".share-copy-current").filter({ hasText: /快去發給你朋友！|Send it to your friend!/ }).waitFor();
   assert.equal(await page.evaluate(() => window.sharedLink === window.copiedLink), true);
   await page.getByRole("button", { name: /回到我的工作坊|Back to my workshop/ }).click();
+  savedFlexible = true;
   await card.click();
   await recipient.waitFor();
+  await page.locator('.s06-house img[src$="house-countdown-closed.webp"]').waitFor();
   assert.equal(await page.evaluate(() => new URL(window.copiedLink).pathname), "/gift/" + code);
   assert.deepEqual(writes, []);
   await context.close();
 }
 
+async function verifyPackedHouse(browser, base) {
+  for (const lang of ["en", "zh"]) {
+    const context = await browser.newContext({ timezoneId: "Asia/Taipei", reducedMotion: "reduce", hasTouch:true });
+    const cookie = "authjs.session-token";
+    const value = await encode({ secret: "isolated-ui-verification-session-secret", salt: cookie,
+      token: { sub: "packing-qa", email: "sender@example.invalid", name: "Sam" } });
+    await context.addCookies([{ name: cookie, value, url: base }]);
+    const page = await context.newPage();
+    page.setDefaultTimeout(12_000);
+    await page.clock.setFixedTime(new Date("2026-12-20T01:00:00Z"));
+    await page.addInitScript(value => localStorage.setItem("digixmas-lang", value), lang);
+    const writes = [];
+    await page.route("**/api/**", route => {
+      const path = new URL(route.request().url()).pathname;
+      if (route.request().method() !== 'GET') writes.push(path);
+      const fixtures = {
+        "/api/profile": { name: "Sam" },
+        "/api/dashboard": { sent: [{id:'1',recipientName:'Mia',shareKey:'abcdefghijk2',status:'shared'}], received: [] },
+        "/api/account/quota": { limit: 1, used: 0, remaining: 1, exempt: false },
+        "/api/gift/submissions": { status: "preparing" },
+        "/api/gift/sender-preview": { recipient:'Mia',startEarly:true,expired:false,gifts:Array.from({length:7}, () => ({type:'snow'})) },
+      };
+      return route.fulfill({ json: fixtures[path] ?? {} });
+    });
+    await page.goto(base + "/studio?create=1");
+    for (let i = 0; i < 7; i++) {
+      await page.getByRole("button", { name: /＋ (小東西|Trinket)/ }).click();
+      await page.locator(".v15-trinket-options button").nth(1).click();
+      await page.getByRole("button", { name: /^(完成|Done!)$/ }).click();
+    }
+    await page.getByRole("button", { name: /下一步：調整送禮順序|Next: Arrange gifts/ }).click();
+    await page.locator(".s05-packed").waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const fontSession = await context.newCDPSession(page);
+    await fontSession.send('DOM.enable'); await fontSession.send('CSS.enable');
+    console.log('packed', lang, 'rules fonts', await actualFonts(fontSession, '.s05-packed', lang === 'zh' ? /Huninn|Manrope/i : /Manrope/i));
+    assert.equal(await page.locator(".countdown-options").count(), 0);
+    assert.equal(await page.locator(".s05-date").first().innerText(), "Day 1");
+    const sizes = phoneSizes;
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => document.fonts.ready);
+      const note = await page.locator(".s05-packed").boundingBox();
+      const next = await page.locator(".s05-next button").boundingBox();
+      assert(note.y + note.height <= next.y + 1 && note.x >= 0 && note.x + note.width <= width + 1);
+      await page.screenshot({path:join(screenshots, `packed-order-${lang}-${height}.png`), animations:"disabled"});
+    }
+    await page.locator(".s05-next button").click();
+    const house = page.locator('.s06-house img[src$="house-countdown-closed.webp"]');
+    await house.waitFor();
+    await house.evaluate(image => image.decode());
+    await page.evaluate(() => document.fonts.ready);
+    console.log('packed', lang, 'title fonts', await actualFonts(fontSession, '.s06-scroll h1', lang === 'zh' ? /LXGW|Marker/i : /Comic/i));
+    const drawers = page.locator(".s06-drawer");
+    assert.equal(await drawers.count(), 7);
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      await page.screenshot({path:join(screenshots, `packed-preview-${lang}-${height}.png`), animations:"disabled"});
+      await auditDrawerTargets(page, drawers);
+      const imageBox = await house.boundingBox();
+      for (let i = 0; i < 7; i++) {
+        const [, , , , , x,y,w,h] = drawerGeometry[i];
+        const target = await drawers.nth(i).boundingBox();
+        assert(Math.abs(target.x+target.width/2 - (imageBox.x+(x+w/2)/1100*imageBox.width)) < 1);
+        assert(Math.abs(target.y+target.height/2 - (imageBox.y+(y+h/2)/1375*imageBox.height)) < 1);
+        assert.equal(await drawers.nth(i).getAttribute("aria-label"), "Day " + (i+1));
+        await drawers.nth(i).tap();
+        const open = page.locator('.s06-house img[src$="house-countdown-open.webp"]');
+        await open.evaluate(image => image.decode());
+        assert.deepEqual(await open.boundingBox(), imageBox);
+        const [,cx,cy,cw,ch] = drawerGeometry[i];
+        const actualClip = await open.evaluate(image => getComputedStyle(image).clipPath);
+        const expectedClip = [cy/1375*100,(1100-cx-cw)/1100*100,(1375-cy-ch)/1375*100,cx/1100*100];
+        const clip = actualClip.match(/[\d.]+/g).map(Number);
+        assert.equal(clip.length,4);
+        assert(clip.every((value,index) => Math.abs(value-expectedClip[index]) < .001), actualClip);
+        await auditDrawerTargets(page, drawers);
+        await page.screenshot({path:join(screenshots, `packed-open-${lang}-${height}-${i+1}.png`), animations:"disabled"});
+        await drawers.nth(i).tap();
+        assert.equal(await open.count(), 0);
+      }
+      await page.screenshot({path:join(screenshots, `packed-preview-${lang}-${height}.png`), animations:"disabled"});
+    }
+    assert.equal(await page.locator(".s06-open-drawer").count(), 0);
+    // The two original choices remain available through December 19.
+    await page.clock.setFixedTime(new Date('2026-12-19T01:00:00Z'));
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.locator('.s06-scroll > .v15-back').click();
+    await page.locator('.countdown-options').waitFor();
+    assert.equal(await page.locator('.countdown-options input').count(),2);
+    await page.locator('.countdown-options input').last().check();
+    await page.locator('.s05-next button').click();
+    await page.locator('.s06-house img[src*="final-art"]').waitFor();
+    // An editor left open at midnight also switches artwork automatically.
+    await page.clock.setFixedTime(new Date('2026-12-20T00:00:00+08:00'));
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await house.waitFor();
+    for (const date of ['2026-12-25', '2026-12-31']) {
+      await page.clock.setFixedTime(new Date(date+'T12:00:00+08:00'));
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await house.waitFor();
+    }
+    await page.clock.setFixedTime(new Date('2027-01-01T00:00:00+08:00'));
+    writes.length = 0;
+    await page.goto(base+'/studio?create=1');
+    await page.getByRole('status').filter({hasText:/今年的日曆已截止製作|Calendar creation has ended/}).waitFor();
+    assert.equal(await page.getByRole('button',{name:/做一個新日曆|Make a new calendar|點擊解鎖|Tap to unlock/}).count(),0);
+    assert.equal(await page.locator('.gift-workshop').count(),0);
+    await page.getByRole('button',{name:/Mia/}).click();
+    await house.waitFor();
+    for (const [width,height] of sizes) {
+      await page.setViewportSize({width,height});
+      await auditDrawerTargets(page,drawers);
+      await page.screenshot({path:join(screenshots,`saved-countdown-${lang}-${height}.png`),animations:'disabled'});
+    }
+    assert.deepEqual(writes,[]);
+    await context.close();
+  }
+  console.log("PASS packed countdown sender artwork and seven drawers (EN/TC)");
+}
+
 async function verifyAutomaticCountdown(browser, base) {
   for (const lang of ["en", "zh"]) {
-    for (const flexible of [true, false]) {
-      const context = await browser.newContext({ viewport: { width: 393, height: 852 }, timezoneId: "Asia/Taipei" });
+    for (const [flexible, packed] of [[true, false], [false, false], [true, true]]) {
+      const context = await browser.newContext({ viewport: { width: 393, height: 852 }, timezoneId: packed ? "America/Los_Angeles" : "Asia/Taipei" });
       const page = await context.newPage();
       page.setDefaultTimeout(12_000);
       await page.addInitScript(value => localStorage.setItem("digixmas-lang", value), lang);
       let claimed = false;
       let confirmations = 0;
       let selectionRequests = 0;
+      const opened = new Set(), hung = new Set();
+      let complete = false;
       const code = "abcdefghijk2";
+      await page.route('**/api/gift/open', route => {
+        const {day,action} = route.request().postDataJSON();
+        assert(packed && day <= 3, 'A locked drawer must never submit an open request');
+        (action === 'hang' ? hung : opened).add(day);
+        return route.fulfill({json:{ok:true}});
+      });
       await page.route("**/api/invites", route => route.fulfill({ json: {
         calendarId: code, action: claimed ? "enter" : "claim", accountEmail: "recipient@example.invalid",
       } }));
@@ -486,12 +695,12 @@ async function verifyAutomaticCountdown(browser, base) {
         }
         claimed = true;
         return route.fulfill({ json: {
-          action: "enter", startEarly: flexible, recipientName: "Mia", previewTestDate: "2026-12-14T04:00:00Z",
+          action: "enter", startEarly: flexible, recipientName: "Mia", previewTestDate: packed ? (complete ? "2026-12-25T16:01:00Z" : "2026-12-21T16:01:00Z") : "2026-12-14T04:00:00Z",
           settings: { email_consent: false, timezone: "Asia/Taipei" },
           days: Array.from({ length: 7 }, (_, i) => ({
-            day: i + 1, date: "2026-12-" + ((flexible ? 14 : 19) + i),
-            type: "letter", text: flexible && i === 0 ? "A warm winter wish" : null,
-            unlocked: flexible && i === 0, openedAt: null, hangingAt: null,
+            day: i + 1, date: "2026-12-" + ((packed ? 20 : flexible ? 14 : 19) + i),
+            type: "letter", text: complete || flexible && i < (packed ? 3 : 1) ? "A warm winter wish" : null,
+            unlocked: complete || flexible && i < (packed ? 3 : 1), openedAt: complete || opened.has(i+1) ? '2026-12-22T00:00:00Z' : null, hangingAt: complete || hung.has(i+1) ? '2026-12-22T00:00:00Z' : null,
           })),
         } });
       });
@@ -505,7 +714,13 @@ async function verifyAutomaticCountdown(browser, base) {
           const drawers = destination.locator(".r05-house button");
           assert.equal(await drawers.count(), 7);
           assert.match(await drawers.first().getAttribute("aria-label"), lang === "zh" ? /可開啟/ : /available/);
-          assert.match(await drawers.nth(1).getAttribute("aria-label"), lang === "zh" ? /未解鎖/ : /locked/);
+          if (packed) {
+            assert.equal(await destination.locator("h1").innerText(), "Day 3");
+            assert.match(await drawers.nth(2).getAttribute("aria-label"), lang === "zh" ? /可開啟/ : /available/);
+            await page.waitForFunction(() => performance.getEntriesByType("resource")
+              .some(entry => entry.name.endsWith("/house-countdown-closed.webp")));
+          }
+          assert.match(await drawers.nth(packed ? 3 : 1).getAttribute("aria-label"), lang === "zh" ? /未解鎖/ : /locked/);
         } else {
           assert.equal(await destination.locator(".r04-reminders button").count(), 2);
         }
@@ -515,6 +730,46 @@ async function verifyAutomaticCountdown(browser, base) {
       await verifyDestination();
       assert.equal(confirmations, 1);
       assert.equal(selectionRequests, 0);
+      if (packed) {
+        const drawers=page.locator('.r05-house button'), canvas=page.locator('.r05-house canvas');
+        await verifyHousePixels(canvas);
+        for (const [width,height] of phoneSizes) {
+          await page.setViewportSize({width,height});
+          await page.evaluate(() => document.fonts.ready);
+          await auditDrawerTargets(page,drawers);
+          await drawers.nth(3).click();
+          await page.locator('.r05-subtitle[data-locked=true]').waitFor();
+          assert.equal(opened.has(4),false);
+          await page.screenshot({path:join(screenshots,`recipient-locked-${lang}-${height}.png`),animations:'disabled'});
+          await drawers.nth(2).click();
+          const reveal=page.locator('dialog[open]');
+          await reveal.waitFor();
+          await verifyHousePixels(canvas,[3]);
+          await page.screenshot({path:join(screenshots,`recipient-open-${lang}-${height}.png`),animations:'disabled'});
+          if (!hung.has(3)) {
+            await reveal.getByRole('button',{name:/把禮物掛到樹上|Hang the gift on the tree/}).click();
+            await page.locator('.r07-pending').press('Enter');
+            await page.waitForFunction(() => !document.querySelector('.r07-pending'));
+            await page.locator('.r07-actions .r07-back').click();
+          } else {
+            await reveal.locator('.v15-close').click();
+          }
+          await verifyHousePixels(canvas,[3]);
+          await auditDrawerTargets(page,drawers);
+          await page.screenshot({path:join(screenshots,`recipient-house-${lang}-${height}.png`),animations:'disabled'});
+        }
+        complete=true;
+        await page.reload();
+        await page.locator('.r05-tree').click();
+        await page.locator('.r07-room.finale').waitFor();
+        assert.equal(await page.locator('.r07-room h1').innerText(),lang === 'zh' ? '倒數完成！' : 'Countdown complete!');
+        assert.equal(await page.locator('.r07-snow i').count(),48);
+        assert.equal(await page.locator('.r07-snow i').first().evaluate(node => getComputedStyle(node).animationName),'r07-fall');
+        for (const [width,height] of phoneSizes) {
+          await page.setViewportSize({width,height});
+          await page.screenshot({path:join(screenshots,`recipient-finale-${lang}-${height}.png`),animations:'disabled'});
+        }
+      }
       await context.close();
     }
   }
@@ -525,8 +780,10 @@ let browser;
 try {
   const base = await serverOrigin();
   browser = await chromium.launch({ executablePath: process.env.UI_CHROMIUM_EXECUTABLE });
+  await verifyClaimHouseArt(browser, base);
   await verifySentCalendar(browser, base);
   await verifyAutomaticCountdown(browser, base);
+  await verifyPackedHouse(browser, base);
   for (const input of ["mouse", "touch"]) {
     const context = await browser.newContext({
       viewport: { width: 393, height: input === "mouse" ? 852 : 696 },

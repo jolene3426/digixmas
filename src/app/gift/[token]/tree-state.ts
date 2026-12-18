@@ -19,18 +19,17 @@ export function treeState(date: string, slots: readonly {date: string; progress:
   };
 }
 
-export function receiverTreeCopy(date: string, pending: boolean, status: ReturnType<typeof treeState>, w: (zh: string, en: string) => string, end = "2026-12-25") {
-  const early = end < "2026-12-25";
+export function receiverTreeCopy(date: string, pending: boolean, status: ReturnType<typeof treeState>, w: (zh: string, en: string) => string, end = "2026-12-25", flexible = end !== "2026-12-25") {
   if (pending) return {
     title: w("掛上你的禮物！", "Hang your gift!"),
     subtitle: w("把禮物拖到聖誕樹上，或點一下掛上", "Drag your gift onto the tree, or tap it to hang"),
   };
   if (!status.complete && !status.more && status.remaining > 0 && date < end) return {
     title: w("太棒啦！", "Sweeet!"),
-    subtitle: early ? w("記得明天也要回來", "Come back tomorrow!") : w("記得明天也要回來", `${status.remaining} more gifts until Christmas Day`),
+    subtitle: flexible ? w("記得明天也要回來", "Come back tomorrow!") : w("記得明天也要回來", `${status.remaining} more gifts until Christmas Day`),
   };
   if (status.complete) return {
-    title: early ? w("倒數完成！", "Countdown complete!") : w("聖誕快樂！", "Merry Christmas!"),
+    title: flexible ? w("倒數完成！", "Countdown complete!") : w("聖誕快樂！", "Merry Christmas!"),
     subtitle: w("一起創造更多美好的回憶吧", "Cheers to making\nmore memories together"),
   };
   return {

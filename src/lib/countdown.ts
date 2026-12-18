@@ -1,4 +1,13 @@
 export const FIXED_START = "2026-12-19";
+export const LAST_PACKING_DAY = "2026-12-31";
+
+// Only apply this policy to unfinished calendars. Saved calendars keep their original mode.
+export function packingMode(now: Date, timeZone: string) {
+  const day = localDay(now, timeZone);
+  if (day > LAST_PACKING_DAY) return "closed";
+  return day > FIXED_START ? "packed" : "choice";
+}
+
 export function localDay(now: Date, timeZone: string) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
   return ["year", "month", "day"].map(key => parts.find(p => p.type === key)?.value).join("-");

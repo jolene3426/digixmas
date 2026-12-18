@@ -65,3 +65,24 @@ test('adapter refuses copy without a plain-text part or a display name', async (
     await assert.rejects(() => provider({ code: 'abcdefghijk2', kind: 'start', day: 1, to: 'recipient@example.test', idempotencyKey: 'local-key', consentAt: null }), /Missing approved mail copy/);
   }
 });
+
+test('flexible reminders follow the saved mode and recipient date across December 19', async t => {
+  const db = new PGlite(); t.after(() => db.close());
+  for (const file of ['001_init.sql','002_progress_view.sql','003_fix_gift_code_check.sql','004_allow_multiple_received_calendars.sql','005_submission_state.sql','006_private_media.sql','007_media_cleanup.sql','008_media_digest.sql','009_reminder_outbox.sql','010_sender_reminder_preference.sql','020_recipient_confirmation.sql' ,'025_reminder_language.sql','026_flexible_countdown.sql','027_claim_based_countdown.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
+  const client = { query: async (text, values = []) => (await db.query(text, values)).rows, transaction: build => { const requests = build({ query: (text, values = []) => ({ text, values }) }); return db.transaction(async tx => { const rows = []; for (const request of requests) rows.push((await tx.query(request.text, request.values)).rows); return rows; }); } };
+
+  for (const [suffix, start, flexible] of [['2',19,true], ['3',21,true], ['4',19,false], ['5',15,true]]) {
+    const code = 'abcdefghijk' + suffix;
+    await db.query("INSERT INTO digixmas.gifts (gift_code,sender_email,recipient_email,completed_at,allow_early_start) VALUES ($1,'s@example.test','r@example.test',now(),$2)", [code, flexible]);
+    await db.query("INSERT INTO digixmas.recipient_settings (gift_code,timezone,email_consent,consent_at,start_date) VALUES ($1,'Pacific/Kiritimati',true,now(),$2)", [code, flexible ? '2026-12-' + start : null]);
+    // At 18:30 Taipei, Kiritimati is already on the next calendar day.
+    for (const [kind, day] of [['start',1], ['final',7]]) {
+      const now = new Date(Date.UTC(2026,11,start + day - 1 - Number(flexible),10,30));
+      assert.equal(await queueDueReminders(client, code, now), 1);
+      const calls = [];
+      assert.equal(await dispatchReminder(client, code, kind, day, now, async mail => calls.push(mail)), 'sent');
+      assert.equal(Boolean(calls[0].early), flexible);
+      assert.equal(await queueDueReminders(client, code, now), 0);
+    }
+  }
+});

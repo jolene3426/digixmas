@@ -9,8 +9,8 @@ import { GiftArt, type Gift, type Kind } from "./gifts";
 import StitchedButton from "./stitched-button";
 import "./arrange-gifts.css";
 
-export default function ArrangeGifts({ startEarly, onStartEarly, gifts, names, onBack, onNext, onSwap, onMove, onShuffle }: {
-  startEarly: boolean | null; onStartEarly: (value: boolean) => void;
+export default function ArrangeGifts({ packed = false, startEarly, onStartEarly, gifts, names, onBack, onNext, onSwap, onMove, onShuffle }: {
+  packed?: boolean; startEarly: boolean | null; onStartEarly: (value: boolean) => void;
   gifts: (Gift | null)[];
   names: Record<Kind, string>;
   onBack: () => void;
@@ -84,7 +84,10 @@ export default function ArrangeGifts({ startEarly, onStartEarly, gifts, names, o
           {w("試試看隨機排列", "Can't decide? Try shuffle")}
         </button>
       </div>
-      <CountdownOptions value={startEarly} onChange={onStartEarly} />
+      {packed ? <p className="s05-packed">{w(
+        "打包當天是第 1 天，之後依你的時區每天午夜解鎖一份。晚點收到也能補拆。",
+        "Day 1 starts when you wrap. A gift unlocks at midnight in your time zone each day. Missed gifts stay available.",
+      )}</p> : <CountdownOptions value={startEarly} onChange={onStartEarly} />}
       <div className="s05-next">
         <StitchedButton disabled={startEarly === null} onClick={onNext}>{w("下一步：預覽", "Next: Preview")}</StitchedButton>
       </div>
