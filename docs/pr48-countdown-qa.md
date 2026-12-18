@@ -18,6 +18,10 @@ Packing finalization saves its timestamp, countdown mode, start date and sender 
 
 ## Reproducible local verification
 
+The first pushed fix passed local verification but CI's Node 24.11.1 aborted inside PGlite after four passing promo-store tests: `Check failed: jit_page.has_value()`. This was a native runtime crash, not a failed assertion. The signature matches the reported [Node/V8 PGlite crash](https://github.com/nodejs/node/issues/67556) and [Wasm import-wrapper reclamation issue](https://github.com/nodejs/node/issues/66366). The existing `--no-wasm-code-gc` flag did not prevent this run's crash. `npm test` now also raises the Wasm wrapper tiering budget, keeping wrappers on their baseline implementation, as in this [documented workaround](https://github.com/taucad/tau/commit/bec2a9f2d98130fbf35d2629a7674bfff0b07432). Test assertions, concurrency and production runtime are unchanged.
+
+shortcut: The high wrapper tiering budget is a Node 24 test workaround; remove it after validating a runtime with the upstream V8 fix.
+
 No production credentials or services are needed:
 
 ```sh
