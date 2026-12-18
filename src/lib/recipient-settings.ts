@@ -1,7 +1,17 @@
 import 'server-only';
 import { sql } from "@/lib/db";
 import { isGiftCode } from "./gift-code";
+import { packingMode } from './countdown';
+import type { Gift } from './gift-store';
 import { isValidTimeZone } from './progress';
+
+// Changing consent, language or profile must not move a packed calendar's midnight.
+export function settingsTimeZone(gift: Pick<Gift, 'allow_early_start' | 'sender_timezone' | 'completed_at'>, requested: string | undefined) {
+  const zone = gift.sender_timezone;
+  if (gift.allow_early_start && zone && isValidTimeZone(zone) && gift.completed_at &&
+      packingMode(new Date(gift.completed_at), zone) === 'packed') return zone;
+  return requested;
+}
 
 export function earlyConfirmationLanguage(consent: unknown, language: unknown, timezone: unknown, now: Date): 'zh' | 'en' | undefined {
   if (consent !== true || (language !== 'zh' && language !== 'en') || typeof timezone !== 'string' || !isValidTimeZone(timezone) || !Number.isFinite(now.getTime())) return undefined;

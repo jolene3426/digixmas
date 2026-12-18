@@ -1,7 +1,8 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
-import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useSyncExternalStore, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { packingMode } from "@/lib/countdown";
 import { Controls, useWords } from "./controls";
 import type { DisplayEnvironment } from "@/lib/display-environment";
 import GiftDialog from "./gift-dialog";
@@ -31,10 +32,29 @@ export default function Studio(props: StudioProps) {
   return <Controls workshopIcons><StudioContent {...props} /></Controls>;
 }
 
+function watchPackingDate(refresh: () => void) {
+  const timer = window.setInterval(refresh, 30_000);
+  window.addEventListener("focus", refresh);
+  document.addEventListener("visibilitychange", refresh);
+  return () => {
+    window.clearInterval(timer);
+    window.removeEventListener("focus", refresh);
+    document.removeEventListener("visibilitychange", refresh);
+  };
+}
+
+function currentMode() {
+  return packingMode(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone);
+}
+
 function StudioContent({ accountEmail, signOutControl, signedIn, environment, billingEnabled, startCreation }: StudioProps) {
   const { w, lang } = useWords();
   const names: Record<Kind, string> = { letter: w("信件", "Letter"), photo: w("照片", "Photo"), bear: w("泰迪熊", "Teddy Bear"), snow: w("雪花球", "Snow Globe"), ginger: w("薑餅人", "Gingerbread") };
-  const [startEarly, setStartEarly] = useState<boolean | null>(null);
+  const mode = useSyncExternalStore(watchPackingDate, currentMode, () => "choice" as const);
+  const closed = mode === "closed";
+  const [choice, setStartEarly] = useState<boolean | null>(null);
+  const startEarly = mode === "packed" || choice;
+  const closedMessage = w("今年的日曆已截止製作，已送出的禮物仍可拆開。", "Calendar creation has ended. Sent gifts can still be opened.");
   const [sentCode, setSentCode] = useState("");
   const [step, setStep] = useState<"dashboard" | "edit" | "order" | "preview" | "sent" | "share">("dashboard");
   const [gifts, setGifts] = useState<(Gift | null)[]>(Array(7).fill(null));
@@ -143,6 +163,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
     setStartEarly(null); setGifts(Array(7).fill(null)); setRecipient(""); setHintIndex(null); setError(""); setStep("edit");
   }
   function enterCreation() {
+    if (currentMode() === "closed") return;
     if (isCreationLocked(quota)) showPaywall("dashboard");
     else if (canCreate) void openEditor();
   }
@@ -245,6 +266,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
   const move = (i: number, delta: number) => { const j=i+delta; if(j<0||j>=7)return; const next=[...gifts]; [next[i],next[j]]=[next[j],next[i]]; updateGifts(next); };
   const checkoutLock = useRef(false);
   async function startUnlock() {
+    if (currentMode() === "closed") { setPayError(closedMessage); return; }
     if (checkoutLock.current) return;
     checkoutLock.current = true;
     try {
@@ -262,7 +284,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
     // 結帳頁開在新分頁：做好的七份禮物只存在這個分頁的狀態裡，整頁跳走
     // 就會不見。付完回來再按一次確認打包即可，不用重做。
     if (result.ok) { window.open(result.url, "_blank", "noopener"); setPayOpened(true); setPayPending(false); return; }
-    setPayError(result.reason === "unavailable"
+    setPayError(result.reason === "season-closed" ? closedMessage : result.reason === "unavailable"
       ? w("目前無法付款，請稍後再試。", "Payments are unavailable right now. Please try again later.")
       : result.reason === "login"
         ? w("登入已過期。請使用原帳號重新登入，再回來解鎖。", "Your session has expired. Sign in with the same account and come back to unlock.")
@@ -375,7 +397,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
   return <main className="studio v14-sender" data-lang={lang} lang={lang === "zh" ? "zh-Hant" : "en"}><div className="studio-inner">{step !== "dashboard" && step !== "order" && step !== "preview" && step !== "share" && step !== "sent" && environment !== "production" && <p className="demo-label">{environment === "preview" ? w("隔離測試站 · 請僅使用假資料", "Isolated preview · Use sample data only") : w("本機測試 · 請僅使用假資料", "Local test · Use sample data only")}</p>}
     {step === "dashboard" && (
       <WorkshopDashboard name={profileName} dashboard={dashboard} dashboardError={dashboardError}
-        canCreate={canCreate}
+        canCreate={canCreate} creationClosed={closed}
         accountEmail={accountEmail}
         quota={quota}
         signOutControl={signOutControl}
@@ -387,7 +409,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
           </div>}
           {profileError && <p role="alert">{profileError}</p>}
         </>}
-        notices={null} onCreate={enterCreation}
+        notices={closed ? <p role="status">{closedMessage}</p> : null} onCreate={enterCreation}
         onPreview={key => { setSentCode(key); setStep("sent"); }}
         inviteInput={inviteInput} inviteError={inviteError} onClaim={openInvite}
         onInviteChange={value => { setInviteInput(value); setInviteError(""); }}
@@ -399,11 +421,11 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
       onPhoto={() => addGift("photo")} onLetter={() => addGift("letter")}
       onTrinket={() => setTrinketOpen(true)} onNext={() => { if (ready) { setError(""); setStep("order"); } }}
     />}
-    {step === "order" && <ArrangeGifts startEarly={startEarly} onStartEarly={setStartEarly} gifts={gifts} names={names}
+    {step === "order" && <ArrangeGifts packed={mode === "packed"} startEarly={startEarly} onStartEarly={setStartEarly} gifts={gifts} names={names}
       onBack={() => setStep("edit")} onNext={() => void enterPreview()}
       onSwap={swap} onMove={move} onShuffle={() => updateGifts(shuffle(gifts))}
     />}
-    {step === "preview" && <SenderPreview gifts={gifts} names={names} view={view} onView={setView}
+    {step === "preview" && <SenderPreview startEarly={startEarly === true} gifts={gifts} names={names} view={view} onView={setView}
       recipient={recipient} onRecipient={value => { setRecipient(value); if (attempt.current && !attempt.current.payload) attempt.current.recipient = value; }} error={error}
       pending={sending && !wrapOpen} retry={attemptActive && !wrapOpen && !sending}
       onBack={() => setStep("order")}
@@ -418,7 +440,8 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
       onBack={() => { if (sending) return; setWrapOpen(false); setWrapError(null); void returnToEditing(); }}
       onConfirm={() => void sendGifts()} sending={sending} wrapped={wrapped}
       onUnlock={billingEnabled && wrapError === "quota" ? () => void startUnlock() : undefined} unlockPending={payPending} unlockError={payError}
-      error={wrapError === "incomplete" ? w("請完成七份禮物並填寫收件人名字。", "Complete all seven gifts and enter the recipient’s name.")
+      error={wrapError === "season-closed" ? closedMessage
+          : wrapError === "incomplete" ? w("請完成七份禮物並填寫收件人名字。", "Complete all seven gifts and enter the recipient’s name.")
         : wrapError === "login" ? w("登入已過期。請使用原帳號重新登入，並到工作坊查看送出狀態。", "Your session has expired. Sign in with the same account and check your workshop.")
         : wrapError === "name" ? w("請回到工作坊儲存你的名字，再確認打包。", "Save your name in your workshop, then confirm the wrap again.")
         : wrapError === "media" ? w("照片或錄音還在處理中，請稍後再試。", "Your photo or recording is still processing. Please try again shortly.")
@@ -444,7 +467,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
         },
         onUnlock: () => { setQuotaOpen(false); setUnlockOpen(true); },
       } : undefined} />}
-    {unlockOpen && <UnlockDialog billingEnabled={billingEnabled} onClose={() => { setUnlockOpen(false); setPayOpened(false); refreshQuota(); }}
+    {!closed && unlockOpen && <UnlockDialog billingEnabled={billingEnabled} onClose={() => { setUnlockOpen(false); setPayOpened(false); refreshQuota(); }}
       onClaimPromo={token => {
         const path = `/promo/${encodeURIComponent(token)}`;
         // Keep the draft and any registered submission in the original tab.

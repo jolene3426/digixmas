@@ -73,6 +73,15 @@
   margin-inline: auto;
   text-align: center;
 }
+.studio .s05-arrange .s05-packed {
+  position: relative;
+  width: var(--s05-grid-width);
+  margin: 24px auto 0;
+  text-align: center;
+  text-wrap: balance;
+  font-size: 15px;
+  line-height: 1.4;
+}
 .studio .s05-order-prompt { margin: 0 0 16px; }
 .studio .s05-board h2 {
   margin: 0 0 4px;
