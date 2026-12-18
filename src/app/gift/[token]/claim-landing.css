@@ -34,7 +34,7 @@
 .studio .r01-title h1 {
   margin: 0;
   color: #63391f;
-  font: 400 clamp(24px, 7.75vw, 28px)/1.15 var(--font-english-title), sans-serif;
+  font: 400 clamp(24px, 7.75vw, 28px)/1.15 var(--font-english-title), Receiver Marker, sans-serif;
   overflow-wrap: anywhere;
 }
 .r01-title h1 span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
