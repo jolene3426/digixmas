@@ -14,6 +14,7 @@ async function freshDb(t) {
   const db = new PGlite();
   t.after(() => db.close());
   for (const file of ALL) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
+  await db.query("INSERT INTO digixmas.account_profiles (email,name) VALUES ($1,'Jolene')", [ACCOUNT]);
   return {
     db,
     client: {

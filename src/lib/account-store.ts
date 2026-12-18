@@ -1,12 +1,21 @@
 import 'server-only';
 import { isValidTimeZone } from './progress';
 import type { SubmissionDatabase } from './submission-store';
+import { displayName } from './display-name';
 
 const databasesWithUnlocks = new WeakSet<SubmissionDatabase>();
 
 export async function getProfile(db: SubmissionDatabase, email: string): Promise<string | null> {
   const [row] = await db.query('SELECT name FROM digixmas.account_profiles WHERE email=$1', [email]);
-  return typeof row?.name === 'string' ? row.name : null;
+  return displayName(row?.name);
+}
+
+/** Keep the chosen name; use Google only to fill a missing or email-valued profile. */
+export async function ensureProfile(db: SubmissionDatabase, email: string, googleName: unknown): Promise<string | null> {
+  const existing = await getProfile(db, email);
+  if (existing) return existing;
+  const name = displayName(googleName);
+  return name ? saveProfile(db, email, name) : null;
 }
 
 export async function saveProfile(db: SubmissionDatabase, email: string, name: string): Promise<string> {
@@ -29,7 +38,7 @@ export async function dashboard(db: SubmissionDatabase, email: string, timezone:
   }
   const [sent, received] = await Promise.all([
     db.query(`SELECT g.gift_code,g.recipient_name, ${hasUnlocks ? "EXISTS (SELECT 1 FROM digixmas.calendar_unlocks u WHERE u.gift_code=g.gift_code AND lower(u.account_email)=lower($1) AND u.enabled=false AND u.disabled_reason='refunded')" : 'false'} AS refunded FROM digixmas.gifts g WHERE g.sender_email=$1 AND g.completed_at IS NOT NULL ORDER BY g.created_at DESC,g.gift_code DESC`, [email]),
-    db.query(`SELECT g.gift_code, g.recipient_name, COALESCE(NULLIF(g.sender_name, ''), p.name) AS sender_name,
+    db.query(`SELECT g.gift_code, g.recipient_name, g.sender_name, p.name AS profile_name,
       slot.day BETWEEN 1 AND 7 AS active,
       EXISTS (SELECT 1 FROM digixmas.opens o WHERE o.gift_code=g.gift_code
         AND o.day=slot.day AND o.opened_date IS NOT NULL) AS opened
@@ -53,6 +62,6 @@ export async function dashboard(db: SubmissionDatabase, email: string, timezone:
         deactivated: refunded,
       };
     }),
-    received: received.map(row => ({ id: row.gift_code, recipientName: row.recipient_name ?? '', senderName: row.sender_name ?? null, todayUnopened: row.active === true && row.opened !== true })),
+    received: received.map(row => ({ id: row.gift_code, recipientName: row.recipient_name ?? '', senderName: displayName(row.sender_name, row.profile_name), todayUnopened: row.active === true && row.opened !== true })),
   };
 }

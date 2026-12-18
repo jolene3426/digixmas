@@ -3,11 +3,13 @@ import { isDbConfigured, sql } from "@/lib/db";
 import { finalizeWithQuota, type SubmissionDatabase } from "@/lib/submission-store";
 import { hasActivePaidOrder } from "@/lib/polar-store";
 import { isQuotaExempt, readNonPaidQuotaLimit, readQuotaLimit } from "@/lib/promo-store";
+import { ensureProfile } from "@/lib/account-store";
 
 export async function POST(request: Request) {
   const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
   if (!isDbConfigured()) return reply({ error: "database-unavailable" }, 503);
-  const email = (await auth())?.user?.email;
+  const user = (await auth())?.user;
+  const email = user?.email;
   if (!email) return reply({ error: "unauthenticated" }, 401);
   const secret = process.env.AUTH_SECRET?.trim();
   if (!secret) return reply({ error: "configuration-unavailable" }, 503);
@@ -38,6 +40,7 @@ export async function POST(request: Request) {
   // promo claimed a moment ago counts even if the studio counter was stale.
   // Retrying an already-succeeded calendar must never be blocked by it.
   const db = sql() as unknown as SubmissionDatabase;
+  await ensureProfile(db, email, user?.name);
   const result = await finalizeWithQuota(db, email, body, secret, async () => {
     if (isQuotaExempt(process.env, email)) return { baseLimit: 1, exempt: true };
     // 付過錢的帳號額度無上限（與註冊時的檢查一致）。只在註冊放行、打包時

@@ -187,6 +187,7 @@ test('claim: unknown and malformed tokens are invalid, not errors', async t => {
 
 test('the claimed credit lets the account send 3 calendars, then stops at 402', async t => {
   const { client } = await freshPromoDb(t);
+  await client.query("INSERT INTO digixmas.account_profiles (email,name) VALUES ($1,'Alice')", [ALICE]);
   const { tokens } = await issuePromo(client);
   assert.equal((await claimRoute(t, { email: ALICE, client }, { token: tokens[0] })).status, 200);
   for (const n of [2, 3, 4]) {
@@ -199,6 +200,7 @@ test('the claimed credit lets the account send 3 calendars, then stops at 402', 
 
 test('the allowance is re-read at send time, so a just-claimed link counts', async t => {
   const { client } = await freshPromoDb(t);
+  await client.query("INSERT INTO digixmas.account_profiles (email,name) VALUES ($1,'Alice')", [ALICE]);
   const { tokens } = await issuePromo(client);
   await registerSubmission(client, ALICE, CODE(2), { baseLimit: 1, exempt: false });
   await finalizeWithQuota(client, ALICE, giftBody(CODE(2)), SECRET, async () => ({ baseLimit: DEFAULT_CALENDAR_LIMIT, exempt: false }));
@@ -220,6 +222,7 @@ test('the allowance is re-read at send time, so a just-claimed link counts', asy
 
 test('register allows exactly the base plus promo credit and then answers quota-exceeded', async t => {
   const { client } = await freshPromoDb(t);
+  await client.query("INSERT INTO digixmas.account_profiles (email,name) VALUES ($1,'Alice')", [ALICE]);
   const { tokens } = await issuePromo(client, { batch: 'one', bonus: 2 });
   assert.equal((await claimRoute(t, { email: ALICE, client }, { token: tokens[0] })).status, 200);
   // The route passes the *total* allowance it read (plan 1 + bonus 2 = 3); the

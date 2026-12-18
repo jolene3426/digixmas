@@ -420,6 +420,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
       onUnlock={billingEnabled && wrapError === "quota" ? () => void startUnlock() : undefined} unlockPending={payPending} unlockError={payError}
       error={wrapError === "incomplete" ? w("請完成七份禮物並填寫收件人名字。", "Complete all seven gifts and enter the recipient’s name.")
         : wrapError === "login" ? w("登入已過期。請使用原帳號重新登入，並到工作坊查看送出狀態。", "Your session has expired. Sign in with the same account and check your workshop.")
+        : wrapError === "name" ? w("請回到工作坊儲存你的名字，再確認打包。", "Save your name in your workshop, then confirm the wrap again.")
         : wrapError === "media" ? w("照片或錄音還在處理中，請稍後再試。", "Your photo or recording is still processing. Please try again shortly.")
         : wrapError === "recording" ? w("這段錄音無法使用（可能錄太長了），請回去重新錄一次。", "This recording can’t be used — it may be too long. Please record it again.")
         : wrapError === "rejected" ? w("這份照片或錄音無法使用，請回去重新選擇。", "This photo or recording couldn’t be accepted. Please choose another one.")

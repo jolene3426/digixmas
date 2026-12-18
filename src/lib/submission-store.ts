@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import { isGiftCode } from "./gift-code";
 import { validateFinalize } from "./finalize-validation";
 import { paidUnlockBindStatement } from "./polar-store";
+import { getProfile } from "./account-store";
 
 type Row = Record<string, unknown>;
 type Statement = { text: string; values: unknown[] };
@@ -126,6 +127,8 @@ async function finalizeCore(
   if (!before) return { status: 404 as const, error: "not-found" };
   if (before.status === "succeeded") return before.payloadHmac === hash ? { status: 201 as const, giftCode: data.idempotencyKey } : { status: 409 as const, error: "idempotency-conflict" };
   if (before.status === "failed") return { status: 422 as const, error: before.failureReason ?? "submission-expired" };
+  const senderName = await getProfile(db, owner);
+  if (!senderName) return { status: 422 as const, error: "sender-name-required" };
   const quota = await readQuota();
   const media = data.gifts.flatMap(gift => gift.content.kind === "photo" ? [{ id: gift.content.image, kind: "photo" }] : gift.content.kind === "bear" ? [{ id: gift.content.audio, kind: "audio" }] : []);
   // Promo quotas live in a table added after the original schema; when it is
@@ -145,7 +148,7 @@ async function finalizeCore(
       values: [owner, Math.max(0, Math.floor(quota.baseLimit))],
     }]),
     ...media.map(item => ({ text: "SELECT 1 / ((EXISTS (SELECT 1 FROM digixmas.submission_media WHERE media_id=$1 AND gift_code=$2 AND sender_email=$3 AND kind=$4 AND status='ready' AND sha256 IS NOT NULL AND now() < timestamptz '2027-01-31 16:00:00+00'))::int)", values: [item.id, data.idempotencyKey, owner, item.kind] })),
-    { text: "INSERT INTO digixmas.gifts (gift_code, sender_email, recipient_name, completed_at, sender_timezone, sender_language) VALUES ($1, $2, $3, now(), $4, $5)", values: [data.idempotencyKey, owner, data.recipientName, data.timezone, data.language] },
+    { text: "INSERT INTO digixmas.gifts (gift_code, sender_email, recipient_name, completed_at, sender_timezone, sender_language, sender_name) VALUES ($1, $2, $3, now(), $4, $5, $6)", values: [data.idempotencyKey, owner, data.recipientName, data.timezone, data.language, senderName] },
     ...(data.allowEarlyStart ? [{
       text: "UPDATE digixmas.gifts SET allow_early_start=true WHERE gift_code=$1 AND sender_email=$2",
       values: [data.idempotencyKey, owner],
