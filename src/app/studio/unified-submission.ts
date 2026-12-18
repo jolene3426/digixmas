@@ -62,15 +62,17 @@ export function submissionErrorKind(status: number, error: unknown): SubmissionE
  * 沒送時 Polar 依訪客 IP 決定，北京 IP 的中文使用者會被收 US$2.99，
  * 跟按鈕上的 NT$88 對不上。
  */
-export async function startPolarCheckout(currency?: "twd" | "usd"): Promise<{ ok: true; url: string } | { ok: false; reason: "unavailable" | "login" | "failed" }> {
+export async function startPolarCheckout(currency?: "twd" | "usd"): Promise<{ ok: true; url: string } | { ok: false; reason: "season-closed" | "unavailable" | "login" | "failed" }> {
   let response: Response;
   try {
-    response = await fetch("/api/payment/checkout", currency === undefined
-      ? { method: "POST" }
-      : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ currency }) });
+    response = await fetch("/api/payment/checkout", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ currency, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+    });
   }
   catch { return { ok: false, reason: "failed" }; }
   const result = await response.json().catch(() => ({}));
+  if (response.status === 410 && result.error === "season-closed") return { ok: false, reason: "season-closed" };
   if (response.status === 401) return { ok: false, reason: "login" };
   if (response.status === 503) return { ok: false, reason: "unavailable" };
   if (!response.ok || typeof result.url !== "string") return { ok: false, reason: "failed" };

@@ -87,7 +87,7 @@ export default function SenderPreview(props: PreviewProps) {
       </header>
       <div className="s06-stage" aria-busy={loading}>
         {loading && <span className="s06-loading" role="status"><span className="sr-only">{w("載入中…", "Loading…")}</span></span>}
-        <div className="s06-house" hidden={view !== "calendar" || loading} onKeyDown={event => { if (event.key === "Escape") setDay(null); }}>
+        <div className="s06-house" data-countdown={!!startEarly} hidden={view !== "calendar" || loading} onKeyDown={event => { if (event.key === "Escape") setDay(null); }}>
           {startEarly ? <>
             <img src="/v14/receiver-calendar/house-countdown-closed.webp" className="s06-base" alt={w("薑餅屋倒數日曆", "Gingerbread advent calendar")} />
             {day !== null && <img src="/v14/receiver-calendar/house-countdown-open.webp" className="s06-base" alt="" style={{ clipPath: drawerClip(day) }} />}
@@ -95,10 +95,14 @@ export default function SenderPreview(props: PreviewProps) {
             width={1800} height={2250} sizes="88vw" preload />}
           {drawers.map(item => {
             const position = { left: `${item.x}%`, top: `${item.y}%`, width: `${item.w}%`, height: `${item.h}%` };
+            // Hit the closed drawer face, not the overlapping open-art patch.
+            const [, , , , , x, y, width, height] = countdownDrawers[item.day - 19];
+            const target = { left: `${(x + width / 2 - 133) / 834 * 100}%`, top: `${(y + height / 2 - 89) / 1189 * 100}%`,
+              width: `${width / 834 * 100}%`, height: `${height / 1189 * 100}%` };
             return <div key={item.day}>
               {!startEarly && day === item.day && <img className="s06-open-drawer" src={`/v14/final-art/drawer-${item.day}.webp`} alt="" style={position} />}
               <button type="button" disabled={loading} className="s06-drawer" aria-label={startEarly ? `Day ${item.day - 18}` : w(`12 月 ${item.day} 日`, `December ${item.day}`)}
-                aria-pressed={day === item.day} onClick={() => props.readOnly ? props.onOpen(item.day - 19) : setDay(day === item.day ? null : item.day)} style={position} />
+                aria-pressed={day === item.day} onClick={() => props.readOnly ? props.onOpen(item.day - 19) : setDay(day === item.day ? null : item.day)} style={target} />
             </div>;
           })}
           {drawer && gift && <div key={drawer.day} className="s06-reveal" role="status" style={{

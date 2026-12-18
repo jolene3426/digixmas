@@ -284,7 +284,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
     // 結帳頁開在新分頁：做好的七份禮物只存在這個分頁的狀態裡，整頁跳走
     // 就會不見。付完回來再按一次確認打包即可，不用重做。
     if (result.ok) { window.open(result.url, "_blank", "noopener"); setPayOpened(true); setPayPending(false); return; }
-    setPayError(result.reason === "unavailable"
+    setPayError(result.reason === "season-closed" ? closedMessage : result.reason === "unavailable"
       ? w("目前無法付款，請稍後再試。", "Payments are unavailable right now. Please try again later.")
       : result.reason === "login"
         ? w("登入已過期。請使用原帳號重新登入，再回來解鎖。", "Your session has expired. Sign in with the same account and come back to unlock.")
