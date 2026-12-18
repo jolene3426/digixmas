@@ -4,6 +4,7 @@ import { isGiftCode, makeGiftCode } from "./gift-code";
 
 export type Gift = {
   allow_early_start?: boolean;
+  sender_timezone?: string | null;
   gift_code: string;
   sender_email: string;
   sender_name: string | null;

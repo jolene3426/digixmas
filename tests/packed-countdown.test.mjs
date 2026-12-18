@@ -4,6 +4,8 @@ import { freshPromoDb } from './fixtures/promo-db.mjs';
 import { createBindingStore, resolveLoginWithStore } from '../src/lib/access.ts';
 import { finalizeWithQuota, registerSubmission } from '../src/lib/submission-store.ts';
 import { readSenderPreview } from '../src/lib/sender-preview.ts';
+import { saveSettingsWithQuery, settingsTimeZone } from '../src/lib/recipient-settings.ts';
+import { isDayOpen } from '../src/lib/progress.ts';
 import { recipientDays } from '../src/lib/recipient-view.ts';
 import { queueDueReminders } from '../src/lib/reminder-queue.ts';
 import { dispatchReminder } from '../src/lib/reminder-dispatch.ts';
@@ -52,13 +54,24 @@ test('packing fixes the start once, even with stale clients, delayed claims, and
   t.mock.timers.setTime(+new Date('2026-12-20T00:05:00+08:00'));
   const overseas = 'abcdefghijk7';
   assert.equal((await wrap(overseas)).status, 201);
-  await claim(overseas, '2026-12-22', 'America/Los_Angeles');
-  assert.equal((await settings(overseas)).day, '2026-12-19');
-  await claim(overseas, '2026-12-24', 'Asia/Taipei');
-  assert.equal((await settings(overseas)).day, '2026-12-19');
+  const la = 'America/Los_Angeles';
+  const bound = await resolveLoginWithStore(overseas, recipient, null,
+    createBindingStore(client.query, { now: new Date(), timezone: la }));
+  assert.equal(bound.action, 'bound');
+  const first = await settings(overseas);
+  assert.deepEqual(first, {day:'2026-12-20', timezone:zone, email_consent:false});
+  assert.equal(isDayOpen(1, new Date(), first.timezone, first.day), true);
+  assert.equal(isDayOpen(2, new Date('2026-12-20T15:59:59Z'), first.timezone, first.day), false);
+  assert.equal(isDayOpen(2, new Date('2026-12-20T16:00:00Z'), first.timezone, first.day), true);
+  await saveSettingsWithQuery(client.query, overseas, {
+    timezone: settingsTimeZone(bound.gift, la), language: 'en', emailConsent: false,
+  });
+  await claim(overseas, '2026-12-24', 'Pacific/Kiritimati');
+  assert.deepEqual(await settings(overseas), first);
+  assert.equal(settingsTimeZone({...bound.gift, completed_at:'2026-12-19T03:00:00Z'}, la), la);
   t.mock.timers.setTime(+instant('2026-12-20'));
   assert.equal((await wrap(packed)).status, 201);
-  assert.deepEqual(await settings(packed), { day: '2026-12-20', timezone: null, email_consent: false });
+  assert.deepEqual(await settings(packed), { day: '2026-12-20', timezone: zone, email_consent: false });
   assert.equal((await preview(packed)).startEarly, true);
   assert.equal((await preview(fixed)).startEarly, false);
   assert.equal((await preview(flexible)).startEarly, true);

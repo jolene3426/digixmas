@@ -535,7 +535,7 @@ async function verifyPackedHouse(browser, base) {
 async function verifyAutomaticCountdown(browser, base) {
   for (const lang of ["en", "zh"]) {
     for (const [flexible, packed] of [[true, false], [false, false], [true, true]]) {
-      const context = await browser.newContext({ viewport: { width: 393, height: 852 }, timezoneId: "Asia/Taipei" });
+      const context = await browser.newContext({ viewport: { width: 393, height: 852 }, timezoneId: packed ? "America/Los_Angeles" : "Asia/Taipei" });
       const page = await context.newPage();
       page.setDefaultTimeout(12_000);
       await page.addInitScript(value => localStorage.setItem("digixmas-lang", value), lang);
@@ -559,7 +559,7 @@ async function verifyAutomaticCountdown(browser, base) {
         }
         claimed = true;
         return route.fulfill({ json: {
-          action: "enter", startEarly: flexible, recipientName: "Mia", previewTestDate: packed ? "2026-12-22T04:00:00Z" : "2026-12-14T04:00:00Z",
+          action: "enter", startEarly: flexible, recipientName: "Mia", previewTestDate: packed ? "2026-12-21T16:01:00Z" : "2026-12-14T04:00:00Z",
           settings: { email_consent: false, timezone: "Asia/Taipei" },
           days: Array.from({ length: 7 }, (_, i) => ({
             day: i + 1, date: "2026-12-" + ((packed ? 20 : flexible ? 14 : 19) + i),

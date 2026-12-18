@@ -155,11 +155,11 @@ async function finalizeCore(
       text: "UPDATE digixmas.gifts SET allow_early_start=true WHERE gift_code=$1 AND sender_email=$2",
       values: [data.idempotencyKey, owner],
     }] : []),
-    // Mark a packed calendar before claim. At binding, localize completed_at to the recipient.
+    // Store both fields before claim. The existing claim upsert preserves both.
     // No consent, address or recipient identity is created by this insert.
     ...(mode === "packed" ? [{
-      text: "INSERT INTO digixmas.recipient_settings (gift_code, start_date) VALUES ($1, $2)",
-      values: [data.idempotencyKey, localDay(completedAt, data.timezone)],
+      text: "INSERT INTO digixmas.recipient_settings (gift_code, start_date, timezone) VALUES ($1, $2, $3)",
+      values: [data.idempotencyKey, localDay(completedAt, data.timezone), data.timezone],
     }] : []),
     // 付費綁定和打包成功寫在同一筆交易裡：這條語句只在「這份日曆
     // 超出免費／親友額度」時才寫入 calendar_unlocks，而且一定在

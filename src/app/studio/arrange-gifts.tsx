@@ -85,8 +85,8 @@ export default function ArrangeGifts({ packed = false, startEarly, onStartEarly,
         </button>
       </div>
       {packed ? <p className="s05-packed">{w(
-        "打包當天就是第 1 天，每天解鎖一份，晚點收到也能補拆。",
-        "Day 1 starts when you wrap. One gift unlocks each day. Your recipient can catch up anytime.",
+        "打包當天是第 1 天，之後依你的時區每天午夜解鎖一份。晚點收到也能補拆。",
+        "Day 1 starts when you wrap. A gift unlocks at midnight in your time zone each day. Missed gifts stay available.",
       )}</p> : <CountdownOptions value={startEarly} onChange={onStartEarly} />}
       <div className="s05-next">
         <StitchedButton disabled={startEarly === null} onClick={onNext}>{w("下一步：預覽", "Next: Preview")}</StitchedButton>
