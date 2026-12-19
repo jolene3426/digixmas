@@ -21,7 +21,7 @@ test('reveal and individual keepsake share the tree position angle', async () =>
   const receiver = await source('receiver.tsx');
   assert.match(receiver, /<GiftReveal angle=\{revealAngle\}/);
   assert.match(receiver, /const angle = revealAngle \* Math.PI \/ 180/);
-  assert.match(receiver, /toCanvas\(source,[^\n]+rotate: "none"/);
+  assert.match(receiver, /toShareCanvas\(source,[^\n]+rotate: "none"/);
   assert.match(receiver, /ctx.translate\(canvas.width \/ 2, canvas.height \/ 2\)/);
   assert.match(await source('receiver-tree.tsx'), /<GiftReveal angle=\{ornamentRotation\(active\)\}/);
 });
