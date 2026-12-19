@@ -4,7 +4,7 @@ import BackAction from "../../studio/back-action";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { signIn, signOut } from "next-auth/react";
 import { shareFontCss } from "./share-fonts";
-import { toCanvas } from "html-to-image";
+import { toShareCanvas } from "./share-canvas";
 import type { ReceiverView } from "@/storage/types";
 import type { DisplayEnvironment } from "@/lib/display-environment";
 import type { Gift } from "../../studio/gifts";
@@ -303,7 +303,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender, startEarl
         }
       }
       const fontEmbedCSS = await shareFontCss(source);
-      const artwork = await toCanvas(source, { pixelRatio: 2, fontEmbedCSS, fetchRequestInit: { signal: AbortSignal.timeout(10000) }, cacheBust: false, style: { margin: "0", rotate: "none" }, filter: node => !(node instanceof HTMLAudioElement) });
+      const artwork = await toShareCanvas(source, { pixelRatio: 2, fontEmbedCSS, fetchRequestInit: { signal: AbortSignal.timeout(10000) }, cacheBust: false, style: { margin: "0", rotate: "none" }, filter: node => !(node instanceof HTMLAudioElement) });
       const { canvas, ctx } = await createKeepsakeBackground();
       const unit = canvas.width / 1080;
       const artHeight = canvas.height - 220 * unit;

@@ -1,6 +1,6 @@
 import { exportViewport } from "./export-viewport";
 import type { Gift } from "../../studio/gifts";
-import { toCanvas } from "html-to-image";
+import { toShareCanvas } from "./share-canvas";
 import { treeAsset, treeCrop, treeLights } from "./tree-state";
 
 async function loadImage(src: string) {
@@ -83,7 +83,7 @@ export async function createTreeKeepsake(tree: HTMLElement, lang: "en"|"zh", gif
   const items=await Promise.all([...tree.querySelectorAll<HTMLElement>(".r07-ornament")].map(async (element,index)=>{
     const visible=element.querySelector<HTMLElement>(".r07-visible");
     if(!visible)throw Error("Missing ornament");
-    const pixels=await toCanvas(visible,{pixelRatio:2,skipFonts:true,style:{transform:"none"}});
+    const pixels=await toShareCanvas(visible,{pixelRatio:2,skipFonts:true,style:{transform:"none"}});
     return {pixels,element,visible,gift:gifts.filter(Boolean)[index]};
   }));
   for(const {pixels,element,visible,gift} of items){
