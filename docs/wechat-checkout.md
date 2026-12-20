@@ -15,7 +15,7 @@
 
 - 既有 APP_ORIGIN 設為網站 HTTPS origin。沿用 AUTH_SECRET、資料庫和 Google 設定。設定 WECHAT_APP_ID、WECHAT_APP_SECRET，將網站主機加入公眾號網頁授權域名。回跳路徑為 /api/wechat/callback。確認後才設定 WECHAT_LOGIN_ENABLED=true。
 - 使用微信支付公鑰模式。商戶端需要 WECHAT_MCH_ID、WECHAT_MCH_SERIAL、WECHAT_MCH_PRIVATE_KEY。驗證平台簽名需要 WECHAT_PUBLIC_KEY_ID、WECHAT_PUBLIC_KEY，通知解密需要 32 位元組 WECHAT_API_V3_KEY。PEM 可使用換行或文字 `\n`。不混用平台證書模式。
-- 設定涵蓋 /studio 的 JSAPI 支付授權目錄。建單時指定本站 /api/webhook/wechat。商戶端請將退款成功通知也指向同一 HTTPS 路徑，確認商戶平台操作實際投遞通知。人工在商戶端核准與發起退款，本程式只處理已成功的退款。
+- 設定涵蓋 /studio 的 JSAPI 支付授權目錄。建單時指定本站 /api/webhook/wechat。退款由商戶端核准與發起，申請退款時把 notify_url 指向同一 HTTPS 路徑。本程式只處理成功通知。不可假設商戶後台手動退款一定會通知本站，需先驗證實際投遞，未投遞的退款必須另行對帳。
 - 核准後才打開 BILLING_ENABLED=true 和 WECHAT_PAY_ENABLED=true。前者也是既有 Polar 總開關。微信支付還需要微信登入開關和完整設定。停止接單時只關 WECHAT_PAY_ENABLED，保留驗簽解密所需設定和回調，讓在途支付及退款仍可入帳。
 - 不記錄原始請求、授權碼、Cookie、上游 URL 或通知本文。確認平台端日誌也已遮蔽。OpenID 放在加密會話，資料庫使用按 AppID 區分的雜湊帳號。切換 AppID 會改變帳號，不能直接更換。
 
@@ -29,5 +29,5 @@
 ## 官方參考
 
 - [微信 JSAPI 准入](https://pay.wechatpay.cn/doc/v3/merchant/4012062524) · [申請與綁定](https://pay.wechatpay.cn/doc/v3/merchant/4012791854) · [授權目錄](https://pay.wechatpay.cn/doc/v3/merchant/4013287088)
-- [下單](https://pay.wechatpay.cn/doc/v3/merchant/4012791856) · [微信內付款](https://pay.wechatpay.cn/doc/v3/merchant/4012791857) · [查單](https://pay.wechatpay.cn/doc/v3/merchant/4012791859) · [回調](https://pay.wechatpay.cn/doc/v3/merchant/4012791902)
+- [下單](https://pay.wechatpay.cn/doc/v3/merchant/4012791856) · [微信內付款](https://pay.wechatpay.cn/doc/v3/merchant/4012791857) · [查單](https://pay.wechatpay.cn/doc/v3/merchant/4012791859) · [回調](https://pay.wechatpay.cn/doc/v3/merchant/4012791861) · [退款通知](https://pay.wechatpay.cn/doc/v3/merchant/4012791865)
 - [小微商戶行業限制](https://pay.wechatpay.cn/doc/v3/partner/4012165168) · [人民銀行對個人收款碼的說明](https://jrj.sh.gov.cn/jcgk-zcjd/20220922/8e044ad9973e4ec0b756380ce8e097cd.html) · [個人開發者短信認證](https://help.aliyun.com/zh/pnvs/use-cases/sms-verify-for-individual-developers)
