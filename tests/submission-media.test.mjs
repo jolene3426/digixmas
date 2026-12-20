@@ -50,6 +50,8 @@ test('media registration and verified completion enforce owner, identity, type a
 });
 
 test('finalize accepts only ready media owned by the same submission', async t => {
+  // The authorization assertions below deliberately straddle the fixed Dec 19 release.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-18T04:00:00Z') });
   const db = new PGlite();
   t.after(() => db.close());
   for (const file of ['001_init.sql', '002_progress_view.sql', '003_fix_gift_code_check.sql', '004_allow_multiple_received_calendars.sql', '005_submission_state.sql', '006_private_media.sql', '007_media_cleanup.sql', '008_media_digest.sql', '009_reminder_outbox.sql','010_sender_reminder_preference.sql','011_sender_confirmation.sql','012_media_retention.sql','013_submission_failure_reason.sql','014_account_profiles.sql','025_reminder_language.sql','026_flexible_countdown.sql','027_claim_based_countdown.sql']) await db.exec(readFileSync(new URL(`../db/migrations/${file}`, import.meta.url), 'utf8'));
