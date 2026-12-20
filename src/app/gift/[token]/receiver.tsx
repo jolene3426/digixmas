@@ -1,5 +1,6 @@
 "use client";
 
+import { accountLabel, isWechatAccount } from "@/lib/wechat-account";
 import BackAction from "../../studio/back-action";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { signIn, signOut } from "next-auth/react";
@@ -25,18 +26,18 @@ import "./interactive-gift.css";
 import { recipientCalendar, type UnifiedRecipient } from "./unified-recipient";
 
 const messages: Record<string, string> = {
-  "載入中…": "Loading…", "請先使用 Google 登入。按下領取禮物後才會永久綁定帳號。": "Sign in with Google. Your account is permanently linked only when you claim the gift.",
-  "Oh no！這份禮物已經綁定其他帳號，請使用原本的 Google 帳號登入。": "Oh no! This gift is linked to another account. Sign in with the original Google account.",
-  "這個連結無法使用。": "This link cannot be used.", "這是寄件者帳號。請切換到收件者的 Google 帳號，再領取禮物。": "This is the sender’s account. Switch to the recipient’s Google account to claim the gift.",
-  "這份禮物還沒有人領取。按下「領取禮物」後，會永久綁定到目前的 Google 帳號。": "This gift has not been claimed. Claiming it permanently links it to the current Google account.",
+  "載入中…": "Loading…", "請先登入。按下領取禮物後才會永久綁定帳號。": "Sign in. Your account is permanently linked only when you claim the gift.",
+  "Oh no！這份禮物已經綁定其他帳號，請使用原本的帳號登入。": "Oh no! This gift is linked to another account. Sign in with the original account.",
+  "這個連結無法使用。": "This link cannot be used.", "這是寄件者帳號。請切換到收件者的帳號，再領取禮物。": "This is the sender’s account. Switch to the recipient’s account to claim the gift.",
+  "這份禮物還沒有人領取。按下「領取禮物」後，會永久綁定到目前的帳號。": "This gift has not been claimed. Claiming it permanently links it to the current account.",
   "連結服務暫時無法確認帳號狀態，請稍後再試。": "We cannot confirm the account status right now. Please try again later.",
   "無法開啟這份禮物。": "Could not open this gift.", "無法讀取帳號資料，請稍後再試。": "Could not load account details. Please try again later.",
-  "請填寫你的名字，繼續開啟禮物。": "Enter your name to continue.", "請使用原本的 Google 帳號登入。": "Sign in with the original Google account.",
+  "請填寫你的名字，繼續開啟禮物。": "Enter your name to continue.", "請使用原本的帳號登入。": "Sign in with the original account.",
   "寄件者開啟連結不會佔用收件者名額，請返回工作坊查看日曆。": "Opening the link as the sender does not claim it. Return to the workshop to view the calendar.",
   "無法儲存提醒設定，請再試一次。": "Could not save reminder settings. Please try again.", "請填寫你的名字。": "Please enter your name.",
-  "無法儲存名字，請再試一次。": "Could not save your name. Please try again.", "正在領取禮物…": "Claiming the gift…", "請先使用 Google 登入。": "Please sign in with Google first.",
-  "請先填寫你的名字，再領取禮物。": "Enter your name before claiming the gift.", "這份禮物已綁定其他帳號，請使用原本的 Google 帳號登入。": "This gift is linked to another account. Sign in with the original Google account.",
-  "無法領取這份禮物，請稍後再試。": "Could not claim this gift. Please try again later.", "寄件者不能領取自己送出的禮物，請切換到收件者的 Google 帳號。": "The sender cannot claim their own gift. Switch to the recipient’s Google account.",
+  "無法儲存名字，請再試一次。": "Could not save your name. Please try again.", "正在領取禮物…": "Claiming the gift…", "請先登入。": "Please sign in first.",
+  "請先填寫你的名字，再領取禮物。": "Enter your name before claiming the gift.", "這份禮物已綁定其他帳號，請使用原本的帳號登入。": "This gift is linked to another account. Sign in with the original account.",
+  "無法領取這份禮物，請稍後再試。": "Could not claim this gift. Please try again later.", "寄件者不能領取自己送出的禮物，請切換到收件者的帳號。": "The sender cannot claim their own gift. Switch to the recipient’s account.",
   "無法領取這份禮物。": "Could not claim this gift.", "無法儲存進度，請再試一次。": "Could not save your progress. Please try again.", "無法讀取最新進度，請再試一次。": "Could not load the latest progress. Please try again.",
   "無法儲存進度。": "Could not save your progress.", "無法產生分享圖片，請稍後再試。": "Could not create the share image. Please try again later.", "圖片已準備好，請再按一次分享。": "Your image is ready. Tap Share again.", "無法開啟分享選單，請再試一次。": "Could not open the share menu. Please try again.", "媒體暫時無法讀取，請稍後再試。": "Media is temporarily unavailable. Please try again later.", "還沒到開禮物的日期。": "It is not time to open this gift yet."
 };
@@ -114,14 +115,14 @@ function GiftReceiverContent({ token, calendarId, environment, sender, startEarl
         const inviteToken = token ?? calendarId;
         if (inviteToken) {
           const invite = await fetch("/api/invites", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ linkToken: inviteToken, timezone: zone() }) });
-          if (invite.status === 401) { if (active) { setLogin(true); setMessage("請先使用 Google 登入。按下領取禮物後才會永久綁定帳號。"); } return; }
+          if (invite.status === 401) { if (active) { setLogin(true); setMessage("請先登入。按下領取禮物後才會永久綁定帳號。"); } return; }
           const found = await invite.json();
-          if (found.error === "not-bound") { if (active) setSwitchAccount(true); throw new Error("Oh no！這份禮物已經綁定其他帳號，請使用原本的 Google 帳號登入。"); }
+          if (found.error === "not-bound") { if (active) setSwitchAccount(true); throw new Error("Oh no！這份禮物已經綁定其他帳號，請使用原本的帳號登入。"); }
           if (!invite.ok) throw new Error("這個連結無法使用。");
           if (active && typeof found.accountEmail === "string") setAccountEmail(found.accountEmail);
           id = found.calendarId;
           if (!id) throw new Error("這個連結無法使用。");
-          if (found.action === "preview") { if (active) { setSenderPreview(true); setMessage("這是寄件者帳號。請切換到收件者的 Google 帳號，再領取禮物。"); } return; }
+          if (found.action === "preview") { if (active) { setSenderPreview(true); setMessage("這是寄件者帳號。請切換到收件者的帳號，再領取禮物。"); } return; }
           if (found.action === "claim") {
             if (!found.accountEmail) throw new Error("無法讀取帳號資料，請稍後再試。");
             if (active) { setLogin(false); setClaimCalendarId(id); setMessage(""); }
@@ -132,7 +133,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender, startEarl
         }
         if (!id) throw new Error("無法開啟這份禮物。");
         const profileResponse = await fetch("/api/profile");
-        if (profileResponse.status === 401) { if (active) { setLogin(true); setMessage("請先使用 Google 登入。按下領取禮物後才會永久綁定帳號。"); } return; }
+        if (profileResponse.status === 401) { if (active) { setLogin(true); setMessage("請先登入。按下領取禮物後才會永久綁定帳號。"); } return; }
         if (!profileResponse.ok) throw new Error("無法讀取帳號資料，請稍後再試。");
         const profile = await profileResponse.json();
         const pending = sessionStorage.getItem("digixmas-pending-name");
@@ -144,8 +145,8 @@ function GiftReceiverContent({ token, calendarId, environment, sender, startEarl
         sessionStorage.removeItem("digixmas-pending-name");
         if (!profile.name) { if (active) { setNeedsName(true); setMessage("請填寫你的名字，繼續開啟禮物。"); } return; }
         const response = await fetch("/api/gift/recipient", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: id, timezone: zone(), language: lang }) });
-        if (response.status === 401) { if (active) { setLogin(true); setMessage("請使用原本的 Google 帳號登入。"); } return; }
-        if (response.status === 403) { if (active) setSwitchAccount(true); throw new Error("Oh no！這份禮物已經綁定其他帳號，請使用原本的 Google 帳號登入。"); }
+        if (response.status === 401) { if (active) { setLogin(true); setMessage("請使用原本的帳號登入。"); } return; }
+        if (response.status === 403) { if (active) setSwitchAccount(true); throw new Error("Oh no！這份禮物已經綁定其他帳號，請使用原本的帳號登入。"); }
         if (!response.ok) throw new Error("無法開啟這份禮物。");
         let result: UnifiedRecipient = await response.json();
         let recoveryError = "";
@@ -198,7 +199,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender, startEarl
     setBusy(true); setMessage("正在領取禮物…");
     try {
       const profileResponse = await fetch("/api/profile");
-      if (profileResponse.status === 401) { setClaimCalendarId(null); setAccountEmail(""); setLogin(true); setMessage("請先使用 Google 登入。"); return; }
+      if (profileResponse.status === 401) { setClaimCalendarId(null); setAccountEmail(""); setLogin(true); setMessage("請先登入。"); return; }
       if (!profileResponse.ok) throw new Error("無法讀取帳號資料，請稍後再試。");
       const profile = await profileResponse.json();
       const pending = sessionStorage.getItem("digixmas-pending-name");
@@ -211,10 +212,10 @@ function GiftReceiverContent({ token, calendarId, environment, sender, startEarl
       if (!profile.name) { setNeedsName(true); setMessage("請先填寫你的名字，再領取禮物。"); return; }
       const response = await fetch("/api/gift/recipient", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ giftCode: claimCalendarId, timezone: zone(), expectedAccountEmail: accountEmail }) });
       if (response.status === 409) { setClaimCalendarId(null); setProfileAttempt(value => value + 1); return; }
-      if (response.status === 403) { setSwitchAccount(true); throw new Error("這份禮物已綁定其他帳號，請使用原本的 Google 帳號登入。"); }
+      if (response.status === 403) { setSwitchAccount(true); throw new Error("這份禮物已綁定其他帳號，請使用原本的帳號登入。"); }
       if (!response.ok) throw new Error("無法領取這份禮物，請稍後再試。");
       const result: UnifiedRecipient = await response.json();
-      if (result.action === "preview") { setSenderPreview(true); setMessage("寄件者不能領取自己送出的禮物，請切換到收件者的 Google 帳號。"); return; }
+      if (result.action === "preview") { setSenderPreview(true); setMessage("寄件者不能領取自己送出的禮物，請切換到收件者的帳號。"); return; }
       setCalendarUrl(result.calendarUrl ?? null); setCalendar(recipientCalendar(claimCalendarId, result, zone())); setSenderName(result.senderName ?? ""); setPreviewTestDate(result.previewTestDate ?? null); setEmailConsent(result.settings?.email_consent ?? false);
       setClaimCalendarId(null); setMessage("");
     } catch (error) { setMessage(error instanceof Error && messages[error.message] ? error.message : "無法領取這份禮物。"); }
@@ -415,7 +416,7 @@ function GiftReceiverContent({ token, calendarId, environment, sender, startEarl
   const earlyDays = calendar ? daysUntilFirstGift(calendar.timezone, previewTestDate ? new Date(previewTestDate) : new Date(), start) : 0;
   if (calendar && !slot && !tree && start === FIXED_START && earlyDays > 0) {
     return <EarlyArrival days={earlyDays} start={start}
-      emailConsent={emailConsent === true} giftLink={calendarUrl}
+      canEmail={!isWechatAccount(accountEmail)} emailConsent={emailConsent === true} giftLink={calendarUrl}
       onEmail={enabled => changeConsent(enabled, true)} notice={message ? text(message) : ""} />;
   }
   const today = calendar ? receiverDate(calendar.timezone, previewTestDate ? new Date(previewTestDate) : new Date()) : "";
@@ -439,11 +440,11 @@ function GiftReceiverContent({ token, calendarId, environment, sender, startEarl
     {(login || claimCalendarId) && !calendar && <><h2>{w("醬醬！你收到一份聖誕驚喜！", "Ta-da! You received a Christmas surprise!")}</h2><p>{w("這是一個倒數日曆喲，快點擊領取。", "It's a countdown calendar. Claim your gift to begin.")}</p></>}
     {message && <p role="status">{text(message)}</p>}
     {calendar && previewTestDate && <p role="status">{w("測試模式：這份禮物的日期已模擬為", "Test mode: this gift is using")} {new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(previewTestDate))} {w("（台灣時間）。", "(Taiwan time).")}</p>}
-    {accountEmail && (claimCalendarId || calendar) && <p>{w("目前登入帳號：", "Signed in as: ")}{accountEmail}</p>}
+    {accountEmail && (claimCalendarId || calendar) && <p>{w("目前登入帳號：", "Signed in as: ")}{accountLabel(accountEmail)}</p>}
     {login && <div><label htmlFor="login-name">{w("你的名字（必填）", "Your name (required)")}</label><input id="login-name" required maxLength={80} value={nameInput} onChange={event => setNameInput(event.target.value)}/><button disabled={!nameInput.trim()} onClick={() => { try { sessionStorage.setItem("digixmas-pending-name", nameInput.trim()); } catch { setMessage("無法儲存名字，請再試一次。"); return; } void signIn("google", { redirectTo: window.location.href }, { prompt: "select_account" }); }}>{w("登入 Google 以領取", "Sign in with Google to claim")}</button></div>}
-    {claimCalendarId && accountEmail && <button className="secondary" onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換 Google 帳號", "Switch Google account")}</button>}
+    {claimCalendarId && accountEmail && <button className="secondary" onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換帳號", "Switch account")}</button>}
     {needsName && <div><label htmlFor="receiver-name">{w("你的名字", "Your name")}</label><input id="receiver-name" maxLength={80} value={nameInput} onChange={event=>setNameInput(event.target.value)}/><button onClick={() => void saveName()}>{w("儲存名字並繼續", "Save name and continue")}</button></div>}
-    {switchAccount && <button onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換 Google 帳號", "Switch Google account")}</button>}
+    {switchAccount && <button onClick={() => void signOut({ redirectTo: window.location.href })}>{w("切換帳號", "Switch account")}</button>}
 
   </div></div></div></main>;
 }

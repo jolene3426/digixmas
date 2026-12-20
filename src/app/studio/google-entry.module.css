@@ -42,3 +42,22 @@
 @media (prefers-reduced-motion: reduce) {
   .submit { transition: none; }
 }
+
+.wechat {
+  display: block;
+  min-height: 44px;
+  margin: 12px auto 0;
+  padding: 8px 18px;
+  border: 1.2px solid #63391f;
+  border-radius: 999px;
+  color: #63391f;
+  background: #f8f6f1;
+  font: 600 13px/1.4 "Sender Manrope", "Sender Huninn", sans-serif;
+  cursor: pointer;
+}
+.wechat:disabled { opacity: .45; cursor: not-allowed; }
+.wechat:active:enabled { transform: translate(1px, 2px); }
+:global(html:not([data-input-modality="pointer"])) .wechat:focus-visible {
+  outline: 2px solid #63391f;
+  outline-offset: 3px;
+}

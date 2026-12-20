@@ -15,9 +15,10 @@ import styles from "./workshop-dashboard.module.css";
  * after paying, "我已付費" re-reads the allowance and continues into the
  * editor (or back to the calendar being wrapped).
  */
-export default function UnlockDialog({ billingEnabled, onClose, onClaimPromo, onPaidUnlock, paidPending, paidError, paidOpened, onCheckPaid }: {
+export default function UnlockDialog({ wechat, billingEnabled, onClose, onClaimPromo, onPaidUnlock, paidPending, paidError, paidOpened, onCheckPaid }: {
   /** Server-decided BILLING_ENABLED switch; false removes the paid option entirely. */
   billingEnabled: boolean;
+  wechat?: boolean;
   onClose: () => void;
   /** Called with the promo token once the link parses as one of this site's promo links. */
   onClaimPromo: (token: string) => void;
@@ -66,22 +67,22 @@ export default function UnlockDialog({ billingEnabled, onClose, onClaimPromo, on
     onClaimPromo(token);
   }
 
-  return <GiftDialog title={w("解鎖更多日曆", "More Christmas surprises?")} variant="unlock" onClose={onClose} dismissOutside>
+  return <GiftDialog title={w("解鎖更多日曆", "More Christmas surprises?")} variant="unlock" onClose={() => { if (!wechat || (!paidPending && !checking)) onClose(); }} dismissOutside>
     <p className={`v15-editor-line ${styles.unlockCentered}`}>{w("免費額度已用完",
       "You’ve used up your free calendars")}</p>
     {billingEnabled && <div className={styles.unlockPaid}>
       <p className={styles.unlockPaidTitle}>{w("無限日曆", "Unlimited calendars")}</p>
       <p className={`v15-editor-line ${styles.unlockCentered}`}>{w("一次付款，想做多少聖誕驚喜日曆都可以！", "Make as many calendar surprises as you like with a one-time payment!")}</p>
       {paidOpened ? <>
-        <p className="v15-editor-line">{w("已在新分頁開啟結帳。付款完成後，回到這裡點「我已付費」。", "Checkout is open in a new tab. After paying, come back here and tap “I’ve paid”.")}</p>
-        <StitchedButton standalone className={styles.paidButton} disabled={checking} onClick={() => void confirmPaid()}>
+        <p className="v15-editor-line">{wechat ? w("請確認微信付款結果", "Check your WeChat payment") : w("已在新分頁開啟結帳。付款完成後，回到這裡點「我已付費」。", "Checkout is open in a new tab. After paying, come back here and tap “I’ve paid”.")}</p>
+        <StitchedButton standalone className={styles.paidButton} disabled={checking || paidPending} onClick={() => void confirmPaid()}>
           {checking ? w("確認中…", "Checking…") : w("我已付費，繼續製作", "I’ve paid — continue")}
         </StitchedButton>
         <p className={styles.unlockMessage} data-unlock-message="paid-check"
           role="status">{checkError}</p>
       </> : <>
         <StitchedButton standalone className={styles.paidButton} disabled={paidPending} onClick={onPaidUnlock}>
-          {w("NT$88 解鎖", "Unlock for US$2.99")}
+          {wechat ? w("微信支付 ¥9.90", "WeChat Pay ¥9.90") : w("NT$88 解鎖", "Unlock for US$2.99")}
         </StitchedButton>
         <p className={styles.unlockMessage} data-unlock-message="paid-start"
           role="alert">{paidError}</p>

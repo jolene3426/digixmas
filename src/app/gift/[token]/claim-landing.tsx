@@ -1,9 +1,10 @@
 "use client";
 
+import { accountLabel, isWechatAccount } from "@/lib/wechat-account";
 import { useEffect, useId, useRef, useState } from "react";
 import { useWords } from "../../studio/controls";
 import StitchedButton from "../../studio/stitched-button";
-import { signIn } from "next-auth/react";
+import { signIn, signOut } from "next-auth/react";
 import SenderLogin, { ModalClose } from "../../sender-landing/sender-login";
 import shell from "../../sender-landing/sender-landing.module.css";
 import "../../studio/gift-workshop.css";
@@ -165,13 +166,15 @@ export default function ClaimLanding({ sender, startEarly, token, accountEmail, 
         <h2 id={confirmationTitle} tabIndex={-1}>{w("確認帳號", "Is this you?")}</h2>
         <div className="r02-account">
           <p>{w("目前登入帳號", "Signed in as")}</p>
-          <p>{accountEmail}</p>
+          <p>{accountLabel(accountEmail)}</p>
           <p>{w("這份驚喜只能綁定一個帳號", "The surprise can only be claimed once")}</p>
         </div>
         <div className="studio r02-actions"><StitchedButton disabled={busy || switching} onClick={onClaim}>{w("確認領取", "Confirm & claim")}</StitchedButton></div>
         <button type="button" className={`${shell.close} r02-switch`} disabled={busy || switching} onClick={async () => {
           setSwitching(true);
-          try { await signIn("google", { redirectTo: returnUrl }, { prompt: "select_account" }); }
+          try {
+            if (isWechatAccount(accountEmail) || /MicroMessenger/i.test(navigator.userAgent)) await signOut({ redirectTo: returnUrl });
+            else await signIn("google", { redirectTo: returnUrl }, { prompt: "select_account" }); }
           finally { setSwitching(false); }
         }}>{w("切換帳號", "Switch account")}</button>
         {message && <p role="status">{message}</p>}

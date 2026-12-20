@@ -8,9 +8,9 @@ import StitchedButton from "../../studio/stitched-button";
 import GiftDialog from "../../studio/gift-dialog";
 import "./early-arrival.css";
 
-export default function EarlyArrival({ start, days, emailConsent, onEmail, notice, giftLink }: {
+export default function EarlyArrival({ start, days, emailConsent, canEmail = true, onEmail, notice, giftLink }: {
   start: string;
-  days: number; emailConsent: boolean; onEmail: (enabled: boolean) => Promise<string | undefined>; notice: string; giftLink?: string | null;
+  days: number; emailConsent: boolean; canEmail?: boolean; onEmail: (enabled: boolean) => Promise<string | undefined>; notice: string; giftLink?: string | null;
 }) {
   const router = useRouter();
   const { w, lang } = useWords();
@@ -52,13 +52,13 @@ export default function EarlyArrival({ start, days, emailConsent, onEmail, notic
     <section className="r04-reminders">
       <h2>{w("怕忘記嗎？讓我們提醒你", "Need a reminder?")}</h2>
       <div>
-        <button type="button" aria-pressed={emailConsent} disabled={saving} onClick={async () => {
+        {canEmail && <button type="button" aria-pressed={emailConsent} disabled={saving} onClick={async () => {
           setSaving(true);
           try {
             const confirmationEmail = await onEmail(!emailConsent);
             if (confirmationEmail === "sent" || confirmationEmail === "unknown") setConfirmationOpen(true);
           } finally { setSaving(false); }
-        }}><span aria-hidden="true">{emailConsent && <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3 8 3.2 3.2L13 4.8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</span>{w("發郵件提醒我", "Email reminder")}</button>
+        }}><span aria-hidden="true">{emailConsent && <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3 8 3.2 3.2L13 4.8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</span>{w("發郵件提醒我", "Email reminder")}</button>}
         <button type="button" aria-pressed={exported} onClick={exportCalendar}>
           <span aria-hidden="true">{exported && <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3 8 3.2 3.2L13 4.8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}</span>{w("在行事曆上提醒我", "Add to calendar")}
         </button>

@@ -1,5 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
+import { wechatCheckout } from "./wechat-checkout";
 import { useEffect, useEffectEvent, useSyncExternalStore, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { packingMode } from "@/lib/countdown";
@@ -26,6 +27,8 @@ type StudioProps = {
   environment: DisplayEnvironment;
   /** Server-decided BILLING_ENABLED switch; false hides every paid entry. */
   billingEnabled: boolean;
+  wechat?: boolean;
+  wechatPayReady?: boolean;
 };
 
 export default function Studio(props: StudioProps) {
@@ -47,7 +50,8 @@ function currentMode() {
   return packingMode(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone);
 }
 
-function StudioContent({ accountEmail, signOutControl, signedIn, environment, billingEnabled, startCreation }: StudioProps) {
+function StudioContent({ accountEmail, signOutControl, signedIn, environment, billingEnabled: billing, wechat, wechatPayReady, startCreation }: StudioProps) {
+  const billingEnabled = billing && (!wechat || Boolean(wechatPayReady));
   const { w, lang } = useWords();
   const names: Record<Kind, string> = { letter: w("信件", "Letter"), photo: w("照片", "Photo"), bear: w("泰迪熊", "Teddy Bear"), snow: w("雪花球", "Snow Globe"), ginger: w("薑餅人", "Gingerbread") };
   const mode = useSyncExternalStore(watchPackingDate, currentMode, () => "choice" as const);
@@ -270,7 +274,16 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
     if (checkoutLock.current) return;
     checkoutLock.current = true;
     try {
-      await openCheckout();
+      if (wechat) {
+        setPayPending(true); setPayError("");
+        try {
+          const result = await wechatCheckout(accountEmail, "start");
+          if (result === "available") await checkPaidAndContinue();
+          else if (result === "check") setPayOpened(true);
+        } catch {
+          setPayError(w("無法啟動微信支付，請在微信內重試", "Open this page in WeChat and retry"));
+        } finally { setPayPending(false); }
+      } else await openCheckout();
     } finally {
       checkoutLock.current = false;
     }
@@ -301,10 +314,11 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
     refreshQuota();
     let canMake = false;
     try {
+      if (wechat) await wechatCheckout(accountEmail, "check");
       const response = await fetch("/api/account/quota", { cache: "no-store" });
       if (response.ok) {
         const data = await response.json();
-        canMake = data?.exempt === true || (Number.isSafeInteger(data?.remaining) && data.remaining > 0);
+        canMake = (data?.limit === null && data?.remaining === null) || data?.exempt === true || (Number.isSafeInteger(data?.remaining) && data.remaining > 0);
       }
     } catch { /* A failed re-read is a retry, not a verdict. */ }
     if (!canMake) return false;
@@ -439,7 +453,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
       onCancel={() => { if (!sending) { setWrapOpen(false); setWrapError(null); } }}
       onBack={() => { if (sending) return; setWrapOpen(false); setWrapError(null); void returnToEditing(); }}
       onConfirm={() => void sendGifts()} sending={sending} wrapped={wrapped}
-      onUnlock={billingEnabled && wrapError === "quota" ? () => void startUnlock() : undefined} unlockPending={payPending} unlockError={payError}
+      onUnlock={!wechat && billingEnabled && wrapError === "quota" ? () => void startUnlock() : undefined} unlockPending={payPending} unlockError={payError}
       error={wrapError === "season-closed" ? closedMessage
           : wrapError === "incomplete" ? w("請完成七份禮物並填寫收件人名字。", "Complete all seven gifts and enter the recipient’s name.")
         : wrapError === "login" ? w("登入已過期。請使用原帳號重新登入，並到工作坊查看送出狀態。", "Your session has expired. Sign in with the same account and check your workshop.")
@@ -451,7 +465,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
         : wrapError === "missing-media" ? w("找不到照片或錄音，請結束這次送出後重新選擇。", "We couldn’t find your photo or recording. Close this attempt and select it again.")
         : wrapError === "connection" ? w("連線暫時不穩，送出結果尚未確認。請稍後重試，或到工作坊查看狀態。", "The connection is unavailable and the result is not yet confirmed. Please retry or check your workshop.")
         : wrapError === "unconfirmed" ? w("送出結果尚未確認。請稍後重試，或到工作坊查看狀態。", "The result is not yet confirmed. Please retry or check your workshop.")
-        : wrapError === "quota" ? billingEnabled
+        : wrapError === "quota" ? wechat && billingEnabled ? w("請用微信支付解鎖後再確認打包", "Use WeChat Pay to unlock, then confirm again") : billingEnabled
           ? w("免費額度已用完。付一次即可無限建立日曆；付款會在新分頁開啟，這份禮物不會不見，付完回來再按一次確認打包。", "You’ve used your free calendar. Pay once for unlimited calendars — payment opens in a new tab, so this gift stays here. Come back and confirm the wrap after paying.")
           : w("免費額度已用完。這份日曆還在你手上；用優惠連結解鎖後，再回來確認打包。", "You’ve used your free calendar. This calendar is still yours — unlock with a promo link, then come back and confirm the wrap.")
         : wrapError === "other" ? w("暫時無法完成送出。請稍後重試，或到工作坊查看狀態。", "We couldn’t complete the request. Please retry or check your workshop.") : ""}
@@ -467,7 +481,7 @@ function StudioContent({ accountEmail, signOutControl, signedIn, environment, bi
         },
         onUnlock: () => { setQuotaOpen(false); setUnlockOpen(true); },
       } : undefined} />}
-    {!closed && unlockOpen && <UnlockDialog billingEnabled={billingEnabled} onClose={() => { setUnlockOpen(false); setPayOpened(false); refreshQuota(); }}
+    {!closed && unlockOpen && <UnlockDialog billingEnabled={billingEnabled} wechat={wechat} onClose={() => { setUnlockOpen(false); setPayOpened(false); refreshQuota(); }}
       onClaimPromo={token => {
         const path = `/promo/${encodeURIComponent(token)}`;
         // Keep the draft and any registered submission in the original tab.

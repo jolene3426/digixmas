@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type ComponentType, type FormEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ComponentType, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { signIn } from "next-auth/react";
 import { useWords } from "./controls";
 import { legalDocuments } from "./legal-documents";
@@ -34,9 +34,42 @@ export default function GoogleEntry({
   const { w, lang } = useWords();
   const legalTrigger = useRef<HTMLButtonElement>(null);
 
+  const [wechat, setWechat] = useState(false);
+  useEffect(() => {
+    if (!/MicroMessenger/i.test(navigator.userAgent)) return;
+    const controller = new AbortController();
+    fetch("/api/wechat/login", { cache: "no-store", signal: controller.signal })
+      .then(response => response.json()).then(data => setWechat(data?.available === true)).catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  const wechatButton = wechat && <button type="submit" value="wechat" className={styles.wechat}
+    disabled={signingIn || (requireName && !name.trim())}>
+    {w("使用微信登入", "Sign in with WeChat")}
+  </button>;
+  const failure = signInError && <p role="alert">{w("無法登入，請再試一次。", "Could not sign in. Please try again.")}</p>;
+
   async function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (signingIn || (requireName && !name.trim())) return;
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    if (wechat && submitter instanceof HTMLButtonElement && submitter.value === "wechat") {
+      setSigningIn(true);
+      setSignInError(false);
+      try {
+        if (name.trim()) sessionStorage.setItem("digixmas-pending-name", name.trim());
+        else sessionStorage.removeItem("digixmas-pending-name");
+        const response = await fetch("/api/wechat/login", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ returnTo: redirectTo }), signal: AbortSignal.timeout(10000),
+        });
+        const data = await response.json();
+        if (!response.ok || new URL(data.url).origin !== "https://open.weixin.qq.com") throw Error();
+        onStarting?.();
+        window.location.assign(data.url);
+      } catch { setSignInError(true); setSigningIn(false); }
+      return;
+    }
     if (variant === "standalone") {
       setSigningIn(true);
       setSignInError(false);
@@ -94,7 +127,7 @@ export default function GoogleEntry({
   if (variant === "standalone") {
     return <form onSubmit={start}>
       <button className={styles.submit} type="submit" disabled={signingIn}>Sign in with Google</button>
-      {signInError && <p role="status">{w("無法登入，請再試一次。", "Could not sign in. Please try again.")}</p>}
+      {wechatButton}{failure}
     </form>;
   }
 
@@ -107,9 +140,10 @@ export default function GoogleEntry({
         </label>
         <input id={nameId} maxLength={80} autoComplete="given-name" required={requireName}
           value={name} onChange={event => setName(event.target.value)} />
-        <button className={styles.submit} type="submit" disabled={requireName && !name.trim()}>
+        <button className={styles.submit} type="submit" disabled={signingIn || (requireName && !name.trim())}>
           {requireName ? w("使用 Google 登入", "Continue with Google") : w("使用 Google 登入", "Sign in with Google")}
         </button>
+        {wechatButton}{failure}
       </form>
       <p className="note legal-links">
         {w("登入即表示你同意我們的 ", requireName ? "By signing in you agree to our " : "By signing in, you agree to our ")}
