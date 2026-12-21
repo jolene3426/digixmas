@@ -35,15 +35,25 @@ export default function GoogleEntry({
   const legalTrigger = useRef<HTMLButtonElement>(null);
 
   const [wechat, setWechat] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
   useEffect(() => {
-    if (!/MicroMessenger/i.test(navigator.userAgent)) return;
     const controller = new AbortController();
     fetch("/api/wechat/login", { cache: "no-store", signal: controller.signal })
-      .then(response => response.json()).then(data => setWechat(data?.available === true)).catch(() => {});
+      .then(response => response.ok ? response.json() : null).then(data => {
+        setWechat(data?.available === true && /MicroMessenger/i.test(navigator.userAgent));
+        setPreview(data?.preview === true);
+      }).catch(() => {});
     return () => controller.abort();
   }, []);
 
-  const wechatButton = wechat && <button type="submit" value="wechat" className={styles.wechat}
+  const wechatButton = preview ? <>
+    <button type="button" className={styles.wechat} disabled={signingIn}
+      aria-expanded={showPreview} onClick={() => setShowPreview(open => !open)}>
+      {w("使用微信登入", "Sign in with WeChat")}
+    </button>
+    {showPreview && <p role="status">{w("僅供預覽。此測試站尚未開通微信授權，不會登入。", "Preview only. WeChat authorization is unavailable here. You have not signed in.")}</p>}
+  </> : wechat && <button type="submit" value="wechat" className={styles.wechat}
     disabled={signingIn || (requireName && !name.trim())}>
     {w("使用微信登入", "Sign in with WeChat")}
   </button>;

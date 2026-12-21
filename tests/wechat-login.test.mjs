@@ -9,7 +9,8 @@ test("WeChat OAuth returns to the original page, creates a session and rejects r
   const env = {
     AUTH_URL: origin, AUTH_TRUST_HOST: "true", AUTH_SECRET: "synthetic-credentials-test-only-123456",
     APP_ORIGIN: origin, WECHAT_LOGIN_ENABLED: "true", WECHAT_APP_ID: "wx_example",
-    WECHAT_APP_SECRET: "dummy", DATABASE_URL: "",
+    WECHAT_APP_SECRET: "dummy", DATABASE_URL: "", VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: "feat/wechat-cny-checkout",
   };
   for (const [key, value] of Object.entries(env)) {
     const before = process.env[key];
@@ -32,12 +33,29 @@ test("WeChat OAuth returns to the original page, creates a session and rejects r
     assert.equal(new URL(input).searchParams.get("code"), "test");
     return Response.json({ openid: "exampleOpenId", access_token: "test" });
   });
-  const { POST } = await import("@/app/api/wechat/login/route");
+  const { POST, GET: availability } = await import("@/app/api/wechat/login/route");
   const { GET } = await import("@/app/api/wechat/callback/route");
   const { auth } = await import("@/auth");
   const start = site => POST(new Request(origin+"/api/wechat/login", {
     method: "POST", headers: { origin: site }, body: JSON.stringify({ returnTo: "/studio?create=1" }),
   }));
+  const entry = (ua, site = origin) => availability(new Request(site+"/api/wechat/login", {
+    headers: { "user-agent": ua },
+  })).json();
+  const wx = "MicroMessenger/8.0";
+  assert.deepEqual(await entry(wx), { available: true, preview: false });
+  assert.deepEqual(await entry(wx, "https://other.invalid"), { available: false, preview: true });
+  process.env.WECHAT_LOGIN_ENABLED = "false";
+  assert.deepEqual(await entry("Chrome"), { available: false, preview: true });
+  assert.deepEqual(await entry(wx), { available: false, preview: true });
+  assert.equal((await start(origin)).status, 404);
+  assert.equal(jar.size, 0);
+  process.env.VERCEL_ENV = "production";
+  assert.deepEqual(await entry("Chrome"), { available: false, preview: false });
+  process.env.VERCEL_ENV = "preview";
+  process.env.VERCEL_GIT_COMMIT_REF = "main";
+  assert.deepEqual(await entry(wx), { available: false, preview: false });
+  process.env.WECHAT_LOGIN_ENABLED = "true";
   assert.equal((await start("https://other.invalid")).status, 403);
   const response = await start(origin);
   assert.equal(response.status, 200);

@@ -5,7 +5,13 @@ const reply = (value: object, status = 200) =>
   Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
 
 export function GET(request: Request) {
-  return reply({ available: Boolean(loginConfig() && /MicroMessenger/i.test(request.headers.get("user-agent") ?? "")) });
+  const config = loginConfig();
+  const available = Boolean(config && new URL(request.url).origin === config.origin &&
+    /MicroMessenger/i.test(request.headers.get("user-agent") ?? ""));
+  // This branch can show the entry without granting a session or enabling checkout.
+  const preview = !available && process.env.VERCEL_ENV === "preview" &&
+    process.env.VERCEL_GIT_COMMIT_REF === "feat/wechat-cny-checkout";
+  return reply({ available, preview });
 }
 
 export async function POST(request: Request) {
