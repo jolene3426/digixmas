@@ -1,5 +1,6 @@
 "use client";
 
+import { accountLabel } from "@/lib/wechat-account";
 import StitchedButton from "./stitched-button";
 import Image from "next/image";
 import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
@@ -234,7 +235,7 @@ export default function WorkshopDashboard({
           {inviteError && <p role="alert">{inviteError}</p>}
         </form>
         <footer className={styles.account} lang={lang === "zh" ? "zh-Hant" : "en"}>
-          {accountEmail && <div>{w("已登入為", "Signed in as")} {accountEmail}</div>}
+          {accountEmail && <div>{w("已登入為", "Signed in as")} {accountLabel(accountEmail)}</div>}
           {signOutControl}
         </footer>
         {notices}

@@ -1,3 +1,5 @@
+import { isWechatAccount } from "@/lib/wechat-account";
+import { checkoutConfig } from "@/lib/wechat-pay";
 import type { Viewport } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
@@ -21,9 +23,11 @@ async function RequestStudio({ searchParams }: Pick<PageProps<"/studio">, "searc
   const session = await auth();
   const user = session?.user;
   if (!user) redirect("/");
+  const wechat = isWechatAccount(user.email);
   return (
     <RequestLanguage>
       <Studio environment={displayEnvironment(process.env.VERCEL_ENV)} signedIn
+        wechat={wechat} wechatPayReady={wechat && Boolean(checkoutConfig())}
         billingEnabled={isBillingEnabled()} startCreation={(await searchParams).create === "1"}
         accountEmail={user.email}
         signOutControl={(

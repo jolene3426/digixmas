@@ -1,3 +1,4 @@
+import { isWechatAccount } from "@/lib/wechat-account";
 import { isDbConfigured, sql } from '@/lib/db';
 import { isBillingEnabled } from '@/lib/billing';
 import { packingMode } from '@/lib/countdown';
@@ -54,6 +55,7 @@ export async function POST(request: Request) {
   const email = (await auth())?.user?.email;
   if (!email) return reply({ error: 'unauthenticated' }, 401);
 
+  if (isWechatAccount(email)) return reply({ error: 'wrong-provider' }, 403);
   const ip = visitorIp(request.headers);
   const appUrl = process.env.NEXTAUTH_URL?.replace(/\/$/, '') || new URL(request.url).origin;
 

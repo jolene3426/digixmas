@@ -1,3 +1,4 @@
+import { isWechatAccount } from "./wechat-account";
 import 'server-only';
 
 import { logEmail, type Mail } from "./email-rules";
@@ -17,6 +18,7 @@ const subject: Record<Mail["kind"], string> = {
  * 讓排程仍能算出「該寄而沒寄」，不會靜默跳過。
  */
 export async function sendMail(code: string, mail: Mail): Promise<{ sent: boolean; error?: string }> {
+  if (isWechatAccount(mail.to)) return { sent: false, error: "email-unavailable" };
   const key = process.env.RESEND_API_KEY;
   if (!key) { await logEmail(code, mail, false); return { sent: false, error: "缺少 RESEND_API_KEY" }; }
   const from = process.env.RESEND_FROM?.trim();

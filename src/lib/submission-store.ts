@@ -1,3 +1,4 @@
+import { isWechatAccount } from "./wechat-account";
 import 'server-only';
 import { createHmac } from "node:crypto";
 import { isGiftCode } from "./gift-code";
@@ -144,6 +145,11 @@ async function finalizeCore(
     // Serialize every finalize for this account, so two different gift codes
     // launched at the same moment cannot both pass the allowance check.
     { text: "SELECT pg_advisory_xact_lock(hashtextextended(lower($1),0))", values: [owner] },
+    // A refund may have committed while waiting for the account lock.
+    ...(quota.paid && isWechatAccount(owner) ? [{
+      text: "SELECT 1 / (EXISTS (SELECT 1 FROM digixmas.polar_orders WHERE account_email=$1 AND status IN ('paid','partially_refunded') AND paid_at<=$2))::int",
+      values: [owner, completedAt.toISOString()],
+    }] : []),
     // Division by zero is the guard: an exhausted allowance aborts the whole
     // transaction and is distinguished from a missing/expired submission by
     // re-reading state in the catch block below.
@@ -153,7 +159,7 @@ async function finalizeCore(
       values: [owner, Math.max(0, Math.floor(quota.baseLimit))],
     }]),
     ...media.map(item => ({ text: "SELECT 1 / ((EXISTS (SELECT 1 FROM digixmas.submission_media WHERE media_id=$1 AND gift_code=$2 AND sender_email=$3 AND kind=$4 AND status='ready' AND sha256 IS NOT NULL AND now() < timestamptz '2027-01-31 16:00:00+00'))::int)", values: [item.id, data.idempotencyKey, owner, item.kind] })),
-    { text: "INSERT INTO digixmas.gifts (gift_code, sender_email, recipient_name, completed_at, sender_timezone, sender_language, sender_name) VALUES ($1, $2, $3, $6, $4, $5, $7)", values: [data.idempotencyKey, owner, data.recipientName, data.timezone, data.language, completedAt.toISOString(), senderName] },
+    { text: "INSERT INTO digixmas.gifts (gift_code, sender_email, recipient_name, completed_at, sender_timezone, sender_language, sender_name, sender_reminders_enabled) VALUES ($1, $2, $3, $6, $4, $5, $7, lower($2) NOT LIKE '%@wechat.invalid')", values: [data.idempotencyKey, owner, data.recipientName, data.timezone, data.language, completedAt.toISOString(), senderName] },
     ...(mode === "packed" || data.allowEarlyStart ? [{
       text: "UPDATE digixmas.gifts SET allow_early_start=true WHERE gift_code=$1 AND sender_email=$2",
       values: [data.idempotencyKey, owner],
@@ -195,6 +201,8 @@ async function finalizeCore(
     // Quota is checked before media: a sender who is already out of allowance
     // should see `quota-exceeded`, not `media-not-ready`, even though almost
     // every calendar carries a photo or a recording.
+    if (current?.status === "preparing" && quota.paid && isWechatAccount(owner) && !(await readQuota()).paid)
+      return { status: 402 as const, error: "quota-exceeded" };
     if (current?.status === "preparing" && !quota.exempt) {
       const remaining = await countRemaining(db, owner, quota.baseLimit);
       if (remaining <= 0) return { status: 402 as const, error: "quota-exceeded" };

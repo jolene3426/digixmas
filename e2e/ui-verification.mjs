@@ -776,10 +776,60 @@ async function verifyAutomaticCountdown(browser, base) {
   console.log("PASS automatic claim countdown, both modes and languages");
 }
 
+async function verifyWechatEntry(browser, base) {
+  for (const preview of [false,true]) {
+  for (const [width,height] of phoneSizes) for (const lang of ["en","zh"]) {
+    const context = await browser.newContext({viewport:{width,height}, userAgent:preview ? "Chrome" : "MicroMessenger/8.0", reducedMotion:"reduce"});
+    await context.addCookies([{name:"digixmas-lang",value:lang,url:base}]);
+    const page = await context.newPage();
+    let posts = 0;
+    await page.route("**/api/wechat/login", route => {
+      if (route.request().method()==="GET") return route.fulfill({json:{available:!preview,preview}});
+      posts++;
+      return route.fulfill({status:503,json:{}});
+    });
+    await page.goto(base+"/");
+    await page.getByRole("button",{name:/敲一下門|Tap to knock/}).click();
+    const dialog = page.getByRole("dialog",{name:"Who's there?"});
+    const wx = dialog.getByRole("button",{name:lang==="zh"?"使用微信登入":"Sign in with WeChat"});
+    await wx.waitFor();
+    assert.equal(await wx.isEnabled(), preview);
+    const google = dialog.getByRole("button",{name:/Google/});
+    assert(await google.isDisabled());
+    if (preview) {
+      await wx.click();
+      await dialog.getByRole("status").waitFor();
+      assert.equal(posts,0);
+      assert(await google.isDisabled());
+    }
+    await dialog.locator("input").fill("Test");
+    assert(await google.isEnabled());
+    await page.evaluate(()=>document.fonts.ready);
+    const buttons = await dialog.locator("form button").evaluateAll(nodes=>nodes.map(node=> {
+      const r=node.getBoundingClientRect();
+      return {top:r.top,bottom:r.bottom,height:r.height,left:r.left,right:r.right,
+        clear:node.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
+    }));
+    assert.equal(buttons.length,2);
+    assert(buttons[0].bottom<=buttons[1].top);
+    assert(buttons.every(b=>b.clear && b.height>=44 && b.top>=0 && b.bottom<=height && b.left>=0 && b.right<=width));
+    if (!preview) {
+      await wx.click();
+      await dialog.getByRole("alert").waitFor();
+      assert.equal(posts,1);
+    }
+    assert(await wx.isEnabled());
+    await page.screenshot({path:join(screenshots,`wechat-${preview?"preview":"login"}-${lang}-${height}.png`),animations:"disabled"});
+    await context.close();
+  }
+  }
+}
+
 let browser;
 try {
   const base = await serverOrigin();
   browser = await chromium.launch({ executablePath: process.env.UI_CHROMIUM_EXECUTABLE });
+  await verifyWechatEntry(browser, base);
   await verifyClaimHouseArt(browser, base);
   await verifySentCalendar(browser, base);
   await verifyAutomaticCountdown(browser, base);

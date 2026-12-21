@@ -1,3 +1,4 @@
+import { isWechatAccount } from "@/lib/wechat-account";
 import { auth } from "@/auth";
 import { isDbConfigured } from "@/lib/db";
 import { getGift, getDays, getContents } from "@/lib/gift-store";
@@ -83,6 +84,8 @@ export async function PATCH(request: Request) {
   if (body?.confirmationLanguage !== undefined && !['zh', 'en'].includes(body.confirmationLanguage)) return Response.json({ error: 'invalid-language' }, { status: 400 });
   if (body?.language !== undefined && !['zh', 'en'].includes(body.language)) return Response.json({ error: 'invalid-language' }, { status: 400 });
   const timezone = settingsTimeZone(gift, typeof body.timezone === "string" ? body.timezone : undefined);
+  if (isWechatAccount(session.user.email) && body?.emailConsent === true)
+    return Response.json({ error: "email-unavailable" }, { status: 400 });
   const confirmationLanguage = earlyConfirmationLanguage(body?.emailConsent, body?.confirmationLanguage, timezone, new Date());
   // 使用者當下在畫面上選的介面語言。之後所有排程提醒信都跟著它，沒有紀錄時才在寫 outbox 那步回退中文。
   const language = body?.language === 'zh' || body?.language === 'en' ? body.language : undefined;
